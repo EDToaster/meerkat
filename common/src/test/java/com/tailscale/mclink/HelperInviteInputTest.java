@@ -72,10 +72,14 @@ class HelperInviteInputTest {
         }
     }
 
-    @Test void everySpellingOfADebugSwitchIsRemoved() {
+    @Test void debugSwitchesAndInheritedJvmOptionsAreRemovedRegardlessOfCase() {
         // Windows does not tell upper case from lower in the names of variables.
         Map<String, String> environment = new HashMap<>(Map.of("TS_DEBUG_KEY", "1", "ts_debug_netstack", "1",
                 "Ts_Debug_Mixed", "1", "TS_DEBUG_", "", "PATH", "/bin", "TS_DEBUGGER", "kept", "MY_TS_DEBUG_X", "kept"));
+        for (String variable : List.of("Java_Tool_Options", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "CLASSPATH",
+                "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES")) {
+            environment.put(variable, "not for the worker");
+        }
         HelperProcess.removeDebugSwitches(environment);
         assertEquals(Set.of("PATH", "TS_DEBUGGER", "MY_TS_DEBUG_X"), environment.keySet());
     }

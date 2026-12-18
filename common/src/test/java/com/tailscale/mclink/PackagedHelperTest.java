@@ -16,24 +16,45 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Runs the real Go helper packaged for the machine running the tests, so a helper whose event
- * protocol has drifted from {@link HelperEvent} is caught here. No network is needed: both cases
- * fail inside the helper before it dials anything.
+ * Runs the child JVM with the packaged library. None of these commands needs a network:
+ * each stops or fails before it dials anything.
  */
 class PackagedHelperTest {
     @TempDir Path gameDirectory;
 
     @Test void rejectsAMalformedInvite() throws Exception {
-        List<HelperEvent> events = run("join", "--invite", "mcl1_not-a-real-invite");
+        List<HelperEvent> events = run("join", "mcl1_not-a-real-invite");
         assertEquals(List.of("error", "stopped"), events.stream().map(HelperEvent::type).toList());
         assertEquals("invalid_invite", events.get(0).code());
         assertNotNull(events.get(0).message());
     }
 
     @Test void rejectsAnUnknownCommand() throws Exception {
-        List<HelperEvent> events = run("frobnicate");
+        List<HelperEvent> events = run("frobnicate", null);
         assertEquals(List.of("error", "stopped"), events.stream().map(HelperEvent::type).toList());
         assertEquals("usage", events.get(0).code());
+    }
+
+    @Test void closingInputBeforeTheInvitationStopsTheWorkerCleanly() throws Exception {
+        Path library = packagedHelper();
+        ProcessBuilder builder = HelperProcess.builder(library, List.of("join"));
+        List<String> command = builder.command();
+        assertEquals(List.of(WorkerMain.class.getName(), library.toAbsolutePath().toString(), "join"),
+                command.subList(command.size() - 3, command.size()), "only the worker loads the library");
+        assertFalse(builder.environment().containsKey("TS_DEBUG_MCLINK_TEST"));
+
+        Process child = builder.redirectError(ProcessBuilder.Redirect.INHERIT).start();
+        try {
+            child.getOutputStream().close();
+            assertTrue(child.waitFor(20, TimeUnit.SECONDS), "the worker must exit on EOF, without a kill signal");
+            assertEquals(0, child.exitValue());
+            try (var reader = child.inputReader(StandardCharsets.UTF_8)) {
+                assertEquals("stopped", HelperEvent.parse(reader.readLine()).type());
+                assertNull(reader.readLine(), "the child JVM must not add to the event stream");
+            }
+        } finally {
+            if (child.isAlive()) child.destroyForcibly().waitFor();
+        }
     }
 
     /**
@@ -41,7 +62,7 @@ class PackagedHelperTest {
      * the screen is the translation for that cause with none of the helper's own wording.
      */
     @Test void malformedInviteIsExplainedByTheTranslatedMessage() throws Exception {
-        HelperFailure failure = failureOf("join", "--invite", "mcl1_not-a-real-invite");
+        HelperFailure failure = joinFailure("mcl1_not-a-real-invite");
         assertEquals(ErrorMessages.INVALID_INVITE, failure.code());
         assertTrue(failure.getMessage().startsWith("invalid_invite: "), "the raw cause is kept for the log: " + failure.getMessage());
 
@@ -53,15 +74,15 @@ class PackagedHelperTest {
     @Test void inviteFromAnotherVersionGetsItsOwnMessage() throws Exception {
         String version2 = "mcl1_" + Base64.getUrlEncoder().withoutPadding()
                 .encodeToString("{\"version\":2,\"tailcat\":\"tc_x\"}".getBytes(StandardCharsets.UTF_8));
-        HelperFailure failure = failureOf("join", "--invite", version2);
+        HelperFailure failure = joinFailure(version2);
         assertEquals(ErrorMessages.UNSUPPORTED_INVITE, failure.code());
         assertEquals("mclink.error.unsupported_invite", ErrorMessages.describe(failure).key());
     }
 
     /** Runs the packaged helper and returns the failure its caller would be handed. */
-    private HelperFailure failureOf(String... arguments) throws Exception {
-        Path helper = packagedHelper();
-        try (HelperProcess process = HelperProcess.start(helper, List.of(arguments), event -> {})) {
+    private HelperFailure joinFailure(String invitation) throws Exception {
+        try (HelperProcess process = HelperProcess.start(packagedHelper(), List.of("join"), event -> {})) {
+            assertTrue(process.send(invitation));
             ExecutionException e = assertThrows(ExecutionException.class,
                     () -> process.ready(Duration.ofSeconds(20)).get());
             return HelperFailure.of(e);
@@ -76,17 +97,10 @@ class PackagedHelperTest {
         }
     }
 
-    private List<HelperEvent> run(String... arguments) throws Exception {
-        Platform platform;
-        try {
-            platform = Platform.current();
-        } catch (IllegalStateException unsupported) {
-            Assumptions.abort("no helper is packaged for this machine");
-            return List.of();
-        }
-        Path helper = NativeHelper.extract(FakeLoader.production(gameDirectory), platform, null);
+    private List<HelperEvent> run(String command, String input) throws Exception {
         List<HelperEvent> events = new CopyOnWriteArrayList<>();
-        try (HelperProcess process = HelperProcess.start(helper, List.of(arguments), events::add)) {
+        try (HelperProcess process = HelperProcess.start(packagedHelper(), List.of(command), events::add)) {
+            if (input != null) assertTrue(process.send(input));
             assertThrows(ExecutionException.class, () -> process.ready(Duration.ofSeconds(20)).get());
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
             while (process.isAlive() && System.nanoTime() < deadline) Thread.sleep(20);

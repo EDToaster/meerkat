@@ -4,8 +4,10 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.tailscale.mclink.ErrorMessages;
 import com.tailscale.mclink.GuestListWidget;
+import com.tailscale.mclink.HelperProcess;
 import com.tailscale.mclink.JoinRemoteScreen;
 import com.tailscale.mclink.McLinkClient;
+import com.tailscale.mclink.NativeHelper;
 import com.tailscale.mclink.Notices;
 import com.tailscale.mclink.ResetCodeScreen;
 import com.tailscale.mclink.SavedWorldNameScreen;
@@ -93,7 +95,6 @@ final class PermanentCodeSmoke {
     private String firstCode;
     private String currentCode;
     private long joinPressed;
-    private Path helper;
     private Process otherGame;
 
     PermanentCodeSmoke(SmokeTest test, Minecraft client) {
@@ -114,7 +115,7 @@ final class PermanentCodeSmoke {
         planShareFromPause("after stopping");
         test.step("sharing again shows the same code", () -> {
             check(firstCode.equals(shownCode()), "the code is the one shown before sharing was stopped");
-            helper = runningHelper();
+            HelperChildren.checkPackagedHost(McLinkClient.platform());
             return true;
         });
 
@@ -276,12 +277,13 @@ final class PermanentCodeSmoke {
     private void planOtherGame(byte[][] stored) {
         test.step("another running game starts to share the same world", () -> {
             IntegratedServer server = client.getSingleplayerServer();
-            List<String> command = new ArrayList<>(List.of(helper.toString(), "host", "--target", "127.0.0.1:" + server.getPort()));
-            command.addAll(WorldIdentity.hostArguments(McLinkClient.platform(), server));
+            List<String> arguments = new ArrayList<>(List.of("host", "--target", "127.0.0.1:" + server.getPort()));
+            arguments.addAll(WorldIdentity.hostArguments(McLinkClient.platform(), server));
             try {
                 stored[0] = Files.readAllBytes(identityFile());
                 // The helper stops when its input closes, which it does when this game exits.
-                otherGame = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+                Path helper = NativeHelper.extract(McLinkClient.platform());
+                otherGame = HelperProcess.builder(helper, arguments).redirectError(ProcessBuilder.Redirect.DISCARD).start();
             } catch (IOException e) {
                 throw new AssertionError("could not start a second helper", e);
             }
@@ -822,7 +824,7 @@ final class PermanentCodeSmoke {
             return true;
         });
         test.screenshot(client, "guest-disconnected-by-reset");
-        voice.planGuestSessionEnded(client, () -> helpers().isEmpty());
+        voice.planGuestSessionEnded(client, () -> HelperChildren.running().isEmpty());
         test.step("the host publishes the new code", PEER_TIMEOUT, () -> {
             if (!exists("invite2.txt")) return false;
             currentCode = read(test.directory.resolve("invite2.txt")).trim();
@@ -894,31 +896,11 @@ final class PermanentCodeSmoke {
         });
     }
 
-    /** The helper processes this game has started that are still there. */
-    private static List<ProcessHandle> helpers() {
-        return ProcessHandle.current().descendants()
-                .filter(process -> process.info().command().orElse("").contains("mclink-helper")).toList();
-    }
-
     /** The helper is a child of the game. Its command line, which any local user can read, must not hold the code. */
     private void checkHelperCommandLine(String code) {
-        List<ProcessHandle> helpers = helpers();
-        check(!helpers.isEmpty(), "the helper process is running");
-        for (ProcessHandle helper : helpers) {
-            String commandLine = helper.info().commandLine().orElse("") + " "
-                    + String.join(" ", helper.info().arguments().orElse(new String[0]));
-            if (Util.getPlatform() == Util.OS.LINUX) {
-                try {
-                    commandLine += " " + new String(Files.readAllBytes(Path.of("/proc/" + helper.pid() + "/cmdline")),
-                            StandardCharsets.UTF_8).replace('\0', ' ');
-                } catch (IOException e) {
-                    throw new AssertionError("could not read the helper's command line", e);
-                }
-            }
-            check(commandLine.contains("join"), "the helper's command line can be read (\"" + commandLine.trim() + "\")");
-            check(!commandLine.contains(code), "the helper's command line does not hold the code");
-            LOG.info("[{}/{}] helper command line: {}", test.loader, test.role, commandLine.trim());
-        }
+        List<String> command = HelperChildren.command(HelperChildren.only());
+        check(command.contains("join"), "the join helper's command line can be read");
+        check(command.stream().noneMatch(arg -> arg.contains(code)), "the helper's command line does not hold the code");
     }
 
     private void planDisconnect() {
@@ -1161,13 +1143,6 @@ final class PermanentCodeSmoke {
             throw new AssertionError("could not list the world's Meerkat folder", e);
         }
         check(!read(worldIdFile()).contains(identity.get("secret").getAsString()), "the world ID is not the secret");
-    }
-
-    /** The helper this game is running, which is the one a second game would run too. */
-    private Path runningHelper() {
-        return ProcessHandle.current().descendants().map(process -> process.info().command().orElse(""))
-                .filter(command -> command.contains("mclink-helper")).map(Path::of).findFirst()
-                .orElseThrow(() -> new AssertionError("expected: the helper process is running"));
     }
 
     private static void checkOwnerOnly(Path file) {

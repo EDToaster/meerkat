@@ -535,14 +535,7 @@ public final class SmokeTest {
             check(port > 0 && port == server.getPort(), "mixin accessor reads the published port (" + port + ")");
             check(button(client.screen, "Copy Invitation").active, "Copy Invitation is enabled");
             checkAuthentication(client, true);
-            if (System.getenv("MCLINK_HELPER") == null) {
-                try (Stream<Path> files = Files.walk(client.gameDirectory.toPath().resolve("meerkat"))) {
-                    check(files.anyMatch(path -> path.getFileName().toString().startsWith("mclink-helper")
-                            && Files.isExecutable(path)), "packaged helper was extracted into the game directory");
-                } catch (IOException e) {
-                    throw new AssertionError("packaged helper was not extracted", e);
-                }
-            }
+            HelperChildren.checkPackagedHost(McLinkClient.platform());
             return true;
         });
         voice.planShareScreen(client);
@@ -985,24 +978,15 @@ public final class SmokeTest {
 
     /** Kills the helper the way a crash would, without the mod asking it to stop. */
     private static void killHelper() {
-        ProcessHandle.of(helperPid()).ifPresent(ProcessHandle::destroyForcibly);
+        check(HelperChildren.only().destroyForcibly(), "the helper was killed");
     }
 
-    /**
-     * The helper processes this game has started and that are still running. A script that
-     * stands in for the helper is found by its own name on the command line of its shell.
-     */
     private static List<Long> helperPids() {
-        return ProcessHandle.current().children().filter(ProcessHandle::isAlive)
-                .filter(child -> Stream.of(child.info().command(), child.info().commandLine())
-                        .anyMatch(text -> text.map(command -> command.contains("mclink-helper")).orElse(false)))
-                .map(ProcessHandle::pid).toList();
+        return HelperChildren.running().stream().map(ProcessHandle::pid).toList();
     }
 
     private static long helperPid() {
-        List<Long> helpers = helperPids();
-        check(helpers.size() == 1, "exactly one helper process is running, found " + helpers.size());
-        return helpers.get(0);
+        return HelperChildren.only().pid();
     }
 
     /** Closes the share screen and opens it again from the pause menu, as a player looking for the invitation would. */

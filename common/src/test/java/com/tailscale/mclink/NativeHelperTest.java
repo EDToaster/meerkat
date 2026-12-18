@@ -24,9 +24,9 @@ class NativeHelperTest {
     @TempDir Path gameDirectory;
 
     @Test void checksumsListExactlyThePackagedPlatforms() throws IOException {
-        Set<String> expected = Set.of("darwin-amd64/mclink-helper", "darwin-arm64/mclink-helper",
-                "linux-amd64/mclink-helper", "linux-arm64/mclink-helper",
-                "windows-amd64/mclink-helper.exe", "windows-arm64/mclink-helper.exe");
+        Set<String> expected = Set.of("darwin-amd64/libmeerkat.dylib", "darwin-arm64/libmeerkat.dylib",
+                "linux-amd64/libmeerkat.so", "linux-arm64/libmeerkat.so",
+                "windows-amd64/meerkat.dll", "windows-arm64/meerkat.dll");
         assertEquals(expected, NativeHelper.checksums().keySet());
     }
 
@@ -34,7 +34,7 @@ class NativeHelperTest {
         JsonObject sums = NativeHelper.checksums();
         for (Platform platform : PACKAGED) {
             Path helper = NativeHelper.extract(FakeLoader.production(gameDirectory), platform, null);
-            String relative = platform.resourceDirectory() + "/" + platform.executableName();
+            String relative = platform.resourceDirectory() + "/" + platform.libraryName();
             assertEquals(gameDirectory.resolve("meerkat/9.9.9").resolve(relative), helper);
             assertEquals(sums.get(relative).getAsString(), NativeHelper.sha256(helper));
             try (InputStream packaged = NativeHelper.class.getResourceAsStream("/assets/mclink/native/" + relative)) {
@@ -44,9 +44,10 @@ class NativeHelperTest {
     }
 
     @Test @DisabledOnOs(OS.WINDOWS)
-    void extractedHelperIsExecutable() throws IOException {
+    void extractedLibraryIsReadableButNotAnExecutable() throws IOException {
         Path helper = NativeHelper.extract(FakeLoader.production(gameDirectory), new Platform("linux", "amd64"), null);
-        assertTrue(Files.isExecutable(helper));
+        assertTrue(Files.isReadable(helper));
+        assertFalse(Files.isExecutable(helper));
     }
 
     @Test void reusesAnIntactHelperAndRepairsADamagedOne() throws IOException {
@@ -63,7 +64,7 @@ class NativeHelperTest {
         assertEquals(helper, NativeHelper.extract(loader, platform, null));
         assertEquals(expected, NativeHelper.sha256(helper));
         try (var files = Files.list(helper.getParent())) {
-            assertEquals(Set.of("mclink-helper", "extract.lock"),
+            assertEquals(Set.of("libmeerkat.so", "extract.lock"),
                     Set.copyOf(files.map(p -> p.getFileName().toString()).toList()), "no temporary files left behind");
         }
     }
@@ -93,7 +94,7 @@ class NativeHelperTest {
 
     @Test void supportedSystemIsExtractedByName() throws IOException {
         Path helper = NativeHelper.extract(FakeLoader.production(gameDirectory), "Windows 11", "amd64", null);
-        assertEquals(gameDirectory.resolve("meerkat/9.9.9/windows-amd64/mclink-helper.exe"), helper);
+        assertEquals(gameDirectory.resolve("meerkat/9.9.9/windows-amd64/meerkat.dll"), helper);
     }
 
     @Test void unwritableGameDirectoryIsAnExtractFailure() throws IOException {

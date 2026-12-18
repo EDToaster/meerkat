@@ -2,6 +2,7 @@ package com.tailscale.mclink.neoforge;
 
 import com.tailscale.mclink.LoaderPlatform;
 import com.tailscale.mclink.McLinkClient;
+import cpw.mods.niofs.union.UnionFileSystem;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.ModContainer;
@@ -45,5 +46,14 @@ public final class McLinkNeoForge implements LoaderPlatform {
     @Override
     public String modVersion() {
         return container.getModInfo().getVersion().toString();
+    }
+
+    @Override
+    public Path classPathEntry(Path source) {
+        // A union: URI identifies a filesystem in this JVM, not a path the worker can open.
+        while (source.getFileSystem() instanceof UnionFileSystem union) {
+            source = union.getPrimaryPath();
+        }
+        return source;
     }
 }

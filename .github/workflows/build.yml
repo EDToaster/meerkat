@@ -10,8 +10,29 @@ permissions:
   contents: read
 
 jobs:
-  natives:
-    name: Build the helpers
+  macos:
+    name: Build macOS worker libraries
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/mclink
+          key: natives-${{ runner.os }}-${{ hashFiles('scripts/tsgo.sh', 'scripts/build-natives.sh', 'helper/go.sum') }}
+      - run: scripts/build-natives.sh macos
+        env:
+          MCLINK_BUILD_JOBS: 4
+          GOMAXPROCS: 4
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-libraries
+          path: helper/bin/darwin-*/*.dylib
+          if-no-files-found: error
+          retention-days: 7
+
+  other:
+    name: Build Windows and Linux worker libraries
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -21,20 +42,47 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/.cache/mclink
-          key: natives-${{ runner.os }}-${{ hashFiles('scripts/tsgo.sh', 'helper/go.sum') }}
+          key: natives-${{ runner.os }}-${{ hashFiles('scripts/tsgo.sh', 'scripts/build-natives.sh', 'helper/go.sum') }}
           restore-keys: natives-${{ runner.os }}-
 
       - name: Go vet and unit tests
         run: |
           scripts/tsgo.sh vet ./...
           scripts/tsgo.sh test ./...
+          scripts/tsgo.sh test -tags=ts_omit_ssh,meerkat_shared ./cmd/mclink-helper
 
-      - name: Cross-compile the six helpers
-        run: scripts/build-natives.sh
+      - name: Install the C cross-compiler
+        run: |
+          python3 -m pip install --target "$RUNNER_TEMP/compiler" ziglang==0.14.1
+          echo "$RUNNER_TEMP/compiler/ziglang" >> "$GITHUB_PATH"
+
+      - name: Cross-compile the Windows and Linux shared libraries
+        run: scripts/build-natives.sh other
         env:
           MCLINK_BUILD_JOBS: 4
           GOMAXPROCS: 4
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: other-libraries
+          path: |
+            helper/bin/windows-*/*.dll
+            helper/bin/linux-*/*.so
+          if-no-files-found: error
+          retention-days: 7
+
+  natives:
+    name: Package the six libraries and checksums
+    needs: [macos, other]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '*-libraries'
+          merge-multiple: true
+          path: helper/bin/
+      - run: scripts/build-natives.sh package
       - uses: actions/upload-artifact@v7
         with:
           name: helpers
@@ -91,6 +139,31 @@ jobs:
         with:
           name: test-reports
           path: '*/build/reports/tests/'
+
+  worker:
+    name: Worker JVM (${{ matrix.os }})
+    needs: natives
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux x64 is covered by the full build and both game runs.
+        os: [windows-latest, windows-11-arm, macos-latest, macos-15-intel, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: helpers
+          path: common/src/main/resources/assets/mclink/native/
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Exercise native loading, stdin, EOF and world identity resets
+        shell: bash
+        run: ./gradlew :common:test --tests '*PackagedHelperTest' --tests '*WorldIdentityTest'
 
   smoke:
     name: In-game smoke test (${{ matrix.loader }})

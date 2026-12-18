@@ -44,7 +44,7 @@ final class FakeHelpers {
 
     /**
      * Makes the mod run {@code script} for every helper it starts from now on. The file is
-     * named after the real helper so that the test finds its process the same way.
+     * named so that {@link HelperChildren} can find it on the shell's command line.
      */
     void use(String name, String script) throws IOException {
         Path file = directory.resolve("mclink-helper-fake-" + name + ".sh");

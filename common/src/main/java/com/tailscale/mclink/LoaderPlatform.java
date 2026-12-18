@@ -9,4 +9,7 @@ public interface LoaderPlatform {
     Path gameDirectory();
 
     String modVersion();
+
+    /** The JAR or classes directory a plain JVM can open for a loader's code source. */
+    default Path classPathEntry(Path source) { return source; }
 }

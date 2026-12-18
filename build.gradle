@@ -7,7 +7,7 @@ plugins {
 // committed. Fail early with the fix rather than with a missing-resource error later.
 ext.requireHelpers = {
     if (!file('common/src/main/resources/assets/mclink/native/checksums.json').exists()) {
-        throw new GradleException('The packaged helpers are missing. Run scripts/build-natives.sh first.')
+        throw new GradleException('Missing worker libraries. Run scripts/build-natives.sh local for a client or see README.md for a full build.')
     }
 }
 

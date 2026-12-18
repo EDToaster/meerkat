@@ -56,30 +56,38 @@ func (w *eventWriter) send(e event) error {
 }
 
 func main() {
-	log.SetFlags(log.Ldate | log.Ltime | log.Lmicroseconds)
-	out := newEventWriter(os.Stdout)
 	ignoreBrokenPipe()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	runCommand(ctx, os.Args[1:])
+}
+
+// runCommand serves one session on the process's standard streams. Only the
+// standalone executable installs signal handlers; the child JVM owns its own.
+func runCommand(parent context.Context, args []string) {
+	log.SetFlags(log.Ldate | log.Ltime | log.Lmicroseconds)
+	out := newEventWriter(os.Stdout)
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	stdin := newInput(os.Stdin, cancel)
 	stdin.rest = func(r io.Reader) { readCommands(r, stdinUDPPorts) }
 
-	if len(os.Args) < 2 {
-		_ = out.send(event{Type: "error", Code: "usage", Message: "expected host or join command"})
+	if len(args) == 0 {
+		_ = out.send(event{Type: "error", Code: "usage", Message: "expected host, join or reset command"})
 		return
 	}
 	var code string
 	var err error
-	switch os.Args[1] {
+	switch args[0] {
 	case "host":
 		stdin.untilClosed()
-		code, err = runHost(ctx, out, os.Args[2:])
+		code, err = runHost(ctx, out, args[1:])
 	case "join":
-		code, err = joinFromInput(ctx, out, stdin, os.Args[2:])
+		code, err = joinFromInput(ctx, out, stdin, args[1:])
 	case "reset":
-		code, err = runReset(out, os.Args[2:])
+		code, err = runReset(out, args[1:])
 	default:
-		code, err = "usage", fmt.Errorf("unknown command %q", os.Args[1])
+		code, err = "usage", errors.New("unknown command")
 	}
 	out.endStatus()
 	exitIfOutputStalls()
