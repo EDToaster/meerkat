@@ -49,7 +49,15 @@ public final class HelperSessions implements AutoCloseable {
     }
 
     /** Stops the current attempt, if any, and starts a new one. */
-    public synchronized Attempt start(List<String> arguments) throws IOException {
+    public Attempt start(List<String> arguments) throws IOException {
+        return start(arguments, null);
+    }
+
+    /**
+     * Starts a new attempt as {@link #start(List)} does and, unless {@code input} is null,
+     * writes it to the helper's input as its first line.
+     */
+    public synchronized Attempt start(List<String> arguments, String input) throws IOException {
         stop();
         connections.clear();
         udp.clear();
@@ -60,6 +68,9 @@ public final class HelperSessions implements AutoCloseable {
         } catch (IOException | RuntimeException e) {
             current = null;
             throw e;
+        }
+        if (input != null) {
+            attempt.process.send(input);
         }
         attempt.ready = attempt.process.ready(startupTimeout).whenComplete((event, error) -> {
             if (error != null) {

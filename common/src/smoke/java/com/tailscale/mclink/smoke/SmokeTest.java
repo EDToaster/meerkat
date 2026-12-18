@@ -67,6 +67,8 @@ import java.util.stream.Stream;
  *       reports it.</li>
  *   <li>{@code serve}: share a world, publish the invitation the same way and keep the world up
  *       for real clients until {@code $MCLINK_SMOKE_DIR/stop} appears.</li>
+ *   <li>{@code restart}, {@code rehost} and {@code rejoin}: permanent codes and saved worlds
+ *       across restarts and between two clients; see {@link PermanentCodeSmoke}.</li>
  * </ul>
  *
  * <p>The shared directory can be used again without being emptied. A joining client removes
@@ -75,21 +77,21 @@ import java.util.stream.Stream;
  */
 public final class SmokeTest {
     private static final Logger LOG = LoggerFactory.getLogger("mclink/smoke");
-    private static final String WORLD = "mclink-smoke";
+    static final String WORLD = "mclink-smoke";
     private static final String KICK_REASON = "Kicked by the smoke test";
     private static final Duration STEP_TIMEOUT = Duration.ofMinutes(3);
-    private static final Duration PEER_TIMEOUT = Duration.ofMinutes(15);
+    static final Duration PEER_TIMEOUT = Duration.ofMinutes(15);
 
-    private final String loader;
-    private final String role;
-    private final Path directory;
+    final String loader;
+    final String role;
+    final Path directory;
     private final List<Step> steps = new ArrayList<>();
     private int index;
     private long stepStarted;
     private long waitUntilTick;
     private long ticks;
     private boolean finished;
-    private String invite;
+    String invite;
     /** The integrated server's authentication setting before the world was first shared. */
     private boolean onlineMode;
     private final FailureLog failures = new FailureLog();
@@ -216,7 +218,7 @@ public final class SmokeTest {
                     check(invite.equals(screen.invite()), "the reopened screen shows the same invitation at once");
                     checkMessage(screen.status(), "mclink.sharing", "World is shared remotely");
                     check(button(screen, "Copy Invitation").active, "the invitation can be copied");
-                    check(screen.children().stream().filter(Button.class::isInstance).count() == 2, "the reopened screen has its two buttons once");
+                    check(screen.children().stream().filter(Button.class::isInstance).count() == 3, "the reopened screen has its three buttons once");
                     return true;
                 });
                 pause(5);
@@ -266,16 +268,15 @@ public final class SmokeTest {
                     reopenShareScreen(client);
                     String reopened = ((ShareScreen) client.screen).invite();
                     check(shown == null || shown.equals(reopened), "an invitation that was already shown is shown again");
-                    check(reopened == null || !reopened.equals(previous[0]), "the session that failed is not shown again");
                     check(helperPid() == helper[0], "reopening did not start another helper");
                     return true;
                 });
-                step("a new invitation is issued by the helper that was starting", () -> {
+                step("the helper that was starting gives out the world's invitation again", () -> {
                     ShareScreen screen = (ShareScreen) client.screen;
                     check(!shows(screen.status(), "mclink.starting") || screen.invite() == null, "status and invitation agree");
                     invite = screen.invite();
                     if (invite == null) return false;
-                    check(!invite.equals(previous[0]), "the new session has its own invitation");
+                    check(invite.equals(previous[0]), "the world keeps its invitation from one session to the next");
                     check(helperPid() == helper[0], "the helper that was starting is the one sharing");
                     check(button(screen, "Copy Invitation").active, "the invitation can be copied");
                     return true;
@@ -305,7 +306,7 @@ public final class SmokeTest {
                     }
                     invite = ((ShareScreen) client.screen).invite();
                     if (invite == null) return false;
-                    check(!invite.equals(previous[0]), "the invitation of the stopped session is not reused");
+                    check(invite.equals(previous[0]), "the world keeps its invitation after Stop Sharing");
                     check(helperPid() != helper[0], "a new helper is sharing");
                     return true;
                 });
@@ -315,13 +316,15 @@ public final class SmokeTest {
                     return true;
                 });
                 planHostFailures(client);
+                PermanentCodeSmoke permanent = new PermanentCodeSmoke(this, client);
+                permanent.planUi();
                 step("the world is left", () -> {
                     button(client.screen, "Save and Quit to Title").onPress();
                     return true;
                 });
                 step("title screen returns", () -> client.level == null && client.screen instanceof TitleScreen);
                 Screen[] serverList = {null};
-                step("the invitation of the stopped session is submitted", () -> {
+                step("the invitation of a world that is no longer shared is submitted", () -> {
                     client.setScreen(new JoinMultiplayerScreen(new TitleScreen()));
                     serverList[0] = client.screen;
                     button(client.screen, "Connect with Meerkat").onPress();
@@ -330,32 +333,36 @@ public final class SmokeTest {
                     return true;
                 });
                 Component[] toastBefore = {null};
-                step("the player is told that the host cannot be reached", () -> {
+                step("the join screen says that the host is offline", () -> {
                     if (toastBefore[0] == null) toastBefore[0] = Notices.lastToast();
-                    check(client.level == null, "a stopped session cannot be joined");
-                    if (!(client.screen instanceof DisconnectedScreen)) return false;
-                    List<Component> texts = texts(client.screen);
-                    Component reason = texts.stream().filter(text -> shows(text, "mclink.error.host_unreachable"))
-                            .findFirst().orElse(null);
-                    if (reason == null) return false;
-                    checkMessage(reason, "mclink.error.host_unreachable",
-                            "Could not reach the host. Check that they are still sharing, or ask for a new invitation.");
-                    for (Component text : texts) {
-                        check(!text.getString().contains("Exception"), "no raw network error is shown: " + text.getString());
-                    }
-                    button(client.screen, "Back to Server List");
-                    check(Notices.lastToast() == toastBefore[0], "a failure shown on the disconnect screen is not repeated as a toast");
+                    check(client.level == null, "a world that is not shared cannot be joined");
+                    check(client.screen instanceof JoinRemoteScreen, "Minecraft is not sent to a host that does not answer");
+                    Component status = ((JoinRemoteScreen) client.screen).status();
+                    if (!shows(status, "mclink.error.host_offline")) return false;
+                    checkMessage(status, "mclink.error.host_offline",
+                            "The host is offline: the world is not being shared right now, or its code was reset.");
+                    check(Notices.lastToast() == toastBefore[0], "a failure shown on the join screen is not repeated as a toast");
                     check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "the helper has been stopped");
+                    check(button(client.screen, "Connect").active, "the invitation can be tried again");
+                    // The status is drawn in lines of ten pixels from 52 below the middle.
+                    int statusBottom = client.screen.height / 2 + 52
+                            + client.font.split(status, client.screen.width - 40).size() * (client.font.lineHeight + 1);
+                    String savedWorlds = Component.translatable("mclink.saved.open", McLinkClient.savedWorlds().list().size()).getString();
+                    check(statusBottom <= button(client.screen, savedWorlds).getY(), "the message ends above the Saved Worlds button");
                     return true;
                 });
-                screenshot(client, "host-unreachable");
-                step("Back to Server List returns to the list the player came from", () -> {
-                    button(client.screen, "Back to Server List").onPress();
+                screenshot(client, "join-host-offline");
+                step("Cancel returns to the list the player came from", () -> {
+                    button(client.screen, "Cancel").onPress();
                     check(client.screen == serverList[0], "the same server list is open again");
                     return true;
                 });
                 planJoinFailures(client);
+                permanent.planSavedWorlds();
             }
+            case "restart" -> new PermanentCodeSmoke(this, client).planRestart();
+            case "rehost" -> new PermanentCodeSmoke(this, client).planRehost();
+            case "rejoin" -> new PermanentCodeSmoke(this, client).planRejoin();
             case "host" -> {
                 planShare(client);
                 step("invitation is published for the joining client", () -> {
@@ -470,7 +477,7 @@ public final class SmokeTest {
         }
     }
 
-    private void planMultiplayerButton(Minecraft client) {
+    void planMultiplayerButton(Minecraft client) {
         step("server list shows Connect with Meerkat", () -> {
             client.setScreen(new JoinMultiplayerScreen(new TitleScreen()));
             button(client.screen, "Connect with Meerkat");
@@ -486,7 +493,7 @@ public final class SmokeTest {
         });
     }
 
-    private void planShare(Minecraft client) {
+    void planShare(Minecraft client) {
         step("flat world is created", () -> {
             deleteWorld(client);
             LevelSettings settings = new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
@@ -910,15 +917,15 @@ public final class SmokeTest {
         return enteredWorld;
     }
 
-    private void step(String name, BooleanSupplier body) {
+    void step(String name, BooleanSupplier body) {
         step(name, STEP_TIMEOUT, body);
     }
 
-    private void step(String name, Duration timeout, BooleanSupplier body) {
+    void step(String name, Duration timeout, BooleanSupplier body) {
         steps.add(new Step(name, timeout, body));
     }
 
-    private void pause(int tickCount) {
+    void pause(int tickCount) {
         boolean[] armed = {false};
         step("wait " + tickCount + " ticks", () -> {
             if (armed[0]) return true;
@@ -929,7 +936,7 @@ public final class SmokeTest {
     }
 
     /** Lets a few frames render, then saves the framebuffer under the game directory's screenshots folder. */
-    private void screenshot(Minecraft client, String name) {
+    void screenshot(Minecraft client, String name) {
         pause(10);
         step("screenshot " + name, () -> {
             Screenshot.grab(client.gameDirectory, loader + "-" + role + "-" + name + ".png",
@@ -1039,7 +1046,7 @@ public final class SmokeTest {
         }
     }
 
-    private void write(String name, String content) {
+    void write(String name, String content) {
         try {
             Files.createDirectories(directory);
             Path temporary = Files.createTempFile(directory, name, ".tmp");
@@ -1055,7 +1062,7 @@ public final class SmokeTest {
         if (!Files.exists(directory.resolve("invite.txt"))) write("invite.txt", invite);
     }
 
-    private void delete(String name) {
+    void delete(String name) {
         try {
             Files.deleteIfExists(directory.resolve(name));
         } catch (IOException e) {
@@ -1063,7 +1070,7 @@ public final class SmokeTest {
         }
     }
 
-    private static String read(Path file) {
+    static String read(Path file) {
         try {
             return Files.readString(file, StandardCharsets.UTF_8);
         } catch (IOException e) {

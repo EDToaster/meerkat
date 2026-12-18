@@ -8,6 +8,9 @@ run/
 run-*/
 runs/
 
+# Log files the unit tests leave behind when code under test logs through the game's logger
+common/logs/
+
 # Go build output. scripts/build-natives.sh writes the packaged helpers and their checksums.
 common/src/main/resources/assets/mclink/native/
 helper/mclink-helper

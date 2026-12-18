@@ -18,20 +18,30 @@ import java.util.function.Consumer;
  * forwards its screen-init, client-tick and shutdown events to the methods below.
  */
 public final class McLinkClient {
+    private static LoaderPlatform platform;
     private static ScreenState state;
+    private static SavedWorlds savedWorlds;
 
     private McLinkClient() {}
 
     public static void init(LoaderPlatform platform) {
-        state = new ScreenState(Objects.requireNonNull(platform));
+        McLinkClient.platform = Objects.requireNonNull(platform);
+        state = new ScreenState(platform);
+        savedWorlds = new SavedWorlds(SavedWorlds.fileIn(platform.gameDirectory()));
     }
 
+    public static LoaderPlatform platform() { return platform; }
+
     public static ScreenState state() { return state; }
+
+    public static SavedWorlds savedWorlds() { return savedWorlds; }
 
     /** Call after a screen has been initialized. {@code addButton} must register the widget with that screen. */
     public static void afterScreenInit(Minecraft client, Screen screen, Consumer<AbstractWidget> addButton) {
         if (screen instanceof PauseScreen && client.hasSingleplayerServer()) {
             addShareButton(client, screen, addButton);
+        } else if (screen instanceof PauseScreen && SaveWorldPrompt.isGuest(client)) {
+            SaveWorldPrompt.addPauseButton(client, screen, addButton);
         } else if (screen instanceof JoinMultiplayerScreen) {
             addConnectButton(client, screen, addButton);
         }
@@ -42,6 +52,7 @@ public final class McLinkClient {
 
     public static void endClientTick(Minecraft client) {
         state.tick(client);
+        SaveWorldPrompt.tick(client);
     }
 
     public static void clientStopping() {

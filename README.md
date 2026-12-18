@@ -22,7 +22,8 @@ the guest's helper looks that region's servers up in the same map. Both helpers
 carry a copy of the map from when they were built and fall back to it if the
 download fails, so neither side needs the map server to be up. Treat the
 invitation as a secret: it also contains the secret that the session's WireGuard
-pre-shared key is derived from.
+pre-shared key is derived from, and it stays valid until the host
+[resets it](#permanent-codes).
 
 ```mermaid
 sequenceDiagram
@@ -93,7 +94,7 @@ For Java-only development, set `MCLINK_HELPER` to a locally built helper path.
 
 | Module | Contents |
 | --- | --- |
-| `common` | Everything that does not depend on a mod loader: helper process handling, invitation events, both screens, the mixin, the packaged helpers, and the unit tests. It compiles against vanilla Minecraft with Mojang's official names. |
+| `common` | Everything that does not depend on a mod loader: helper process handling, invitation events, the screens, the saved worlds store, the mixin, the packaged helpers, and the unit tests. It compiles against vanilla Minecraft with Mojang's official names. |
 | `fabric` | The Fabric entrypoint and `fabric.mod.json`. |
 | `neoforge` | The NeoForge entrypoint and `neoforge.mods.toml`. |
 
@@ -122,7 +123,11 @@ line with made-up guests, and stops sharing. It checks that reopening the
 share screen keeps the
 session and its invitation, and what the player is told when an invitation is
 refused, when the helper dies while sharing, and when the host behind an
-invitation is gone. On Linux and macOS it also runs small shell scripts in
+invitation is gone. It checks that the code is the same when the world is
+shared again, that Reset Code replaces it, that an identity which is damaged,
+in use by another game or names a relay region that no longer exists is
+reported in words and left alone, and that the saved worlds screen works with
+no, one and many entries. On Linux and macOS it also runs small shell scripts in
 place of the helper to check a helper that cannot be started, a join cancelled
 while it starts or just as it becomes ready, and a login that the host's server
 refuses. The
@@ -185,6 +190,26 @@ starting, with `Failed to remap mods` and a `ClosedFileSystemException`. That is
 Fabric Loader's development launch failing before any mod is loaded, not a
 failed test; the build says so when it happens. Start the same run again.
 
+The `rehost` and `rejoin` roles are the same pairing for permanent codes and
+saved worlds. Give them an empty scratch directory. The guest joins and saves
+the world; the host stops sharing, shares again and finally resets its code,
+and the guest checks the host-offline message, the reconnect from its saved
+worlds, that the reset puts it out of the world with the reason on screen and
+that the old code is refused. With Simple Voice Chat in `MCLINK_SMOKE_MODS` on
+both sides, and the guest in its own network namespace as above, voice chat
+must also connect on every visit, the one under the new code included:
+
+```sh
+export MCLINK_SMOKE_DIR=$(mktemp -d) MCLINK_DEV_OFFLINE_AUTH=1
+MCLINK_SMOKE=rehost ./gradlew :fabric:runSmoke &
+MCLINK_SMOKE=rejoin ./gradlew :neoforge:runSmoke
+```
+
+The `restart` role checks that a code survives a restart of the game. Run it
+twice with the same scratch directory: the first run shares a new world and
+records its code, and the second opens that world again in a new process and
+expects the same code.
+
 To keep a shared world up for real clients, use the `serve` role. It writes the
 invitation to `$MCLINK_SMOKE_DIR/invite.txt` and runs until a file named `stop`
 appears in that directory:
@@ -226,8 +251,8 @@ screenshot or a stream of either screen is not enough to join. The narrator is
 told how many characters the field holds, not what they are. The clipboard
 still holds the whole code.
 
-Possession of the unguessable invitation authorizes access for the lifetime of
-the sharing session. The host's helper accepts two virtual TCP ports inside the
+Possession of the unguessable invitation authorizes access whenever the world
+is being shared, until the host resets the code. The host's helper accepts two virtual TCP ports inside the
 tunnel and nothing else. Port 25565 is forwarded to the Minecraft server on
 loopback. Port 25566 is the helper's own service for measuring latency: it is
 answered by the helper itself, is never forwarded to Minecraft or to anything
@@ -303,9 +328,12 @@ Meerkat says what happened and what to try, in the game's language. The join
 screen checks an invitation as it is typed or pasted and says under the field
 what is wrong with it (too short, a mistyped character, not an invitation, made
 by another version), without repeating any of the text. A failure
-to start appears on the share or join screen. If the host cannot be reached,
-Minecraft's "Failed to connect to the server" screen gives Meerkat's reason
-instead of a network error. A kick, a refused login or any other reason that
+to start appears on the share or join screen, and so does a host that does not
+answer: the guest's helper asks the host's helper to answer through the relay
+before Minecraft is sent anywhere, and the join screen says that the host is
+offline if it does not within about ten seconds. If the host is lost after
+that, Minecraft's "Failed to connect to the server" screen gives Meerkat's
+reason instead of a network error. A kick, a refused login or any other reason that
 comes from the host's Minecraft is shown exactly as Minecraft shows it. A
 failure that ends a session while the player is in a world appears as a toast
 titled **Meerkat**, and the host's share screen changes to "This world is no
@@ -321,7 +349,14 @@ so the invitation can be found again and sharing can be restarted after it stops
 | This invitation is not valid. Ask the host for a new one. | `invalid_invite` | The text is not an invitation, or it is damaged in a way the join screen cannot see, or it names a relay region that no longer exists. |
 | This invitation needs a different Meerkat version. Update the mod on both computers. | `unsupported_invite` | The invitation is intact but uses another format version. |
 | Could not reach the relay. Check your internet connection and try again. | `derp_unreachable` | The host's helper could not pick a relay, or the guest's helper has no usable relay for the host's region. |
-| Could not reach the host. Check that they are still sharing, or ask for a new invitation. | `host_unreachable` | The host did not answer through the relay: sharing has stopped, the invitation is old, or one side is offline. |
+| The host is offline: the world is not being shared right now, or its code was reset. | `host_offline` | The host's helper did not answer through the relay when the guest's helper asked, before Minecraft began to connect. |
+| Could not reach the host. Check that they are still sharing, or ask for a new invitation. | `host_unreachable` | The host answered at first and could not be reached when Minecraft connected. |
+| This world's saved code is damaged. Use Reset Code to get a new one, then send it to your players. | `identity_corrupt` | The file with the world's keys does not hold keys any more. |
+| Meerkat could not read or write this world's saved code. Check that the game folder can be written to, then try again. | `identity_io` | The helper could not find out for certain what is stored for this world, or could not write it. |
+| Another running game is sharing this world. Stop sharing there, or close that game, then try again. | `identity_in_use` | A second game on the same installation is sharing the world. |
+| Meerkat cannot tell whether this world's saved code is its own or another world's. Use Reset Code to give this world a new code. | `identity_owner_unknown` | The keys under this world's ID belong to a world folder that cannot be looked for. |
+| The relay this world's code uses is not answering. Try again later, or use Reset Code to get a new code. | `relay_unreachable` | The relay region the code names is listed and does not answer right now. |
+| The relay this world's code used has been retired. Use Reset Code to get a new code, then send it to your players. | `relay_retired` | The relay map no longer lists the region the code names. |
 | The host stopped sharing this world. | `host_stopped` | The host pressed **Stop Sharing** or closed the world while this guest was connected. |
 | Meerkat took too long to start. Check your internet connection and try again. | `startup_timeout` | The helper was not ready within 20 seconds. |
 | Meerkat stopped unexpectedly. Try again. | `unexpected_exit` | The helper process ended without being asked to. |
@@ -346,7 +381,160 @@ and writes Tailcat's log into the game log as well. Treat a log made this way
 as private: remove the addresses and keys before showing it to anyone, and do
 not leave the variable set. Tailscale's own debug variables (`TS_DEBUG_*`) are
 read by the library directly and can print secrets too, including the
-invitation, so the same care applies to a log made with any of them set.
+invitation, so the mod removes them from the environment of the helper it
+starts: setting one for the game has no effect on Meerkat.
+
+The mod never puts an invitation on the helper's command line either, where
+other users of the computer could read it: a guest's invitation goes to the
+helper through its standard input. The helper's `--invite` flag is for running
+the helper by hand and for its own tests; the mod does not use it.
+
+### Permanent codes
+
+A world keeps one code. Share it today, stop, quit the game, share it again
+next week: the share screen shows the same code, so the host sends it out once.
+
+The code comes from keys that Meerkat keeps in the game directory, not in the
+world. The two halves are:
+
+- `saves/<world>/meerkat/world-id` holds a random ID for the world. It is not a
+  secret and nobody can join with it. It is the only thing Meerkat puts in the
+  world folder, so a backup, a world download or a folder handed to a friend
+  gives nothing away.
+- `meerkat/identities/<id>.json` in the game directory holds the keys for the
+  world with that ID, and remembers which world folder they belong to. Anyone
+  who can read this file can work out the code, so treat it as a secret.
+
+What follows from that:
+
+- **A world moved or renamed on the same game installation keeps its code.**
+  Meerkat sees that the folder the keys belonged to is gone and that this world
+  carries its ID.
+- **A game directory moved or renamed as a whole keeps its codes.** The keys
+  also remember where the world is inside the game directory (`saves/<world>`),
+  and a world found in that same place of the moved directory is the same
+  world. From then on that place is treated as the folder the keys belong to:
+  a world renamed after the move keeps its code, and a copy made after the
+  move gets its own, whichever of them is shared first.
+- **A world copied to another machine or another game installation gets a new
+  code there** the first time it is shared. The keys did not travel with it.
+- **A copy next to the original gets its own code.** Meerkat notices that the
+  original is still in place, gives the copy a new ID and leaves the original's
+  code alone. Resetting one never touches the other.
+- **A world renamed while a copy of it exists is a toss-up.** If the original
+  is renamed after a copy was made and before the copy was shared, two folders
+  carry the ID and neither is where the keys expect it. Meerkat cannot tell
+  which is the original: the first of the two to be shared keeps the code and
+  the other gets a new one.
+- **A copy of the whole game directory gets new codes** while the original is
+  still where it was, for the same reason a copied world does. If the original
+  cannot be seen at that moment, because it is on a disk that is unplugged for
+  instance, the copy looks exactly like a moved game directory and shares with
+  the original's codes. The copy holds the original's keys either way, so keep
+  such copies as private as the original.
+- **Only one running game can share a world at a time.** If a second game on
+  the same installation tries to share or reset a world that the first is
+  sharing, it is refused (`identity_in_use`) and the first carries on.
+- **Reset Code replaces the code.** The share screen has a **Reset Code**
+  button. After a confirmation it disconnects everyone, throws the old keys
+  away and shares the world under a new code. The world keeps its ID. The old
+  code stops working for good: a guest who is in the world at that moment
+  leaves it at once and is told that the host stopped sharing, and anyone who
+  saved the world needs the new code.
+- **Deleting a world leaves its keys behind.** The file under
+  `meerkat/identities` stays, and so does the small `.lock` file beside it.
+  Restoring the world folder later, in the same place or another, gets the
+  code back as long as the keys are still there.
+- **Meerkat never deletes a `.lock` file**, not even on **Reset Code**: two
+  running games only keep out of each other's way if both lock the same file.
+  One empty `.lock` file per world that was ever shared therefore stays in
+  `meerkat/identities`, next to one called just `.lock`. They hold nothing and
+  are safe to delete while no game is running.
+
+The identity holds the host's WireGuard private key, the session secret and
+the number of the relay region, which are the things the code is made from. It
+does not hold the relay's servers: host and guest both look the region up each
+time, so the code keeps working when Tailscale replaces a region's servers.
+
+Meerkat never moves a world to another relay region on its own, since that
+would change the code without the host knowing. Instead sharing fails and says
+why, and the host chooses:
+
+| Failure | Meaning | What to do |
+| --- | --- | --- |
+| `relay_unreachable` | The region exists but does not answer right now | Try again later and keep the code, or press **Reset Code** to move to a region that works |
+| `relay_retired` | The current relay map no longer lists the region; the code cannot work again | Press **Reset Code** and send out the new code |
+| `identity_corrupt` | The file with the world's keys does not hold keys any more; it is never replaced silently | Press **Reset Code** |
+| `identity_in_use` | Another running game is sharing this world | Stop sharing in the other game, or close it |
+| `identity_owner_unknown` | The keys under this world's ID belong to a world folder that cannot be looked for, so they may be another world's; nothing was changed | Press **Reset Code**; see below |
+| `identity_io` | Meerkat could not find out for certain what is stored for this world, or could not write it; nothing was changed | See below |
+
+A `world-id` file that holds something other than an ID is different: the ID
+is not worth protecting, so Meerkat replaces it and the world gets a new code,
+as a copied world would.
+
+Whenever Meerkat cannot be certain because something cannot be read, it
+changes nothing and reports `identity_io`. It does not give a world a new ID, hand a code to another world,
+delete keys or call a code reset unless it could read everything that decision
+rests on. A missing file counts as missing only if the folder it belongs in
+can be read. **Reset Code** fails in the same way, and says so, unless it
+deleted the keys of exactly this world. The usual causes:
+
+- A file or folder cannot be read or written: check the permissions of
+  `saves/<world>/meerkat` and of `meerkat/identities` in the game directory.
+- `world-id`, the `meerkat` folder around it, the game directory's `meerkat`
+  or `meerkat/identities` folder, a file with keys or a `.lock` file is a
+  link, a pipe or something else that is not a plain file or folder. Meerkat
+  does not follow links in these places, and **Reset Code** does not delete
+  what it finds there: a file it did not read may hold the keys of another
+  world. A `world-id` or a file with keys that has a second name (a hard link,
+  as `cp -al` makes) is refused as well; replace it with a plain copy of
+  itself, or remove the other name.
+
+`identity_owner_unknown` is the one uncertain case with a way out on the share
+screen. Nothing is unreadable, but the folder that held the world the keys
+belong to does not exist, and the place the keys remember inside the game
+directory cannot be looked in either. That happens when the `saves` folder
+itself was renamed or replaced, or when the world is kept outside the game
+directory and the disk it was on is gone. The world may be the keys' own world
+or a copy of it, so it is not shared with them. **Reset Code** then gives this
+world a new ID and a new code and leaves the old keys where they are, for the
+world they belong to; it never deletes keys in this state. If the original is
+on a disk that is not connected and this world should keep its code, connect
+the disk and share again instead.
+
+If none of that applies and the world should simply start over with a new
+code, delete `saves/<world>/meerkat/world-id` while the game is not running.
+The old keys stay in `meerkat/identities` under the old ID.
+
+### Saved worlds
+
+A guest does not have to keep the code around. After joining, the pause menu
+has **Add to Saved Worlds**, which stores the world under a name of the guest's
+choosing. **Connect with Meerkat** then has a **Saved Worlds** button that lists
+them, with **Join**, **Rename** and **Forget**.
+
+If the host is not sharing the world at that moment, or has reset its code,
+joining ends after about ten seconds with a message that the host is offline.
+Meerkat asks the host's helper to answer through the relay before it hands the
+connection to Minecraft, so this applies to pasted codes as well.
+
+The list is kept in `meerkat/saved-worlds.json` in the game directory. It holds
+the codes themselves, so treat that file as a secret too. It can hold up to 200
+worlds; past that, forget one before saving another. Two games running from the
+same directory can both change the list without losing each other's entries.
+If the file cannot be read, Meerkat moves it aside as
+`saved-worlds.json.unreadable` (then `-2`, `-3`, ...) and starts an empty list;
+if it cannot even be moved, nothing is saved until that is sorted out, and the
+screen says so. A link, a pipe or anything else that is not a plain file is
+moved aside in the same way without being opened. If the game directory's
+`meerkat` folder is itself a link, the list is neither read nor written.
+
+The files with keys or codes are created readable by their owner only, before
+anything secret is written to them, and an existing file that is more open is
+tightened when it is read. On Linux and macOS that is file mode `0600`. On
+Windows it is an access list: the current user, SYSTEM and Administrators for a
+world's keys, and the current user alone for the saved worlds.
 
 ### Voice chat
 

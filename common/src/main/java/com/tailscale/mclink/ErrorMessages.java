@@ -27,6 +27,13 @@ public final class ErrorMessages {
     public static final String HELPER_FAILED = "helper_failed";
     /** Reported in a {@code udp} event and not an {@code error} event: the session carries on without UDP. */
     public static final String UDP_UNAVAILABLE = "udp_unavailable";
+    public static final String HOST_OFFLINE = "host_offline";
+    public static final String IDENTITY_CORRUPT = "identity_corrupt";
+    public static final String IDENTITY_IO = "identity_io";
+    public static final String IDENTITY_IN_USE = "identity_in_use";
+    public static final String IDENTITY_OWNER_UNKNOWN = "identity_owner_unknown";
+    public static final String RELAY_UNREACHABLE = "relay_unreachable";
+    public static final String RELAY_RETIRED = "relay_retired";
 
     // Raised by the mod.
     public static final String UNEXPECTED_EXIT = "unexpected_exit";
@@ -58,6 +65,13 @@ public final class ErrorMessages {
             Map.entry(HOST_UNREACHABLE, new Message("mclink.error.host_unreachable", false)),
             Map.entry(HOST_STOPPED, new Message("mclink.error.host_stopped", false)),
             Map.entry(UDP_UNAVAILABLE, new Message("mclink.error.udp_unavailable", false)),
+            Map.entry(HOST_OFFLINE, new Message("mclink.error.host_offline", false)),
+            Map.entry(IDENTITY_CORRUPT, new Message("mclink.error.identity_corrupt", false)),
+            Map.entry(IDENTITY_IO, new Message("mclink.error.identity_io", false)),
+            Map.entry(IDENTITY_IN_USE, new Message("mclink.error.identity_in_use", false)),
+            Map.entry(IDENTITY_OWNER_UNKNOWN, new Message("mclink.error.identity_owner_unknown", false)),
+            Map.entry(RELAY_UNREACHABLE, new Message("mclink.error.relay_unreachable", false)),
+            Map.entry(RELAY_RETIRED, new Message("mclink.error.relay_retired", false)),
             Map.entry(UNEXPECTED_EXIT, new Message("mclink.error.unexpected_exit", false)),
             Map.entry(STARTUP_TIMEOUT, new Message("mclink.error.startup_timeout", false)),
             Map.entry(UNSUPPORTED_PLATFORM, new Message("mclink.error.unsupported_platform", true)),

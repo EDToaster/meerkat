@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/tailscale/mclink/helper/internal/invite"
+	"github.com/tailscale/mclink/helper/internal/relay"
 	"github.com/tailscale/mclink/helper/internal/status"
 	"github.com/tailscale/tailcat"
 	"tailscale.com/wgengine/filter"
@@ -61,7 +61,8 @@ func main() {
 	ignoreBrokenPipe()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	go func() { readCommands(os.Stdin, stdinUDPPorts); cancel() }()
+	stdin := newInput(os.Stdin, cancel)
+	stdin.rest = func(r io.Reader) { readCommands(r, stdinUDPPorts) }
 
 	if len(os.Args) < 2 {
 		_ = out.send(event{Type: "error", Code: "usage", Message: "expected host or join command"})
@@ -71,9 +72,12 @@ func main() {
 	var err error
 	switch os.Args[1] {
 	case "host":
+		stdin.untilClosed()
 		code, err = runHost(ctx, out, os.Args[2:])
 	case "join":
-		code, err = runJoin(ctx, out, os.Args[2:])
+		code, err = joinFromInput(ctx, out, stdin, os.Args[2:])
+	case "reset":
+		code, err = runReset(out, os.Args[2:])
 	default:
 		code, err = "usage", fmt.Errorf("unknown command %q", os.Args[1])
 	}
@@ -90,8 +94,15 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 	fs.SetOutput(io.Discard)
 	target := fs.String("target", "", "loopback Minecraft address")
 	udp := fs.String("udp", "", "UDP ports to forward to loopback, as PORT or PORT=TARGET, comma-separated")
+	var source identitySource
+	fs.StringVar(&source.file, "identity", "", "file that holds a permanent identity")
+	fs.StringVar(&source.world, "world", "", "world folder whose permanent identity to use")
+	fs.StringVar(&source.store, "identities", "", "folder that holds the identities of this game's worlds")
 	if err := fs.Parse(args); err != nil {
 		return "usage", err
+	}
+	if (source.world == "") != (source.store == "") || (source.file != "" && source.world != "") {
+		return "usage", errors.New("give --world with --identities, or --identity alone")
 	}
 	if *target == "" {
 		return "usage", errors.New("--target is required")
@@ -105,12 +116,13 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 	}
 
 	relays, relayNames := rememberingRelayNames(relayMapFrom(relayMapURL, true))
-	region, err := pickRegion(ctx, relays)
+	session, code, err := newHostSession(ctx, source, relays, relay.Probe)
 	if err != nil {
-		return "derp_unreachable", fmt.Errorf("choose a relay region: %w", err)
+		return code, err
 	}
-	secret := invite.NewSecret()
-	server := &tailcat.Server{Logf: tailcatLogf(), Region: region, PresharedKey: sessionKey(secret)}
+	// Deferred before the server is, so the identity is given up after the server has closed.
+	defer session.close()
+	server := &tailcat.Server{Logf: tailcatLogf(), Key: session.key, Region: session.region, PresharedKey: sessionKey(session.secret)}
 	sem := make(chan struct{}, maxConnections)
 	server.ServedTCPPorts = []filter.PortRange{{First: virtualPort, Last: virtualPort}, {First: statusPort, Last: statusPort}}
 	guests := newHostStatus(ctx, status.SettleTime, func(remote net.Addr) (string, bool) {
@@ -151,9 +163,9 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 		return "derp_unreachable", fmt.Errorf("start Tailcat server: %w", err)
 	}
 	defer server.Close()
-	// The invitation carries the ephemeral public keys generated at startup and the
-	// session secret, and names the relay region; see address.go.
-	encoded, err := hostInvitation(server.TailcatAddr(), region.RegionID, secret)
+	// The invitation carries the server's public keys and the session secret, and names
+	// the relay region; see address.go.
+	encoded, err := hostInvitation(server.TailcatAddr(), session.regionID, session.secret)
 	if err != nil {
 		return "helper_failed", err
 	}
@@ -180,12 +192,10 @@ func runJoin(ctx context.Context, out *eventWriter, args []string) (string, erro
 	if err := fs.Parse(args); err != nil {
 		return "usage", err
 	}
-	failure, addr, err := guestAddr(ctx, *encoded, relayMapFrom(relayMapURL, false))
+	client, failure, err := connectToHost(ctx, *encoded, relayMapFrom(relayMapURL, false), relay.Probe, joinReadyBudget)
 	if err != nil {
 		return failure, err
 	}
-	client := tailcat.NewClient(addr)
-	client.Logf = tailcatLogf()
 	// A host that says it is stopping ends this helper as if the mod had stopped it.
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
