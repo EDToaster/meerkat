@@ -5,10 +5,10 @@ license = "BSD-3-Clause"
 [[mods]]
 modId = "mclink_smoke"
 version = "0.0.0"
-displayName = "Tailcat for Minecraft smoke test"
+displayName = "Meerkat smoke test"
 
 [[dependencies.mclink_smoke]]
-modId = "tailcat_for_minecraft"
+modId = "meerkat"
 type = "required"
 versionRange = "[0,)"
 ordering = "AFTER"

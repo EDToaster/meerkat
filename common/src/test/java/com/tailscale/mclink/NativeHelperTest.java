@@ -35,7 +35,7 @@ class NativeHelperTest {
         for (Platform platform : PACKAGED) {
             Path helper = NativeHelper.extract(FakeLoader.production(gameDirectory), platform, null);
             String relative = platform.resourceDirectory() + "/" + platform.executableName();
-            assertEquals(gameDirectory.resolve("tailcat-for-minecraft/9.9.9").resolve(relative), helper);
+            assertEquals(gameDirectory.resolve("meerkat/9.9.9").resolve(relative), helper);
             assertEquals(sums.get(relative).getAsString(), NativeHelper.sha256(helper));
             try (InputStream packaged = NativeHelper.class.getResourceAsStream("/assets/mclink/native/" + relative)) {
                 assertArrayEquals(packaged.readAllBytes(), Files.readAllBytes(helper));
@@ -87,7 +87,7 @@ class NativeHelperTest {
         IOException e = assertThrows(IOException.class, () -> NativeHelper.extract(
                 FakeLoader.production(gameDirectory), Platform.parse("Linux", "amd64"), script.toString()));
         assertTrue(e.getMessage().contains("development"), e.getMessage());
-        assertFalse(Files.exists(gameDirectory.resolve("tailcat-for-minecraft")));
+        assertFalse(Files.exists(gameDirectory.resolve("meerkat")));
     }
 
     @Test @DisabledOnOs(OS.WINDOWS)
@@ -95,7 +95,7 @@ class NativeHelperTest {
         Path script = executable("#!/bin/sh\n");
         assertEquals(script.toAbsolutePath(), NativeHelper.extract(
                 FakeLoader.development(gameDirectory), Platform.parse("Linux", "amd64"), script.toString()));
-        assertFalse(Files.exists(gameDirectory.resolve("tailcat-for-minecraft")), "nothing is extracted when overridden");
+        assertFalse(Files.exists(gameDirectory.resolve("meerkat")), "nothing is extracted when overridden");
     }
 
     @Test void overrideMustBeAnExecutableFile() throws IOException {

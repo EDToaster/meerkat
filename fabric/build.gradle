@@ -15,7 +15,7 @@ dependencies {
 loom {
     mixin { defaultRefmapName = 'mclink.refmap.json' }
     mods {
-        'tailcat-for-minecraft' { sourceSet sourceSets.main }
+        meerkat { sourceSet sourceSets.main }
         'mclink-smoke' { sourceSet sourceSets.smoke }
     }
     runs {

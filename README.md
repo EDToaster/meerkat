@@ -1,10 +1,11 @@
-# Tailcat for Minecraft
+# Meerkat
 
-> [!WARNING]
-> This is a quick, mostly AI-generated prototype demonstrating one way to use
-> Tailcat. It is not an officially supported Tailscale product, and Tailscale
-> has no plans to distribute it. This repository is provided for demonstration
-> and amusement only.
+> [!NOTE]
+> Meerkat is not an officially supported Tailscale product. It is a fork of
+> [`tailcat-for-minecraft`](https://github.com/tailscale/tailcat-for-minecraft),
+> which [@muradakh](https://github.com/muradakh) built at Tailscale as a demo
+> of [Tailcat](https://github.com/tailscale/tailcat). Thank you to Murad for
+> permission to redistribute this mod.
 
 A Minecraft 1.21.1 client mod for Fabric and NeoForge that shares an integrated Minecraft world through
 [Tailcat](https://github.com/tailscale/tailcat)'s
@@ -72,8 +73,8 @@ macOS (Intel and Apple Silicon), and Linux:
 
 | Loader | JAR | Also needs |
 | --- | --- | --- |
-| Fabric | `fabric/build/libs/tailcat-for-minecraft-fabric-1.21.1-<version>.jar` | Fabric Loader 0.16.10 or newer, Fabric API |
-| NeoForge | `neoforge/build/libs/tailcat-for-minecraft-neoforge-1.21.1-<version>.jar` | NeoForge 21.1 |
+| Fabric | `fabric/build/libs/meerkat-fabric-1.21.1-<version>.jar` | Fabric Loader 0.16.10 or newer, Fabric API |
+| NeoForge | `neoforge/build/libs/meerkat-neoforge-1.21.1-<version>.jar` | NeoForge 21.1 |
 
 For Java-only development, set `MCLINK_HELPER` to a locally built helper path.
 
@@ -91,8 +92,7 @@ facts (game directory, mod version, development environment) reach the shared
 code through the small `LoaderPlatform` interface, and each entrypoint forwards
 its loader's screen, tick, and shutdown events to `McLinkClient`.
 
-NeoForge mod IDs cannot contain hyphens, so the mod is `tailcat-for-minecraft`
-on Fabric and `tailcat_for_minecraft` on NeoForge.
+The mod ID is `meerkat` on both loaders.
 
 ## Test
 

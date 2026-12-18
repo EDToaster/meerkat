@@ -1,4 +1,4 @@
-// Package invite implements Tailcat for Minecraft invitation strings.
+// Package invite implements Meerkat invitation strings.
 package invite
 
 import (

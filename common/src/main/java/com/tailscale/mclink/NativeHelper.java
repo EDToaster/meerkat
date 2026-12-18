@@ -18,7 +18,7 @@ import java.util.HexFormat;
 public final class NativeHelper {
     private NativeHelper() {}
 
-    static final String DIRECTORY = "tailcat-for-minecraft";
+    static final String DIRECTORY = "meerkat";
 
     public static Path extract(LoaderPlatform loader) throws IOException {
         return extract(loader, Platform.current(), System.getenv("MCLINK_HELPER"));

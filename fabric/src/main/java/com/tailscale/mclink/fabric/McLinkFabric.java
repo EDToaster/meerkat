@@ -12,7 +12,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import java.nio.file.Path;
 
 public final class McLinkFabric implements ClientModInitializer, LoaderPlatform {
-    public static final String MOD_ID = "tailcat-for-minecraft";
+    public static final String MOD_ID = "meerkat";
 
     @Override
     public void onInitializeClient() {

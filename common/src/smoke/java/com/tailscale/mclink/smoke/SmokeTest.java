@@ -244,7 +244,7 @@ public final class SmokeTest {
             check(port > 0 && port == server.getPort(), "mixin accessor reads the published port (" + port + ")");
             check(button(client.screen, "Copy Invitation").active, "Copy Invitation is enabled");
             if (System.getenv("MCLINK_HELPER") == null) {
-                try (Stream<Path> files = Files.walk(client.gameDirectory.toPath().resolve("tailcat-for-minecraft"))) {
+                try (Stream<Path> files = Files.walk(client.gameDirectory.toPath().resolve("meerkat"))) {
                     check(files.anyMatch(path -> path.getFileName().toString().startsWith("mclink-helper")
                             && Files.isExecutable(path)), "packaged helper was extracted into the game directory");
                 } catch (IOException e) {

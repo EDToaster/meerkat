@@ -18,7 +18,7 @@ import java.nio.file.Path;
 @Mod(value = McLinkNeoForge.MOD_ID, dist = Dist.CLIENT)
 public final class McLinkNeoForge implements LoaderPlatform {
     /** NeoForge mod IDs cannot contain hyphens, so this differs from the Fabric ID. */
-    public static final String MOD_ID = "tailcat_for_minecraft";
+    public static final String MOD_ID = "meerkat";
 
     private final ModContainer container;
 

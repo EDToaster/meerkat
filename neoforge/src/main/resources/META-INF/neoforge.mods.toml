@@ -3,23 +3,25 @@ loaderVersion = "[4,)"
 license = "BSD-3-Clause"
 
 [[mods]]
-modId = "tailcat_for_minecraft"
+modId = "meerkat"
 version = "${version}"
-displayName = "Tailcat for Minecraft"
-authors = "Tailscale"
+displayName = "Meerkat"
+authors = "EDToaster"
+credits = "Murad Akhundov (Tailscale), author of the original tailcat-for-minecraft"
+displayURL = "https://github.com/EDToaster/meerkat"
 description = '''Share Minecraft worlds through Tailcat's userspace WireGuard transport.'''
 
 [[mixins]]
 config = "mclink.mixins.json"
 
-[[dependencies.tailcat_for_minecraft]]
+[[dependencies.meerkat]]
 modId = "neoforge"
 type = "required"
 versionRange = "${neoforge_version_range}"
 ordering = "NONE"
 side = "CLIENT"
 
-[[dependencies.tailcat_for_minecraft]]
+[[dependencies.meerkat]]
 modId = "minecraft"
 type = "required"
 versionRange = "[${minecraft_version},1.21.2)"

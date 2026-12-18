@@ -8,13 +8,13 @@ neoForge {
     version = rootProject.neoforge_version
     addModdingDependenciesTo sourceSets.smoke
     mods {
-        tailcat_for_minecraft { sourceSet sourceSets.main }
+        meerkat { sourceSet sourceSets.main }
         mclink_smoke { sourceSet sourceSets.smoke }
     }
     runs {
         client {
             client()
-            loadedMods = [mods.tailcat_for_minecraft]
+            loadedMods = [mods.meerkat]
         }
         smoke {
             client()
