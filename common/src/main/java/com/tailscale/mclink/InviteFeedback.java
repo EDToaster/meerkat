@@ -1,7 +1,6 @@
 package com.tailscale.mclink;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
@@ -12,18 +11,18 @@ import java.util.List;
  * what is wrong with the text in the field or on the clipboard.
  *
  * @param message what to show
- * @param colour  text colour as 0xRRGGBB
+ * @param colour  text colour as 0xAARRGGBB
  */
 public record InviteFeedback(Component message, int colour) {
-    /** The message never takes more room than this many lines. */
-    public static final int MAX_LINES = 2;
+    /** Room for the longest clipboard message at Minecraft's minimum GUI width. */
+    public static final int MAX_LINES = 5;
     /** Vertical distance between lines. */
     public static final int LINE_HEIGHT = 10;
 
-    private static final int NEUTRAL = 0xaaaaaa;
-    private static final int GOOD = 0x55ff55;
-    private static final int UNFINISHED = 0xffff55;
-    private static final int BAD = 0xff5555;
+    private static final int NEUTRAL = FieldGuide.MUTED;
+    private static final int GOOD = FieldGuide.GREEN;
+    private static final int UNFINISHED = 0xff89500e;
+    private static final int BAD = FieldGuide.RED;
 
     /** Nothing to say: the text in the field has been submitted. */
     public static InviteFeedback none() {
@@ -61,16 +60,13 @@ public record InviteFeedback(Component message, int colour) {
         return Component.translatable(check.problem().translationKey(), check.arguments().toArray());
     }
 
-    /** The message broken into the lines that draw puts on screen. */
+    /** The message broken into the lines shown below the field. */
     public List<FormattedCharSequence> lines(Font font, int maxWidth) {
         return font.split(message, maxWidth);
     }
 
-    /** Draws the message centred on centreX with its first line at top. */
-    public void draw(GuiGraphics graphics, Font font, int centreX, int top, int maxWidth) {
-        List<FormattedCharSequence> lines = lines(font, maxWidth);
-        for (int i = 0; i < Math.min(lines.size(), MAX_LINES); i++) {
-            graphics.drawCenteredString(font, lines.get(i), centreX, top + i * LINE_HEIGHT, colour);
-        }
+    /** A valid invitation has a check beside the message as well as green ink. */
+    boolean confirmed() {
+        return colour == GOOD;
     }
 }

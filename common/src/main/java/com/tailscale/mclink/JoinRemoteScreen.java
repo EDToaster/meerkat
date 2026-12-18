@@ -4,11 +4,17 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BiFunction;
+
+import static com.tailscale.mclink.FieldGuide.Tone;
+import static com.tailscale.mclink.FieldGuide.button;
 
 public final class JoinRemoteScreen extends Screen {
     /**
@@ -19,10 +25,13 @@ public final class JoinRemoteScreen extends Screen {
             (text, start) -> FormattedCharSequence.forward(InviteCode.masked(text, start), Style.EMPTY);
 
     private final Screen parent;
+    private final List<Button> recent = new ArrayList<>();
+    private JoinPage page;
     private EditBox invite;
     private Button connect;
     private Button paste;
     private Button saved;
+    private Button back;
     private String entered = "";
     private InviteCode.Check checked = InviteCode.check("");
     private InviteFeedback feedback = InviteFeedback.typed(checked);
@@ -35,34 +44,41 @@ public final class JoinRemoteScreen extends Screen {
         this.parent = parent;
     }
 
-    /** The line under the buttons: progress, or why connecting failed. */
+    /** The message above Connect: progress, or why connecting failed. */
     public Component status() { return status; }
 
     @Override
     protected void init() {
         // Resizing the window builds the widgets again; keep what the player sees.
         String text = invite == null ? "" : invite.getValue();
+        int cursor = invite == null ? 0 : invite.getCursorPosition();
         InviteFeedback shown = feedback;
-        invite = new InviteField(font, width / 2 - 150, height / 2 - 22, 300, 20,
+        page = JoinPage.centered(width, height);
+        invite = new InviteField(font, page.formX() + 1, page.fieldY(), page.formWidth() - 2, 22,
                 Component.translatable("mclink.invite"));
         invite.setMaxLength(InviteCode.MAX_INPUT_LENGTH);
         invite.setHint(Component.translatable("mclink.invite.hint"));
         invite.setFormatter(MASK);
         invite.setResponder(this::entered);
         addRenderableWidget(invite);
-        paste = addRenderableWidget(Button.builder(Component.translatable("mclink.paste_connect"), b -> pasteAndConnect())
-                .bounds(width / 2 - 150, height / 2 + 26, 148, 20).build());
-        connect = addRenderableWidget(Button.builder(Component.translatable("mclink.connect"), b -> begin())
-                .bounds(width / 2 + 2, height / 2 + 26, 72, 20).build());
-        connect.active = false;
-        addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> onClose())
-                .bounds(width / 2 + 78, height / 2 + 26, 72, 20).build());
-        saved = addRenderableWidget(Button.builder(Component.translatable("mclink.saved.open", McLinkClient.savedWorlds().list().size()),
-                        b -> minecraft.setScreen(new SavedWorldsScreen(this)))
-                // Below the status, which starts 52 below the middle and may take three lines.
-                .bounds(width / 2 - 150, height / 2 + 90, 300, 20).build());
+        connect = addRenderableWidget(button(Component.translatable("mclink.connect"), b -> begin(),
+                page.formX(), page.connectY(), page.formWidth(), 20, Tone.PRIMARY));
+        paste = addRenderableWidget(button(Component.translatable("mclink.paste_connect"), b -> pasteAndConnect(),
+                page.right() - 116, page.footerY(), 116, 20, Tone.SECONDARY));
+        back = addRenderableWidget(button(Component.translatable("mclink.join.back"), b -> onClose(),
+                page.x(), page.footerY(), page.railWidth(), 20, Tone.LINK));
+        List<SavedWorlds.Entry> worlds = McLinkClient.savedWorlds().list();
+        saved = addRenderableWidget(button(Component.translatable("mclink.saved.open", worlds.size()),
+                b -> minecraft.setScreen(new SavedWorldsScreen(this)), page.x(), page.top(), page.railWidth(), 20, Tone.LINK));
+        recent.clear();
+        for (SavedWorlds.Entry world : worlds) {
+            if (recent.size() == 2 || world.lastJoined() <= 0) break;
+            recent.add(addRenderableWidget(page.recent(font, world.name(), recent.size(),
+                    b -> join(world.invite(), world.name()))));
+        }
         setInitialFocus(invite);
         invite.setValue(text);
+        invite.moveCursorTo(cursor, false);
         feedback = shown;
         if (!opened) {
             opened = true;
@@ -74,8 +90,8 @@ public final class JoinRemoteScreen extends Screen {
     /** What is shown under the invitation field. */
     public InviteFeedback feedback() { return feedback; }
 
-    /** The number of lines the feedback needs; only InviteFeedback.MAX_LINES of them are drawn. */
-    public int feedbackLines() { return feedback.lines(font, feedbackWidth()).size(); }
+    /** The number of lines the feedback needs in the invitation column. */
+    public int feedbackLines() { return feedback.lines(font, page.feedbackWidth(feedback)).size(); }
 
     /** The field's text as it is drawn. */
     public String shownInvite() {
@@ -86,8 +102,6 @@ public final class JoinRemoteScreen extends Screen {
         });
         return shown.toString();
     }
-
-    private int feedbackWidth() { return Math.min(width - 20, 400); }
 
     /** Called with the field's text whenever it is set, also when it is set to what it held. */
     private void entered(String value) {
@@ -130,6 +144,7 @@ public final class JoinRemoteScreen extends Screen {
     }
 
     private void pasteAndConnect() {
+        status = Component.empty();
         InviteCode.Check found = InviteCode.check(minecraft.keyboardHandler.getClipboard());
         if (!found.valid()) {
             feedback = InviteFeedback.clipboardRejected(found);
@@ -145,23 +160,27 @@ public final class JoinRemoteScreen extends Screen {
         invite.setEditable(!value);
         paste.active = !value;
         saved.active = !value;
+        for (Button row : recent) row.active = !value;
+        back.setMessage(value ? CommonComponents.GUI_CANCEL : Component.translatable("mclink.join.back"));
         connect.active = checked.valid() && !value;
     }
 
     private void begin() {
-        // Only what the field holds is ever sent to the helper.
-        if (!checked.valid()) {
-            return;
-        }
+        if (checked.valid()) join(checked.canonical(), null);
+    }
+
+    /** A recent world uses its own code without putting that code into the editable field. */
+    private void join(String invitation, String worldName) {
+        if (connecting) return;
         setConnecting(true);
-        // The line under the buttons speaks for this attempt from here on. Leaving "looks
-        // right" above it would contradict a refusal by the helper.
         feedback = InviteFeedback.none();
-        status = Component.translatable("mclink.starting");
-        McLinkClient.state().join(minecraft, parent, checked.canonical()).whenComplete((ignored, error) -> {
+        status = worldName == null ? Component.translatable("mclink.starting")
+                : Component.translatable("mclink.saved.joining", worldName);
+        McLinkClient.state().join(minecraft, parent, invitation).whenComplete((ignored, error) -> {
             if (error != null) {
                 minecraft.execute(() -> {
-                    status = Notices.failure(error).orElse(Component.empty());
+                    status = worldName == null ? Notices.failure(error).orElse(Component.empty())
+                            : SavedWorldsScreen.describe(error, worldName);
                     setConnecting(false);
                 });
             }
@@ -175,11 +194,15 @@ public final class JoinRemoteScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        renderBackground(graphics, mouseX, mouseY, delta);
-        super.render(graphics, mouseX, mouseY, delta);
-        graphics.drawCenteredString(font, title, width / 2, height / 2 - 58, 0xffffff);
-        feedback.draw(graphics, font, width / 2, height / 2 + 2, feedbackWidth());
-        Notices.drawCentered(graphics, font, status, width / 2, height / 2 + 52, width - 40, 0xffaaaa);
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+        super.renderBackground(graphics, mouseX, mouseY, delta);
+        page.draw(graphics, font, title, !recent.isEmpty());
+        InviteFeedback shown = status.getString().isEmpty() ? feedback
+                : new InviteFeedback(status, connecting ? FieldGuide.MUTED : FieldGuide.RED);
+        boolean clipped = page.drawFeedback(graphics, font, shown);
+        if (clipped && mouseX >= page.formX() && mouseX < page.right()
+                && mouseY >= invite.getBottom() && mouseY < page.connectY()) {
+            setTooltipForNextRenderPass(shown.message());
+        }
     }
 }

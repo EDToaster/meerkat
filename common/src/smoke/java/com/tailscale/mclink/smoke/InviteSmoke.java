@@ -14,6 +14,7 @@ import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.narration.ScreenNarrationCollector;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.resources.language.I18n;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
 import java.nio.charset.StandardCharsets;
@@ -22,6 +23,7 @@ import java.util.List;
 
 import static com.tailscale.mclink.smoke.SmokeTest.button;
 import static com.tailscale.mclink.smoke.SmokeTest.check;
+import static com.tailscale.mclink.smoke.SmokeTest.click;
 import static com.tailscale.mclink.smoke.SmokeTest.only;
 
 /**
@@ -208,7 +210,7 @@ final class InviteSmoke {
         check(field(screen).getValue().isEmpty() && field(screen).canConsumeInput() && paste.active,
                 "nothing was put into the field and nothing started");
         check(!button(screen, I18n.get("mclink.connect")).active, "Connect stays disabled");
-        button(screen, I18n.get("gui.cancel")).onPress();
+        click(screen, I18n.get("mclink.join.back"));
         check(client.screen instanceof JoinMultiplayerScreen, "back on the server list");
         return true;
     }
@@ -250,7 +252,7 @@ final class InviteSmoke {
     }
 
     /** Whether text holds any six characters in a row from secret. */
-    private static boolean holdsPartOf(String text, String secret) {
+    static boolean holdsPartOf(String text, String secret) {
         for (int i = 0; i + 6 <= secret.length(); i++) {
             if (text.contains(secret.substring(i, i + 6))) {
                 return true;
@@ -277,11 +279,28 @@ final class InviteSmoke {
 
     /** Renders the open screen once and returns every piece of text it drew, one per line. */
     static String drawnText(Minecraft client) {
+        return drawnText(client, Integer.MIN_VALUE, Integer.MAX_VALUE);
+    }
+
+    /** Check actual drawn lines, not the wrapping or coordinates we expect the screen to use. */
+    static void checkJoinStatus(Minecraft client, Component status) {
+        int top = field(joinScreen(client)).getBottom();
+        int bottom = button(client.screen, I18n.get("mclink.connect")).getY();
+        check(containsWrapped(drawnText(client, top, bottom), status.getString()),
+                "the whole status fits between the invitation and the Connect button");
+    }
+
+    static boolean containsWrapped(String drawn, String expected) {
+        return drawn.replaceAll("\\s+", "").contains(expected.replaceAll("\\s+", ""));
+    }
+
+    /** Only count lines that fit entirely between the two edges. */
+    static String drawnText(Minecraft client, int top, int bottom) {
         StringBuilder drawn = new StringBuilder();
         GuiGraphics recorder = new GuiGraphics(client, client.renderBuffers().bufferSource()) {
             @Override
             public int drawString(Font font, String text, int x, int y, int colour, boolean shadow) {
-                if (text != null) {
+                if (text != null && y >= top && y + font.lineHeight <= bottom) {
                     drawn.append(text).append('\n');
                 }
                 return x;
@@ -289,6 +308,7 @@ final class InviteSmoke {
 
             @Override
             public int drawString(Font font, FormattedCharSequence text, int x, int y, int colour, boolean shadow) {
+                if (y < top || y + font.lineHeight > bottom) return x;
                 text.accept((index, style, codePoint) -> {
                     drawn.appendCodePoint(codePoint);
                     return true;

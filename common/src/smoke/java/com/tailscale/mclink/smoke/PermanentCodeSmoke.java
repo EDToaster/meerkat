@@ -48,6 +48,7 @@ import static com.tailscale.mclink.smoke.SmokeTest.WORLD;
 import static com.tailscale.mclink.smoke.SmokeTest.button;
 import static com.tailscale.mclink.smoke.SmokeTest.check;
 import static com.tailscale.mclink.smoke.SmokeTest.checkLayout;
+import static com.tailscale.mclink.smoke.SmokeTest.click;
 import static com.tailscale.mclink.smoke.SmokeTest.only;
 import static com.tailscale.mclink.smoke.SmokeTest.read;
 
@@ -427,6 +428,8 @@ final class PermanentCodeSmoke {
         String hosted = "Howard's World";
         String renamed = "Renamed World";
         test.step("saved worlds start empty", () -> {
+            client.getToasts().clear();
+            InviteSmoke.setClipboard(client, InviteSmoke.NOT_AN_INVITATION);
             forgetAll();
             return true;
         });
@@ -434,9 +437,9 @@ final class PermanentCodeSmoke {
         test.step("the empty list offers nothing to act on", () -> {
             check(savedScreen().names().isEmpty(), "no rows");
             for (String key : List.of("mclink.saved.join", "mclink.saved.rename", "mclink.saved.forget")) {
-                check(!button(client.screen, text(key)).active, text(key) + " is disabled");
+                checkUnavailable(key);
             }
-            check(button(client.screen, text("gui.back")).active, "Back is enabled");
+            check(button(client.screen, text("mclink.saved.back")).active, "Back is enabled");
             checkLayout(client.screen);
             return true;
         });
@@ -447,9 +450,12 @@ final class PermanentCodeSmoke {
             save(hosted, currentCode);
             client.setScreen(new SavedWorldsScreen(new TitleScreen()));
             check(savedScreen().names().equals(List.of(hosted)), "the saved world is listed");
-            check(!button(client.screen, text("mclink.saved.join")).active, "Join needs a selection");
-            check(savedScreen().select(hosted), "the row can be selected");
-            check(button(client.screen, text("mclink.saved.join")).active, "Join is enabled for the selection");
+            check(button(client.screen, text("mclink.saved.join")).active, "the postcard can be joined without selecting it");
+            checkUnavailable("mclink.saved.rename");
+            checkUnavailable("mclink.saved.forget");
+            click(client.screen, text("mclink.saved.more"));
+            check(button(client.screen, text("mclink.saved.rename")).active, "the options button exposes Rename");
+            checkLayout(client.screen);
             return true;
         });
         test.screenshot(client, "saved-one");
@@ -457,7 +463,7 @@ final class PermanentCodeSmoke {
         planHostOffline(() -> hosted, "saved-host-offline");
 
         test.step("Rename opens the name screen", () -> {
-            button(client.screen, text("mclink.saved.rename")).onPress();
+            click(client.screen, text("mclink.saved.rename"));
             check(client.screen instanceof SavedWorldNameScreen, "the name screen is open");
             EditBox name = only(client.screen, EditBox.class);
             Button save = button(client.screen, text("mclink.saved.save"));
@@ -471,7 +477,7 @@ final class PermanentCodeSmoke {
         });
         test.screenshot(client, "saved-rename");
         test.step("the new name is listed and stored", () -> {
-            button(client.screen, text("mclink.saved.save")).onPress();
+            click(client.screen, text("mclink.saved.save"));
             check(savedScreen().names().equals(List.of(renamed)), "the list shows the new name");
             check(storedNames().equals(List.of(renamed)), "the file holds the new name");
             return true;
@@ -490,24 +496,24 @@ final class PermanentCodeSmoke {
         });
         test.screenshot(client, "saved-many");
         test.step("Forget asks for confirmation", () -> {
-            button(client.screen, text("mclink.saved.forget")).onPress();
+            click(client.screen, text("mclink.saved.forget"));
             check(client.screen instanceof ConfirmScreen, "a confirmation screen is open");
             checkLayout(client.screen);
             return true;
         });
         test.screenshot(client, "saved-forget-confirm");
         test.step("cancelling keeps the world", () -> {
-            button(client.screen, text("gui.cancel")).onPress();
+            click(client.screen, text("gui.cancel"));
             check(savedScreen().names().contains("Server Friends 05"), "the world is still listed");
             return true;
         });
         test.step("Forget removes the world from the list and the file", () -> {
-            button(client.screen, text("mclink.saved.forget")).onPress();
-            button(client.screen, text("mclink.saved.forget")).onPress();
+            click(client.screen, text("mclink.saved.forget"));
+            click(client.screen, text("mclink.saved.forget"));
             check(savedScreen().names().size() == 12 && !savedScreen().names().contains("Server Friends 05"),
                     "the world is no longer listed");
             check(storedNames().equals(savedScreen().names()), "the file matches the list");
-            check(!button(client.screen, text("mclink.saved.forget")).active, "nothing is selected afterwards");
+            checkUnavailable("mclink.saved.forget");
             return true;
         });
         test.step("the saved worlds file is private and holds no stray files", () -> {
@@ -517,6 +523,12 @@ final class PermanentCodeSmoke {
             return true;
         });
         planSavedWorldsThatCannotBeRead();
+    }
+
+    /** Empty and unselected pages may hide actions rather than drawing disabled buttons. */
+    private void checkUnavailable(String key) {
+        check(client.screen.children().stream().noneMatch(child -> child instanceof Button b
+                && b.active && b.visible && b.getMessage().getString().equals(text(key))), text(key) + " is unavailable");
     }
 
     /** A list that can be neither read nor moved aside is reported in a message that fits above the buttons. */
@@ -1030,7 +1042,7 @@ final class PermanentCodeSmoke {
         });
         if (expectedCount == 0) test.screenshot(client, "join-screen-saved-button");
         test.step("Saved Worlds opens the list", () -> {
-            button(client.screen, Component.translatable("mclink.saved.open", expectedCount).getString()).onPress();
+            click(client.screen, Component.translatable("mclink.saved.open", expectedCount).getString());
             check(client.screen instanceof SavedWorldsScreen, "the saved worlds screen is open");
             check(savedScreen().names().size() == expectedCount, expectedCount + " saved worlds are listed");
             return true;
@@ -1039,7 +1051,7 @@ final class PermanentCodeSmoke {
 
     private void planJoinSelected() {
         test.step("Join is pressed for the selected world", () -> {
-            button(client.screen, text("mclink.saved.join")).onPress();
+            click(client.screen, text("mclink.saved.join"));
             joinPressed = System.nanoTime();
             check(!button(client.screen, text("mclink.saved.join")).active, "Join is disabled while connecting");
             return true;
@@ -1060,6 +1072,10 @@ final class PermanentCodeSmoke {
             String expected = Component.translatable("mclink.saved.host_offline", name.get()).getString();
             check(status.equals(expected), "the status is \"" + expected + "\" (it is \"" + status + "\")");
             check(client.font.split(savedScreen().status(), client.screen.width - 40).size() <= 2, "the message fits in two lines");
+            int top = button(client.screen, text("mclink.saved.join")).getBottom();
+            int bottom = button(client.screen, text("mclink.saved.back")).getY();
+            check(InviteSmoke.containsWrapped(InviteSmoke.drawnText(client, top, bottom), expected),
+                    "the entire message fits between the postcard and the footer");
             check(button(client.screen, text("mclink.saved.join")).active, "Join can be tried again");
             LOG.info("[{}/{}] host reported offline after {} ms", test.loader, test.role, waited.toMillis());
             return true;
@@ -1175,7 +1191,7 @@ final class PermanentCodeSmoke {
     }
 
     /** Game directories are reused between runs, so each run starts and ends with an empty list. */
-    private static void forgetAll() {
+    static void forgetAll() {
         try {
             for (SavedWorlds.Entry entry : McLinkClient.savedWorlds().list()) {
                 McLinkClient.savedWorlds().forget(entry.invite());
