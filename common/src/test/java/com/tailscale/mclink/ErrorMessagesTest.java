@@ -60,10 +60,11 @@ class ErrorMessagesTest {
         assertArrayEquals(new Object[] {"no_such_code"}, text.arguments());
     }
 
-    @Test void fallbackNeverEchoesTextThatIsNotAPlainCode() {
+    @Test void aCodeThatIsNotAPlainIdentifierGetsTheGenericMessageWithNothingEchoed() {
         for (String code : new String[] {null, "", "Has Spaces", "x".repeat(41), "dial tcp 10.0.0.1: refused", "§kcode"}) {
-            assertArrayEquals(new Object[] {"unknown"}, ErrorMessages.describe(code, "raw detail").arguments(),
-                    "code " + code);
+            ErrorMessages.Text text = ErrorMessages.describe(code, "raw detail");
+            assertEquals("mclink.error.helper_failed", text.key(), "code " + code);
+            assertEquals(0, text.arguments().length, "code " + code);
         }
     }
 
@@ -71,7 +72,11 @@ class ErrorMessagesTest {
         assertTrue(ErrorMessages.forCode(ErrorMessages.UNSUPPORTED_PLATFORM).usesDetail());
         assertArrayEquals(new Object[] {"Plan 9/mips"},
                 ErrorMessages.describe(ErrorMessages.UNSUPPORTED_PLATFORM, "Plan 9/mips").arguments());
-        assertArrayEquals(new Object[] {"?"}, ErrorMessages.describe(ErrorMessages.UNSUPPORTED_PLATFORM, null).arguments());
+        for (String missing : new String[] {null, "", " \n", "\u00a7"}) {
+            ErrorMessages.Text text = ErrorMessages.describe(ErrorMessages.UNSUPPORTED_PLATFORM, missing);
+            assertEquals("mclink.error.helper_failed", text.key(), "a message never shows a gap where its detail belongs");
+            assertEquals(0, text.arguments().length);
+        }
 
         String shown = (String) ErrorMessages.describe(ErrorMessages.UNSUPPORTED_PLATFORM, "a\nb\u00a7k" + "c".repeat(100)).arguments()[0];
         assertTrue(shown.length() <= 40 && !shown.contains("\n") && !shown.contains("\u00a7"), shown);

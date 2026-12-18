@@ -17,10 +17,10 @@
   "mclink.error.host_unreachable": "Could not reach the host. Check that they are still sharing, or ask for a new invitation.",
   "mclink.error.unexpected_exit": "Meerkat stopped unexpectedly. Try again.",
   "mclink.error.startup_timeout": "Meerkat took too long to start. Check your internet connection and try again.",
-  "mclink.error.unsupported_platform": "Meerkat does not work on this kind of computer (%s).",
+  "mclink.error.unsupported_platform": "Meerkat does not support this computer (%s). It needs 64-bit Windows, macOS or Linux.",
   "mclink.error.helper_corrupt": "Meerkat's files are damaged. Download the mod again.",
   "mclink.error.extract_failed": "Meerkat could not unpack its files. Check that the game folder can be written to.",
-  "mclink.error.start_failed": "Meerkat could not start its helper program. Security software may be blocking it.",
+  "mclink.error.start_failed": "Meerkat could not start its helper program. Check that antivirus or security software is not blocking it, then try again.",
   "mclink.error.publish_failed": "Minecraft could not open this world to other players. Try again.",
   "mclink.error.helper_failed": "Meerkat ran into a problem. Try again, and check the game log if it keeps happening.",
   "mclink.error.unknown": "Meerkat ran into a problem (%s). Try again, and check the game log if it keeps happening."

@@ -188,10 +188,10 @@ so sharing can be started again after it stops.
 | Could not reach the host. Check that they are still sharing, or ask for a new invitation. | `host_unreachable` | The host did not answer through the relay: sharing has stopped, the invitation is old, or one side is offline. |
 | Meerkat took too long to start. Check your internet connection and try again. | `startup_timeout` | The helper was not ready within 20 seconds. |
 | Meerkat stopped unexpectedly. Try again. | `unexpected_exit` | The helper process ended without being asked to. |
-| Meerkat does not work on this kind of computer (...). | `unsupported_platform` | No helper exists for this operating system or processor. |
+| Meerkat does not support this computer (...). It needs 64-bit Windows, macOS or Linux. | `unsupported_platform` | No helper exists for this operating system or processor. |
 | Meerkat's files are damaged. Download the mod again. | `helper_corrupt` | The helper inside the JAR is missing or fails its checksum. |
 | Meerkat could not unpack its files. Check that the game folder can be written to. | `extract_failed` | The helper could not be written under `<game directory>/meerkat`. |
-| Meerkat could not start its helper program. Security software may be blocking it. | `start_failed` | The operating system refused to run the helper. |
+| Meerkat could not start its helper program. Check that antivirus or security software is not blocking it, then try again. | `start_failed` | The operating system refused to run the helper. |
 | Minecraft could not open this world to other players. Try again. | `publish_failed` | Minecraft's own "Open to LAN" step failed. |
 | Meerkat ran into a problem. Try again, and check the game log if it keeps happening. | `helper_failed`, `usage` | An internal error. A code that this version does not know is shown the same way, with the code in brackets. |
 

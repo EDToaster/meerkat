@@ -41,12 +41,14 @@ public final class ErrorMessages {
     public record Text(String key, Object... arguments) {}
 
     private static final Message FALLBACK = new Message("mclink.error.unknown", true);
+    /** Says only that something went wrong, for a failure with nothing printable to name it by. */
+    private static final Message GENERIC = new Message("mclink.error.helper_failed", false);
 
     private static final Map<String, Message> MESSAGES = Map.ofEntries(
             // A usage error is a fault in the mod, so the player gets the same advice as for
             // any other internal failure.
-            Map.entry(USAGE, new Message("mclink.error.helper_failed", false)),
-            Map.entry(HELPER_FAILED, new Message("mclink.error.helper_failed", false)),
+            Map.entry(USAGE, GENERIC),
+            Map.entry(HELPER_FAILED, GENERIC),
             Map.entry(INVALID_INVITE, new Message("mclink.error.invalid_invite", false)),
             Map.entry(UNSUPPORTED_INVITE, new Message("mclink.error.unsupported_invite", false)),
             Map.entry(DERP_UNREACHABLE, new Message("mclink.error.derp_unreachable", false)),
@@ -79,31 +81,37 @@ public final class ErrorMessages {
 
     /**
      * The message and arguments for a failure. The fallback names the unknown code, so a
-     * player's bug report can say which one it was.
+     * player's bug report can say which one it was. A message whose argument is missing or
+     * unprintable gives way to the generic one, so the player never reads a placeholder.
      */
     public static Text describe(String code, String detail) {
         Message message = forCode(code);
         if (!message.usesDetail()) {
             return new Text(message.key());
         }
-        return new Text(message.key(), message == FALLBACK ? printableCode(code) : printableDetail(detail));
+        String argument = message == FALLBACK ? printableCode(code) : printableDetail(detail);
+        return argument == null ? new Text(GENERIC.key()) : new Text(message.key(), argument);
     }
 
     public static Text describe(HelperFailure failure) {
         return describe(failure.code(), failure.detail());
     }
 
-    /** A code comes from another process, so only a plain identifier is echoed to the player. */
+    /** A code comes from another process, so only a plain identifier is echoed to the player. Null otherwise. */
     private static String printableCode(String code) {
-        return code != null && PLAIN_CODE.matcher(code).matches() ? code : "unknown";
+        return code != null && PLAIN_CODE.matcher(code).matches() ? code : null;
     }
 
+    /** The detail cut down to one short printable line, or null when nothing is left of it. */
     private static String printableDetail(String detail) {
-        if (detail == null || detail.isBlank()) {
-            return "?";
+        if (detail == null) {
+            return null;
         }
         // The section sign starts a formatting code in Minecraft text.
         String printable = detail.replaceAll("[\\p{Cntrl}\u00a7]", " ").strip();
+        if (printable.isEmpty()) {
+            return null;
+        }
         return printable.length() <= MAX_DETAIL_LENGTH ? printable : printable.substring(0, MAX_DETAIL_LENGTH - 1) + "…";
     }
 }
