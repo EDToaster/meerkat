@@ -77,7 +77,8 @@ public final class SavedWorldNameScreen extends Screen {
         }
         try {
             if (id == null) {
-                McLinkClient.savedWorlds().save(name.getValue(), invite, Util.getEpochMillis());
+                SavedWorlds.Entry saved = McLinkClient.savedWorlds().save(name.getValue(), invite, Util.getEpochMillis());
+                if (SaveWorldPrompt.isGuest(minecraft)) SnapshotCapture.schedule(saved);
             } else if (McLinkClient.savedWorlds().renameById(id, name.getValue()).isEmpty()) {
                 status = Component.translatable("mclink.saved.rename.missing");
                 return;

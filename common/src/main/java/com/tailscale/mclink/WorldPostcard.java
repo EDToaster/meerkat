@@ -9,6 +9,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.ResourceLocation;
 
 import java.text.DateFormat;
 import java.time.Duration;
@@ -23,6 +24,7 @@ final class WorldPostcard extends Button {
     final Button options;
     private final Font font;
     private SavedWorlds.Entry world;
+    private ResourceLocation snapshot;
     private Component date;
     private Component lastJoined = Component.empty();
     private boolean selected;
@@ -53,8 +55,9 @@ final class WorldPostcard extends Button {
         return world == null ? Component.empty() : Component.literal(world.name());
     }
 
-    void display(SavedWorlds.Entry entry) {
+    void display(SavedWorlds.Entry entry, PostcardTextures textures) {
         world = entry;
+        snapshot = entry == null ? null : textures.load(entry);
         lastClick = 0;
         visible = join.visible = options.visible = entry != null;
         if (entry == null) {
@@ -133,8 +136,20 @@ final class WorldPostcard extends Button {
         if (selected) {
             graphics.renderOutline(x + 1, y + 1, width - 2, bottom - y - 2, FieldGuide.GREEN);
         }
-        FieldGuide.art(graphics, world.name(), x + 4, y + 4, width - 8, getHeight() - 32);
+        drawArt(graphics, x + 4, y + 4, width - 8, getHeight() - 32);
         FieldGuide.text(graphics, font, getMessage(), x + 4, getBottom() - 22, width - 8, FieldGuide.INK);
         FieldGuide.text(graphics, font, date, x + 4, getBottom() - 10, width - 8, FieldGuide.MUTED);
+    }
+
+    private void drawArt(GuiGraphics graphics, int x, int y, int w, int h) {
+        if (w <= 0 || h <= 0) return;
+        if (snapshot == null) {
+            FieldGuide.art(graphics, world.name(), x, y, w, h);
+            return;
+        }
+        WorldSnapshots.Crop crop = WorldSnapshots.crop(WorldSnapshots.WIDTH, WorldSnapshots.HEIGHT, w, h);
+        graphics.blit(snapshot, x, y, w, h, crop.x(), crop.y(), crop.width(), crop.height(),
+                WorldSnapshots.WIDTH, WorldSnapshots.HEIGHT);
+        graphics.renderOutline(x, y, w, h, FieldGuide.LINE);
     }
 }
