@@ -11,6 +11,12 @@ class HelperEventTest {
     @Test void rejectsNonLoopbackJoin() { assertThrows(IOException.class, () -> HelperEvent.parse("{\"type\":\"ready\",\"mode\":\"join\",\"address\":\"0.0.0.0:1\"}")); }
     @Test void rejectsMalformed() { assertThrows(IOException.class, () -> HelperEvent.parse("not json")); }
 
+    @Test void onlyStatusEventsCarryConnectionStatus() throws Exception {
+        assertNotNull(HelperEvent.parse("{\"type\":\"status\",\"mode\":\"host\",\"peers\":[]}").status());
+        assertNull(HelperEvent.parse("{\"type\":\"ready\",\"mode\":\"host\",\"invite\":\"mcl1_x\",\"peers\":7}").status());
+        assertThrows(IOException.class, () -> HelperEvent.parse("{\"type\":\"status\",\"mode\":\"host\",\"peers\":7}"));
+    }
+
     /** A rejected line may hold an invitation, and the exception is logged. */
     @Test void aRejectedLineIsNotQuotedInTheException() {
         String secret = "mcl1_SENTINEL";
@@ -20,6 +26,11 @@ class HelperEventTest {
                 "{\"" + secret + "\":\"ready\"}",
                 "{\"type\":\"ready\",\"mode\":\"" + secret + "\"}",
                 "{\"type\":\"ready\",\"mode\":\"join\",\"address\":\"" + secret + "\"}",
+                "{\"type\":\"status\",\"mode\":\"" + secret + "\"}",
+                "{\"type\":\"status\",\"mode\":\"join\",\"path\":\"" + secret + "\"}",
+                "{\"type\":\"status\",\"mode\":\"join\",\"path\":\"relayed\",\"relay\":{\"" + secret + "\":1}}",
+                "{\"type\":\"status\",\"mode\":\"host\",\"peers\":[{\"id\":\"p1\",\"path\":\"" + secret + "\",\"ports\":[]}]}",
+                "{\"type\":\"status\",\"mode\":\"host\",\"peers\":[{\"id\":\"p1\",\"path\":\"direct\",\"ports\":[\"" + secret + "\"]}]}",
                 "{\"type\":\"ready\",\"" + secret + "\":{\"cut\":",
                 "{\"" + secret + "\" \"no colon\"}",
                 "\"" + secret + "\"",

@@ -44,9 +44,9 @@ selects the role and each role has its own game directory, `<loader>/run-smoke-<
 
 | Role | What it does |
 | --- | --- |
-| `ui` (default) | Checks both buttons and what the join screen says about the text in its field and on the clipboard, creates a world, shares it, checks that neither screen draws or narrates the hidden part of an invitation, stops sharing, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and an unreachable host. Except on Windows it then runs shell scripts in place of the helper (`FakeHelpers`) for cases the real helper cannot be made to produce on cue: a helper that cannot be launched, a helper that dies just before sharing restarts, joins that are replaced, cancelled or abandoned between `ready` (or a failure) and connecting, Paste and Connect followed by Cancel before and just after `ready`, and logins refused by the server (`RefusingServer`) while the helper fails. Screenshots in `screenshots/`. |
-| `host` | Shares a world, writes the invitation to `$MCLINK_SMOKE_DIR`, waits for a second player, then kicks them. |
-| `join` | Reads that invitation, puts it on the clipboard, joins with Paste and Connect, checks it is in the host's world, and checks that the kick is shown as Minecraft reports it and that the helper stops by itself. |
+| `ui` (default) | Checks both buttons and what the join screen says about the text in its field and on the clipboard, creates a world, shares it, checks that neither screen draws or narrates the hidden part of an invitation, checks the guest list and the guest's connection line with made-up guests, stops sharing, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and an unreachable host. Except on Windows it then runs shell scripts in place of the helper (`FakeHelpers`) for cases the real helper cannot be made to produce on cue: a helper that cannot be launched, a helper that dies just before sharing restarts, joins that are replaced, cancelled or abandoned between `ready` (or a failure) and connecting, Paste and Connect followed by Cancel before and just after `ready`, and logins refused by the server (`RefusingServer`) while the helper fails. Screenshots in `screenshots/`. |
+| `host` | Shares a world, writes the invitation to `$MCLINK_SMOKE_DIR`, waits for a second player, checks that the share screen lists it by name with a path and latency, kicks them, waits for them to join again and for a round trip measured to them since, and presses Stop Sharing while they are in the world. |
+| `join` | Reads that invitation, puts it on the clipboard, joins with Paste and Connect, checks it is in the host's world and that its pause menu shows its path and latency, checks that the kick is shown as Minecraft reports it and that the helper stops by itself, then joins again and checks that it leaves the world within 10 seconds of the host stopping and that the toast that says the host stopped sharing is up on the disconnect screen and still up two seconds later. For that round it keeps Minecraft from noticing the closed connection until the helper's reason has reached the mod, which is the order that used to lose the toast; `MCLINK_SMOKE_LEAVE_ORDER_TO_CHANCE=1` leaves the order to chance, and the log line `guest was out of the world` says which it was. |
 | `serve` | Shares a world until `$MCLINK_SMOKE_DIR/stop` appears. |
 
 ```sh
@@ -92,16 +92,26 @@ fails with `trustAnchors parameter must be non-empty`.
 
 The mod starts the helper as a child process: `mclink-helper host --target 127.0.0.1:<port>`
 or `mclink-helper join --invite <code>`. The helper writes one JSON object per line to
-stdout, and nothing else. Diagnostics go to stderr. Current events:
+stdout, and nothing else. Diagnostics go to stderr, which the mod copies into the game log
+at INFO. So stderr carries only the helper's own messages, which must never name a node
+key, an invitation or a network endpoint. Tailcat's own logging names all three and is
+discarded unless the helper's environment has `MCLINK_HELPER_VERBOSE=1`
+(`cmd/mclink-helper/logging.go`). The message of an `error` event reaches the game log
+too and follows the same rule. A dial error carries the address that was dialled, and the
+host's virtual address embeds part of its key, so `host_unreachable` reports a failed dial
+through `dialCause`, which keeps the cause and drops the address. Current events:
 
 | Event | Fields |
 | --- | --- |
 | `ready` | `mode` (`host` or `join`), and `invite` for a host or a loopback `address` for a joiner |
 | `error` | `code`, `message` |
 | `stopped` | none |
+| `status` | `mode`, then the connection quality described below |
 
 The helper exits when its stdin closes, which is how the mod stops it and how it dies with
-the game. `HelperEvent` parses the events and `HelperProcess` owns one child process.
+the game. Nothing else stops it short of an interrupt or TERM: SIGPIPE is ignored on Unix
+(`sigpipe_unix.go`), so a closed stdout only makes writes fail. `HelperEvent` parses the
+events and `HelperProcess` owns one child process.
 Before `ready`, a line that cannot be parsed fails the start. After `ready`, such a line is
 skipped, so a newer helper can add events without ending sessions on an older mod. A line
 may carry an invitation, so none of it is logged: the warning gives its length and a
@@ -112,6 +122,12 @@ event is checked against the current attempt under one lock, so a helper that wa
 or replaced cannot change or stop its successor. Code that acts later on behalf of an
 attempt asks `isCurrent(attempt)` first. `ScreenState` is the thin Minecraft side: it
 remembers what the current attempt is for and is called on the render thread only.
+
+`HelperSessions` also feeds `ConnectionMonitor`, under the same lock and only with the
+current attempt's `ready` and `status` events, and empties it when that attempt is stopped,
+fails or is replaced. The monitor holds one immutable view that the helper's reader thread
+swaps and the render thread reads; `GuestListWidget` (share screen) and `ConnectionLabel`
+(a guest's pause menu) draw from it on every frame.
 
 `ScreenState.share` reuses the attempt that is sharing, or starting to share, the open
 world, so opening the share screen again never drops guests or changes the invitation. A
@@ -125,6 +141,115 @@ off. `ScreenState` remembers the earlier setting with the host attempt and puts 
 the render thread when it forgets that attempt, which it does before the next attempt
 reads the setting. The helper's threads never touch the server.
 
+### Connection quality: the `status` event
+
+After `ready` the helper reports how traffic reaches the other side. `HelperEvent` accepts
+the top-level fields below for it and `ConnectionStatus` validates them; an event that
+fails is skipped like any other unreadable line, and its exception never quotes it. A link is described by
+three fields, used the same way for a joiner and for each of a host's guests:
+
+| Field | Meaning |
+| --- | --- |
+| `path` | `direct` (peer-to-peer UDP), `relayed` (through a DERP relay), or `unknown` (nothing measured yet, or probes are failing) |
+| `relay` | Display name of the relay region, such as `Frankfurt`. Only present when `path` is `relayed` and the name is known. |
+| `latency_ms` | Last round trip over the path in use, in whole milliseconds. `0` means under half a millisecond. Absent when there is no current measurement. |
+
+```json
+{"type":"status","mode":"join","path":"relayed","relay":"Frankfurt","latency_ms":80}
+{"type":"status","mode":"join","path":"direct","latency_ms":24}
+{"type":"status","mode":"host","peers":[]}
+{"type":"status","mode":"host","peers":[
+  {"id":"p1","path":"direct","latency_ms":24,"ports":[51234]},
+  {"id":"p2","path":"relayed","relay":"Frankfurt","ports":[51240]}]}
+```
+
+- A joiner sends its own link at the top level. Its first event comes once a game stream
+  has reached the host.
+- A host sends `peers`, always an array, with one entry per guest helper that is logging
+  in or playing. Its first event, with an empty array, follows `ready` directly. `id` is
+  stable while the guest stays connected and is never reused in a session; it is not the
+  guest's key or address, and neither of those may appear in an event. `ports` are the local
+  ports of the helper's connections to the Minecraft server for that guest. The server sees
+  the same number as the remote port of the player's connection, which is how
+  `GuestNames` finds the player's name.
+- An event is written when something changed, never more often than every 2 seconds, and
+  not at all while nothing changes. Each event is the complete current state.
+- A game stream counts once its client has asked to log in and it has been open for
+  1 second. The helper reads the next-state field of the client's first packet as the bytes
+  pass (`status.Handshake`, at most one handshake packet, nothing is held back or changed):
+  login or transfer counts; a server list query, a legacy ping, another protocol or silence
+  never does, however long the stream stays open. The stream stops counting as soon as
+  either side ends its direction, even if closing it takes longer.
+- `latency_ms` belongs to the `path` beside it. When a guest's path changes, the host drops
+  the latency measured on the old path and reports none until a ping sent after the change
+  has come back. The first time the host sees a guest's path counts as a change, so a
+  round trip measured before the path was known is never shown beside it.
+- A host closes both ends of a game stream 5 seconds (`halfCloseGrace`) after it saw one
+  direction end if the other has not ended by itself. A guest that vanished never closes
+  its end of the tunnel, so without this the stream and its place among the host's 64
+  concurrent streams would be held until the helper exits. Streams whose two directions end
+  by themselves are left to Tailcat's own close.
+- The helper only sees the server's direction end while it is reading from the server. If
+  the guest vanished with the tunnel's send buffer full, the proxy is stuck in a write to
+  the tunnel instead. If a single write to the guest's tunnel takes 30 seconds to complete,
+  the helper removes the guest and closes the stream five seconds later. Waiting for the
+  server to send data does not count. A single write is one copy buffer, at most 32 KiB,
+  and the limit is `writeStallLimit`, Minecraft's own read timeout. The tunnel connection is
+  not wrapped, because Tailcat's close recognises its type; the time a write takes is the
+  time between two reads of the server's connection (`watchedBackend.Read`).
+- Status output is best effort. A write that fails or blocks stops the reporting and
+  nothing else: game streams and the host's server live until the helper is told to stop.
+  The helper's last events (`error`, `stopped`) get 2 seconds to be written before it exits
+  regardless.
+
+Where the numbers come from (`helper/internal/status`, glue in `cmd/mclink-helper/status.go`):
+
+- A joiner probes with `Client.DiscoPing`, which reports the path that answered and its
+  round trip, every 2 seconds for the first 10 probes and every 5 seconds after that.
+  `Client.Ping` is no use here: it always measures the relay.
+- A host reads each guest's path from `Server.Status()` (`CurAddr` set means direct; `Relay`
+  is the guest's home relay and is set either way). Tailcat has no server-side ping, so the
+  guest's helper opens a second stream to virtual TCP port 25566 and the host times
+  `{"ping":N}` / `{"pong":N}` lines over it at the same intervals. The host also sends the
+  relay's display name on that stream, because the invitation does not carry it. The names
+  come from the relay map the host's session was started with (`rememberingRelayNames`),
+  whether that was the downloaded map or the built-in copy. Port 25566
+  is served by the helper itself; it is not forwarded to Minecraft and is not an
+  operating-system listener.
+- Neither helper trusts the other on the latency stream. Lines are at most 512 bytes. The
+  host waits 5 seconds for a pong and puts up with 4 other lines meanwhile, well formed or
+  not; the guest reads at most 8 lines per 2 seconds; past either limit the stream is
+  dropped. A guest has one latency stream: a new one replaces it, and one opened within
+  2 seconds of the last is turned away (the guest's helper waits 5 seconds before it
+  reopens). Only a change to what a listed guest's entry shows wakes the status loop, and
+  the loop looks at the peers at most every 500 ms however often it is woken.
+- A host that is stopping (stdin closed or a signal) sends `{"bye":true}` on every latency
+  stream and waits up to one second for each guest to close it before the Tailcat server
+  is closed (`hostStatus.farewell`). The wait is what delivers the line: Tailcat's TCP stack
+  lives in the process, and nothing reaches a guest once it is gone. From the moment it
+  begins to stop, the host lets no new game stream in, because that guest would not be
+  told. A guest's helper that reads the line closes the game's connection first, then
+  reports `host_stopped` and exits, so the player leaves the world at once with a toast.
+  Ending the game does not wait for the event: if the mod is not reading, the helper exits
+  2 seconds later without having written it (`hostDeparture`). No `status` event follows
+  the helper's last events. Without the line (a host that is killed or
+  loses its network, a guest with no latency stream open at that moment, or either side
+  running a version before this) the guest's game runs into Minecraft's own 30 second
+  read timeout. The helper deliberately does not end a session on missed pings.
+- None of this runs on a game stream's goroutine. Stream handlers only update an in-memory
+  record; the status loop, the probes and the latency stream have their own goroutines and
+  timeouts, so a guest that stalls or floods the latency stream, a host too old to serve
+  it, or a mod that stops reading stdout only costs the status report.
+
+`MCLINK_LIVE_TEST=1 scripts/tsgo.sh test -run Live -v ./cmd/mclink-helper` runs the helper's
+host and join code against the public relays, including against a host without port 25566
+and against guests that misuse either port or vanish, idle or while the server sends, a
+host whose stdout reader is gone, and a host that stops while a guest is connected, with
+the guest's events read and unread. It is skipped without the variable. These tests
+print summaries of status events only. Keep it that way: a `ready` event holds the
+invitation, and Tailcat's log holds keys and endpoints, so neither may reach a test log,
+on success or on failure.
+
 ### Failures
 
 Every failure carries a code. The player sees the translation for that code and nothing
@@ -137,6 +262,7 @@ else; the raw `message` is logged once, by `Notices`, on a `Meerkat failed (<cod
 | `unsupported_invite` | helper | The text is an intact invitation of another format version. |
 | `derp_unreachable` | helper | Host: the Tailcat server could not start (relay list or relay choice failed). Joiner: the relay map has no usable relay for the host's region. |
 | `host_unreachable` | helper, joiner | A dial through the tunnel failed. Sent **after** `ready`. |
+| `host_stopped` | helper, joiner | The host said on the latency stream that it is stopping. Sent **after** `ready`, once the helper has closed the game's connection; the helper then exits. |
 | `helper_failed` | helper, mod | Anything else, including an exception that has no code. |
 | `unexpected_exit` | mod | The helper process ended without being asked to. |
 | `startup_timeout` | mod | No `ready` within 20 seconds. |
@@ -152,7 +278,10 @@ appears in the game log once.
 An `error` before `ready` fails the future returned by `ScreenState.share` or `join`, and
 the screen that started the attempt shows it. An `error` after `ready` (or the helper
 dying) ends the attempt and is queued by `HelperSessions`; `ScreenState.tick` collects it.
-A host gets a toast. For a joiner, `JoinWatch` decides: in a world, a toast; still
+A host gets a toast. For a joiner, `JoinWatch` decides: in a world, a toast, shown only
+once Minecraft has left the world and the next screen is open, because Minecraft clears its
+toasts as it leaves a world (`WorldExitWait`; after 100 ticks still in the world it is shown
+there); still
 connecting, Minecraft's disconnect screen is replaced by one with the translated message in
 place of vanilla's network error, with the same parent screen. Only a failure of that same
 attempt can replace the screen, and only when nothing the server said is lost with it. The

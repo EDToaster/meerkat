@@ -117,7 +117,8 @@ folder and drives the mod's UI. It checks that both buttons appear without
 overlapping the vanilla ones, checks what the join screen says about a
 clipboard or a field that does not hold an invitation, creates a world, shares
 it with the packaged helper, checks that neither screen draws or narrates the
-hidden part of the invitation, and stops sharing. It checks that reopening the
+hidden part of the invitation, checks the guest list and the guest's connection
+line with made-up guests, and stops sharing. It checks that reopening the
 share screen keeps the
 session and its invitation, and what the player is told when an invitation is
 refused, when the helper dies while sharing, and when the host behind an
@@ -147,7 +148,10 @@ MCLINK_SMOKE=join ./gradlew :neoforge:runSmoke
 ```
 
 The host waits for the second player and the joiner checks that it is in the
-host's world over the helper's loopback listener. The host then kicks the
+host's world over the helper's loopback listener. The host checks that its
+share screen lists the guest by name with a path and latency, and the guest
+checks the same for its own line on the pause menu; the log of each says which
+path it saw. The host then kicks the
 joiner, which checks that Minecraft shows the host's reason and that its helper
 stops by itself. This needs network access to a Tailcat DERP relay. The scratch
 directory can be used again as it is: a joiner removes what an earlier run left
@@ -183,7 +187,10 @@ not already published.
 The world stays shared after the share screen is closed. Clicking **Share with
 Meerkat** again shows the same invitation and leaves connected players alone.
 Sharing ends with **Stop Sharing** or when the world is closed, and sharing
-again after that issues a new invitation.
+again after that issues a new invitation. Guests who are in the world then leave
+it at once and are told that the host stopped sharing. If the host's game or
+computer goes away without stopping, guests see a frozen world until Minecraft
+times the connection out, about 30 seconds later.
 
 Neither screen draws a whole invitation. The share screen shows only its first
 12 characters, and the join screen shows those and masks the rest with `*`, so a
@@ -192,8 +199,13 @@ told how many characters the field holds, not what they are. The clipboard
 still holds the whole code.
 
 Possession of the unguessable invitation authorizes access for the lifetime of
-the sharing session. The helper allows only virtual TCP port 25565, binds join
-listeners only to `127.0.0.1`, and caps concurrent streams.
+the sharing session. The host's helper accepts two virtual TCP ports inside the
+tunnel and nothing else. Port 25565 is forwarded to the Minecraft server on
+loopback. Port 25566 is the helper's own service for measuring latency: it is
+answered by the helper itself, is never forwarded to Minecraft or to anything
+else, and is not a port the operating system listens on, so it cannot be
+reached from outside the tunnel. The helper binds join listeners only to
+`127.0.0.1` and caps concurrent streams on both ports.
 
 ### Invitation codes
 
@@ -222,6 +234,41 @@ Codes from earlier versions start with `mcl1_` and are 345 characters long
 because they spell out the relay's host names and addresses. They are still
 accepted.
 
+### Connection quality
+
+Both sides can see how their traffic travels and how long a round trip takes:
+
+- The host's share screen lists the connected guests by player name, each with
+  its path and latency, such as `Direct, 24 ms` or
+  `Relayed via Frankfurt, 80 ms`. A guest who is still logging in is listed as
+  `Guest`. Only a connection that starts a Minecraft login is listed, so a
+  server list refresh or a stray connection never shows up as a guest. When
+  more guests are connected than fit, the last line counts the rest (`+3 more`)
+  and the mouse wheel scrolls the list.
+- A guest sees its own path on the pause menu, under the buttons:
+  `Connection to host: Direct, 24 ms`.
+
+A relayed connection works; it may only be slower than a direct one, and
+resting the pointer on a relayed line says so. Connections normally start
+relayed and move to a direct path within a few seconds, and both screens follow
+that change while they are open. `Measuring…` means there is no measurement yet.
+Right after such a change, and when a guest is first listed, the host's list
+shows the path without a latency for a few seconds, until there is a
+measurement over that path. A guest whose game or computer vanished without
+closing its connection stays listed until the host's helper sees one direction
+of that connection end, normally when the Minecraft server times the player
+out; 5 seconds later the helper closes what is left of it. If the guest
+vanished while the server was sending, as it does while chunks load, the helper
+can be stuck handing those bytes to the guest and not see the server's side
+end. If a single write to the guest's tunnel takes 30 seconds to complete, the
+helper removes the guest and closes the stream five seconds later. Waiting for
+the server to send data does not count.
+The latency is the round trip between the two helpers over the path in use,
+measured every few seconds, so it is close to but not the same as the ping
+Minecraft shows in the player list. A host running a version without this
+feature still accepts guests; they see their own path and latency, without the
+relay's name.
+
 ### When something goes wrong
 
 Meerkat says what happened and what to try, in the game's language. The join
@@ -247,6 +294,7 @@ so the invitation can be found again and sharing can be restarted after it stops
 | This invitation needs a different Meerkat version. Update the mod on both computers. | `unsupported_invite` | The invitation is intact but uses another format version. |
 | Could not reach the relay. Check your internet connection and try again. | `derp_unreachable` | The host's helper could not pick a relay, or the guest's helper has no usable relay for the host's region. |
 | Could not reach the host. Check that they are still sharing, or ask for a new invitation. | `host_unreachable` | The host did not answer through the relay: sharing has stopped, the invitation is old, or one side is offline. |
+| The host stopped sharing this world. | `host_stopped` | The host pressed **Stop Sharing** or closed the world while this guest was connected. |
 | Meerkat took too long to start. Check your internet connection and try again. | `startup_timeout` | The helper was not ready within 20 seconds. |
 | Meerkat stopped unexpectedly. Try again. | `unexpected_exit` | The helper process ended without being asked to. |
 | Meerkat does not support this computer (...). It needs 64-bit Windows, macOS or Linux. | `unsupported_platform` | No helper exists for this operating system or processor. |
@@ -255,6 +303,22 @@ so the invitation can be found again and sharing can be restarted after it stops
 | Meerkat could not start its helper program. Check that antivirus or security software is not blocking it, then try again. | `start_failed` | The operating system refused to run the helper. |
 | Minecraft could not open this world to other players. Try again. | `publish_failed` | Minecraft's own "Open to LAN" step failed. |
 | Meerkat ran into a problem. Try again, and check the game log if it keeps happening. | `helper_failed`, `usage` | An internal error. A code that this version does not know is shown the same way, with the code in brackets. |
+
+### Troubleshooting
+
+The game log (`logs/latest.log`) holds the helper's own messages, such as a
+failure to reach the Minecraft server or the host. By default it holds nothing
+from the Tailcat library underneath, because that library's log names the
+network addresses and the node keys of the host and of every guest, and game
+logs get shared when asking for help.
+
+To see the library's log while chasing a connection problem, start the game
+with the environment variable `MCLINK_HELPER_VERBOSE=1`. The helper inherits it
+and writes Tailcat's log into the game log as well. Treat a log made this way
+as private: remove the addresses and keys before showing it to anyone, and do
+not leave the variable set. Tailscale's own debug variables (`TS_DEBUG_*`) are
+read by the library directly and can print secrets too, including the
+invitation, so the same care applies to a log made with any of them set.
 
 ### Local two-client development
 

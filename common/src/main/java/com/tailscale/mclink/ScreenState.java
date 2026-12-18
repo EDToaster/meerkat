@@ -147,6 +147,11 @@ public final class ScreenState implements AutoCloseable {
         return sessions.current() != null;
     }
 
+    /** The running helper's role and connection quality, for the screens to draw. */
+    public ConnectionMonitor connections() {
+        return sessions.connections();
+    }
+
     @Override
     public void close() {
         endJoin(Minecraft.getInstance());

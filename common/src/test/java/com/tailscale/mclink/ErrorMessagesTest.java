@@ -39,7 +39,8 @@ class ErrorMessagesTest {
 
     @Test void distinctCausesGetDistinctMessages() {
         Set<String> actionable = Set.of(ErrorMessages.INVALID_INVITE, ErrorMessages.UNSUPPORTED_INVITE,
-                ErrorMessages.DERP_UNREACHABLE, ErrorMessages.HOST_UNREACHABLE, ErrorMessages.UNEXPECTED_EXIT,
+                ErrorMessages.DERP_UNREACHABLE, ErrorMessages.HOST_UNREACHABLE, ErrorMessages.HOST_STOPPED,
+                ErrorMessages.UNEXPECTED_EXIT,
                 ErrorMessages.STARTUP_TIMEOUT, ErrorMessages.UNSUPPORTED_PLATFORM, ErrorMessages.HELPER_CORRUPT,
                 ErrorMessages.EXTRACT_FAILED, ErrorMessages.START_FAILED, ErrorMessages.PUBLISH_FAILED);
         Set<String> keys = new TreeSet<>();

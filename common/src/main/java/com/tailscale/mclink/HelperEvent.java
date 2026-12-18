@@ -6,9 +6,16 @@ import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.util.Set;
 
-public record HelperEvent(String type, String mode, String invite, String address, String code, String message) {
-    private static final Set<String> TYPES = Set.of("ready", "error", "stopped");
-    private static final Set<String> FIELDS = Set.of("type", "mode", "invite", "address", "code", "message");
+public record HelperEvent(String type, String mode, String invite, String address, String code, String message,
+                          ConnectionStatus status) {
+    private static final Set<String> TYPES = Set.of("ready", "error", "stopped", "status");
+    private static final Set<String> FIELDS = Set.of("type", "mode", "invite", "address", "code", "message",
+            "path", "relay", "latency_ms", "peers");
+
+    /** An event without connection status, which is every type but {@code status}. */
+    public HelperEvent(String type, String mode, String invite, String address, String code, String message) {
+        this(type, mode, invite, address, code, message, null);
+    }
 
     /**
      * Reads one line of the helper's output. A line that is rejected may hold an invitation,
@@ -27,7 +34,8 @@ public record HelperEvent(String type, String mode, String invite, String addres
                 throw new IOException("unknown helper event type");
             }
             HelperEvent e = new HelperEvent(type, optional(o, "mode"), optional(o, "invite"),
-                    optional(o, "address"), optional(o, "code"), optional(o, "message"));
+                    optional(o, "address"), optional(o, "code"), optional(o, "message"),
+                    type.equals("status") ? ConnectionStatus.parse(o) : null);
             if (type.equals("ready") && !("host".equals(e.mode) ^ "join".equals(e.mode))) {
                 throw new IOException("invalid ready mode");
             }
