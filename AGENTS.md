@@ -46,7 +46,7 @@ selects the role and each role has its own game directory, `<loader>/run-smoke-<
 
 | Role | What it does |
 | --- | --- |
-| `ui` (default) | Checks both buttons and what the join screen says about the text in its field and on the clipboard, creates a world, shares it, checks that neither screen draws or narrates the hidden part of an invitation, checks the guest list and the guest's connection line with made-up guests, stops sharing, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and a host that is offline. With the world still open it runs the permanent-code steps (`PermanentCodeSmoke`): the same code on every share, Reset Code, an identity that is damaged, in use by a second helper or on a retired relay region, and a world ID that is not a file; after the world is left, the saved worlds screen with no, one and many entries. Except on Windows it then runs shell scripts in place of the helper (`FakeHelpers`) for cases the real helper cannot be made to produce on cue: a helper that cannot be launched, a helper that dies just before sharing restarts, joins that are replaced, cancelled or abandoned between `ready` (or a failure) and connecting, Paste and Connect followed by Cancel before and just after `ready`, and logins refused by the server (`RefusingServer`) while the helper fails. Screenshots in `screenshots/`. |
+| `ui` (default) | Checks both buttons and what the join screen says about the text in its field and on the clipboard, creates a world, shares it, checks that neither screen draws or narrates the hidden part of an invitation, checks the guest list and the guest's connection line with made-up guests, stops sharing, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and a host that is offline. With the world still open it runs the permanent-code steps (`PermanentCodeSmoke`): the same code on every share, Reset Code, an identity that is damaged, in use by a second helper or on a retired relay region, and a world ID that is not a file; after the world is left, the saved worlds screen with no, one and many entries, and Update Code after a real `host_offline` on a saved world. Before a world exists, `UpdateCodeSmoke` checks Update Code on the saved worlds screen (hidden code, the world's own code and another world's code refused, name and last-joined date kept) and the Update Code offer below a refused recent world on the join screen, that the field keeps the keyboard focus, that a click on the save button right after the screen opened is ignored, and that a refusal and its offer do not outlast the code they were about. A key that is held down cannot be produced in the game; `SubmitGuardTest` covers it. Except on Windows it then runs shell scripts in place of the helper (`FakeHelpers`) for cases the real helper cannot be made to produce on cue: a helper that cannot be launched, a helper that dies just before sharing restarts, joins that are replaced, cancelled or abandoned between `ready` (or a failure) and connecting, Paste and Connect followed by Cancel before and just after `ready`, and logins refused by the server (`RefusingServer`) while the helper fails. Screenshots in `screenshots/`. |
 | `host` | Shares a world, writes the invitation to `$MCLINK_SMOKE_DIR`, waits for a second player, checks that the share screen lists it by name with a path and latency, kicks them, waits for them to join again and for a round trip measured to them since, and presses Stop Sharing while they are in the world. |
 | `join` | Reads that invitation, puts it on the clipboard, joins with Paste and Connect, checks it is in the host's world and that its pause menu shows its path and latency, checks that the kick is shown as Minecraft reports it and that the helper stops by itself, then joins again and checks that it leaves the world within 10 seconds of the host stopping and that the toast that says the host stopped sharing is up on the disconnect screen and still up two seconds later. For that round it keeps Minecraft from noticing the closed connection until the helper's reason has reached the mod, which is the order that used to lose the toast; `MCLINK_SMOKE_LEAVE_ORDER_TO_CHANCE=1` leaves the order to chance, and the log line `guest was out of the world` says which it was. |
 | `serve` | Shares a world until `$MCLINK_SMOKE_DIR/stop` appears. |
@@ -247,6 +247,33 @@ is still `identity_io`. The place is consulted as well when the recorded folder 
 from a parent that exists but lies in another game directory: a launcher started in the old
 location makes an empty `saves` there again, and the world in its place here must not lose
 its identity to a copy.
+
+A saved world has an `id` (32 lowercase hex characters) next to its code in
+`saved-worlds.json`. It is not a secret and it never changes, so screens follow a world by
+its ID across a rename or `SavedWorlds.replaceInvite`, never by its code. The file's
+`version` stays 1: an entry without a usable ID gets `SavedWorlds.fallbackId(invite)`,
+which is the same every time the file is read.
+
+A screen shows the list as it was when the screen opened, and another running game may
+have changed it since: the world may have another code, and its old code may be another
+world's. So a screen changes a world by its ID, under the file lock: `renameById`,
+`forgetById`, and `replaceInvite(id, oldInvite, newInvite)`, which also requires that the
+world still has the code the screen was opened with. Each changes nothing when no such
+world is left, and none of them saves a world anew. `replaceInvite` refuses with
+`DUPLICATE_INVITE` when another entry has the new code; no change to the list may drop an
+entry the player did not ask to forget. It compares codes as `SavedWorlds.canonical` has
+them (the canonical form of a usable invitation, the trimmed text of anything else), which
+is also what `UpdateCode.judge` uses for the message under the field, so that the screen
+and the file agree on a code that was saved with its wrapping.
+
+Which join failures offer Update Code is decided in one place, `UpdateCode.mayHelp`, and
+whether a reported failure is still about a saved world in `UpdateCode.stillFailed`: a
+screen drops the report and the offer in `init()` once the world was renamed, given
+another code or forgotten. `UpdateCodeScreen` can open with a code from the clipboard
+already in its field, one confirmation away from replacing a code, so a `SubmitGuard`
+ignores Enter, keypad Enter and Space until a key that was down as the screen opened is
+let go, and clicks on the save button for the first 300 ms. A screen that opens ready to
+confirm something needs the same.
 
 Everything that touches identities is in the helper, not in Java, so that one kind of file
 lock covers it: Java's file locks and Go's do not exclude each other on Linux.
