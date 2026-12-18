@@ -49,6 +49,10 @@ func TestRunJoinRejectsBadInvitations(t *testing.T) {
 		{"no Tailcat token", encodeInvite(t, `{"version":1,"tailcat":"x"}`), "invalid_invite"},
 		{"unparseable Tailcat token", encodeInvite(t, `{"version":1,"tailcat":"tc_not-a-token"}`), "invalid_invite"},
 		{"newer version", encodeInvite(t, `{"version":2,"tailcat":"tc_x"}`), "unsupported_invite"},
+		{"empty object", encodeInvite(t, `{}`), "invalid_invite"},
+		{"null", encodeInvite(t, `null`), "invalid_invite"},
+		{"version zero", encodeInvite(t, `{"version":0,"tailcat":"tc_x"}`), "invalid_invite"},
+		{"negative version", encodeInvite(t, `{"version":-1,"tailcat":"tc_x"}`), "invalid_invite"},
 	}
 	for _, tt := range tests {
 		var out bytes.Buffer

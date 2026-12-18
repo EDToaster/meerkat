@@ -29,6 +29,10 @@ func New(tailcat string) Invitation {
 }
 
 func (i Invitation) Validate() error {
+	if i.Version < 1 {
+		// No version, or one that no build has written: damaged data, not another format.
+		return errors.New("invitation has no valid version")
+	}
 	if i.Version != CurrentVersion {
 		return fmt.Errorf("%w %d", ErrUnsupportedVersion, i.Version)
 	}

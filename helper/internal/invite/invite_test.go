@@ -55,3 +55,22 @@ func TestUnsupportedVersionIsDistinguishable(t *testing.T) {
 		t.Errorf("Encode of a version 2 invitation returned %v, want ErrUnsupportedVersion", err)
 	}
 }
+
+// An invitation without a usable version is damaged data, not one from another build.
+func TestMissingOrInvalidVersionIsMalformed(t *testing.T) {
+	for _, payload := range []string{
+		`{}`,
+		`null`,
+		`{"tailcat":"tc_x"}`,
+		`{"version":0,"tailcat":"tc_x"}`,
+		`{"version":-1,"tailcat":"tc_x"}`,
+		`{"version":null,"tailcat":"tc_x"}`,
+		`{"version":"2","tailcat":"tc_x"}`,
+		`{"version":1.5,"tailcat":"tc_x"}`,
+	} {
+		_, err := Decode("mcl1_" + base64.RawURLEncoding.EncodeToString([]byte(payload)))
+		if err == nil || errors.Is(err, ErrUnsupportedVersion) {
+			t.Errorf("Decode of payload %s returned %v, want an error other than ErrUnsupportedVersion", payload, err)
+		}
+	}
+}
