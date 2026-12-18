@@ -34,6 +34,11 @@ type event struct {
 	Address string `json:"address,omitempty"`
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message,omitempty"`
+	// Ports, Busy and Voice belong to the udp event: the UDP ports being carried, the
+	// ones that could not be, and which port among them is for voice chat.
+	Ports []int `json:"ports,omitempty"`
+	Busy  []int `json:"busy,omitempty"`
+	Voice int   `json:"voice,omitempty"`
 }
 
 type eventWriter struct {
@@ -56,7 +61,7 @@ func main() {
 	ignoreBrokenPipe()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	go func() { _, _ = io.Copy(io.Discard, os.Stdin); cancel() }()
+	go func() { readCommands(os.Stdin, stdinUDPPorts); cancel() }()
 
 	if len(os.Args) < 2 {
 		_ = out.send(event{Type: "error", Code: "usage", Message: "expected host or join command"})
@@ -84,6 +89,7 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 	fs := flag.NewFlagSet("host", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	target := fs.String("target", "", "loopback Minecraft address")
+	udp := fs.String("udp", "", "UDP ports to forward to loopback, as PORT or PORT=TARGET, comma-separated")
 	if err := fs.Parse(args); err != nil {
 		return "usage", err
 	}
@@ -91,6 +97,10 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 		return "usage", errors.New("--target is required")
 	}
 	if err := validateLoopbackTarget(*target); err != nil {
+		return "usage", err
+	}
+	udpMappings, err := parseUDPFlag(*udp)
+	if err != nil {
 		return "usage", err
 	}
 
@@ -154,6 +164,9 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 	if err := out.send(event{Type: "ready", Mode: "host", Invite: encoded}); err != nil {
 		return "helper_failed", err
 	}
+	// The UDP relays stop with ctx. They are waited for after the guests have been told
+	// that the host is stopping and before the server is closed.
+	defer startUDPHost(ctx, server, out, udpMappings, stdinUDPPorts)()
 	guests.links = serverLinks(server, relayNames())
 	guests.serve(out)
 	guests.farewell()
@@ -195,6 +208,8 @@ func runJoin(ctx context.Context, out *eventWriter, args []string) (string, erro
 		client.Close()
 		return "helper_failed", err
 	}
+
+	go newUDPJoin(client, out).run(ctx)
 
 	sem := make(chan struct{}, maxConnections)
 	var wg sync.WaitGroup
