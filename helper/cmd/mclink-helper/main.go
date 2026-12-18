@@ -17,7 +17,6 @@ import (
 
 	"github.com/tailscale/mclink/helper/internal/invite"
 	"github.com/tailscale/tailcat"
-	"tailscale.com/types/key"
 	"tailscale.com/wgengine/filter"
 )
 
@@ -88,26 +87,7 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 		return "usage", err
 	}
 
-	priv := key.NewNode()
-	ci := tailcat.ConnInfo{RegionID: -1}
-	if err := ci.Expand(ctx, tailcat.ExpandForServer); err != nil {
-		return "derp_unreachable", fmt.Errorf("select DERP region: %w", err)
-	}
-	if len(ci.Region) != 1 {
-		return "derp_unreachable", errors.New("DERP selection returned no region")
-	}
-	region := ci.Region[0]
-	server, err := tailcat.NewServer(priv, log.Printf, region)
-	if err != nil {
-		return "helper_failed", fmt.Errorf("create Tailcat server: %w", err)
-	}
-	defer server.Close()
-
-	publicCI := tailcat.ConnInfo{ServerPublic: tailcat.NodePublic{NodePublic: priv.Public()}, RegionID: region.RegionID}
-	encoded, err := invite.New(string(publicCI.ConnBlob())).Encode()
-	if err != nil {
-		return "helper_failed", err
-	}
+	server := &tailcat.Server{Logf: log.Printf}
 	sem := make(chan struct{}, maxConnections)
 	server.ServedTCPPorts = []filter.PortRange{{First: virtualPort, Last: virtualPort}}
 	server.OnTCP = func(port uint16) func(net.Conn) {
@@ -131,8 +111,15 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 			tailcat.ProxyConns(tunnel, backend)
 		}
 	}
-	if err := server.Start(); err != nil {
+	if err := server.StartContext(ctx); err != nil {
 		return "derp_unreachable", fmt.Errorf("start Tailcat server: %w", err)
+	}
+	defer server.Close()
+	// Use the complete address, including the ephemeral pre-shared key,
+	// discovery key and relay details generated at startup.
+	encoded, err := invite.New(string(server.TailcatAddr())).Encode()
+	if err != nil {
+		return "helper_failed", err
 	}
 	if err := out.send(event{Type: "ready", Mode: "host", Invite: encoded}); err != nil {
 		return "helper_failed", err
@@ -152,10 +139,13 @@ func runJoin(ctx context.Context, out *eventWriter, args []string) (string, erro
 	if err != nil {
 		return "invalid_invite", err
 	}
-	client, err := tailcat.NewClient(log.Printf, tailcat.ConnBlob(inv.Tailcat), key.NewNode())
-	if err != nil {
-		return "invalid_invite", fmt.Errorf("create Tailcat client: %w", err)
+	addr := tailcat.Addr(inv.Tailcat)
+	// NewClient defers validation until the first dial. Reject malformed
+	// addresses before reporting the local listener as ready to Minecraft.
+	if _, err := tailcat.ParseAddr(addr); err != nil {
+		return "invalid_invite", fmt.Errorf("parse Tailcat address: %w", err)
 	}
+	client := tailcat.NewClient(addr)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		client.Close()

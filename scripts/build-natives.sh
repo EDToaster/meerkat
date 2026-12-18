@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT="$ROOT/helper/bin"
 RES="$ROOT/mod/src/main/resources/assets/mclink/native"
-TSGO_REV=63ae404c8203317fd3c82d972e5dc8f0fcb425cb
+TSGO_REV=1635316a95598e9fe1bff7267604daa94aa1c8ec
 mkdir -p "$OUT" "$RES"
 
 export CGO_ENABLED=0
@@ -27,7 +27,7 @@ if [[ ! -x "$toolchain/bin/go" ]]; then
   rm -f "$archive"
 fi
 GO="$toolchain/bin/go"
-[[ $($GO env GOVERSION) == go1.26.5 ]] || { echo "downloaded Tailscale Go version mismatch" >&2; exit 1; }
+[[ $($GO env GOVERSION) == go1.27.4 ]] || { echo "downloaded Tailscale Go version mismatch" >&2; exit 1; }
 export GOROOT="$toolchain"
 # Never reuse packages compiled by a different patched Tailscale Go revision.
 export GOCACHE="${XDG_CACHE_HOME:-$HOME/.cache}/mclink/go-build/$TSGO_REV"

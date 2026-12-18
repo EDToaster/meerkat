@@ -1,8 +1,8 @@
 {
-  "darwin-amd64/mclink-helper": "68387e46ca372a9ee9a7f94b7ecbef92966d850ee0d1b70fea8dfe368be7f9aa",
-  "darwin-arm64/mclink-helper": "e93c8fdbd15db62d6fd65974e35c5a4c0406fda336dbb0702320c848240b4851",
-  "linux-amd64/mclink-helper": "77395d560456c635b111023c32c9d5bd4bf72e9b6e774b6f85013d2edb964553",
-  "linux-arm64/mclink-helper": "95d34831b05589c759d0a73c1b49ee9b42ec059380b16c343377ebc5330de533",
-  "windows-amd64/mclink-helper.exe": "12c2c8f7acd6b30654cb9b11996714de93fd84cbf0a52146eb92d10e7a909b30",
-  "windows-arm64/mclink-helper.exe": "e9625bb31b24db405cf44e63675f95755497e50d18ab250a4ae2baedc3d23b5d"
+  "darwin-amd64/mclink-helper": "dc5211872d7b8ead677e62ac899aa2eed59a20a097e665a06172f01096c49172",
+  "darwin-arm64/mclink-helper": "9701393ba1bd15e4265f70c2d707a96716430b77f8d48709e4e2b268eb84f2bb",
+  "linux-amd64/mclink-helper": "536a69c2b99afa78021ab960c69bd5a14c3bb864cbf8dbb044e1f32d99bc57a4",
+  "linux-arm64/mclink-helper": "3d8004f1dc3e090e4786f8b4237f6662f7771828ca39678367fa066504aaa931",
+  "windows-amd64/mclink-helper.exe": "b71ec10e980c53bdf8f8a41c98a04aae3acbe47a1c4f70e24f7b20bfed8bb021",
+  "windows-arm64/mclink-helper.exe": "416c8a55d9ec15087e834df11a8ac6628861efab9051e629e72a9a38ccf29530"
 }

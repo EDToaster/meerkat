@@ -13,6 +13,45 @@ It creates no TUN interface and requires no Tailscale installation. Java owns
 Minecraft UI/process lifecycle; the bundled Go helper owns all networking and
 encryption.
 
+## How a connection works
+
+The host helper picks a relay from the [Tailcat DERP map](https://tailcat.dev/derpmap.json).
+The host shares an invite out of band. It includes the relay details, so
+the guest can reach that relay without fetching the map. Treat the invite as
+a secret: it also contains the session's WireGuard pre-shared key.
+
+```mermaid
+sequenceDiagram
+    participant W as Host world
+    participant H as Host helper
+    participant R as Tailscale DERP
+    participant G as Guest helper
+    participant C as Guest Minecraft
+    H->>R: Connect to the selected region
+    H-->>G: Player shares the mcl1_ invite
+    C->>G: Connect to the local TCP listener
+    G->>R: MEOW
+    R->>H: Introduce guest
+    H->>R: MEOWED
+    R->>G: Acknowledge guest
+    Note over H,G: WireGuard starts via DERP while peers probe UDP paths
+    G->>H: Open virtual TCP port 25565 inside the tunnel
+    H->>W: Connect to the world's local LAN port
+    alt Direct UDP works
+        G<<->>H: Encrypted game traffic over UDP
+        Note over H,G: DERP stays available for fallback
+    else No usable direct path
+        G<<->>R: Encrypted game traffic
+        R<<->>H: Forward encrypted packets
+    end
+```
+
+New peers need DERP for the initial handshake. An established direct path
+can keep carrying game traffic during a relay outage, but a relayed path
+cannot. Routes can change during play. A helper's `ready` event means local
+setup succeeded, not that a peer has connected. See the
+[Tailcat v0.8.0 connection flow](https://github.com/tailscale/tailcat/blob/v0.8.0/README.md#connection-flow).
+
 ## Demo
 
 https://github.com/user-attachments/assets/18cb9999-c6bc-482b-b4e8-5d37423a6259
