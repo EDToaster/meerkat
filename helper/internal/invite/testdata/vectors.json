@@ -1,0 +1,827 @@
+{
+  "accept": [
+    {
+      "name": "code as copied",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "spaces and a line break around it",
+      "input": "  \t211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG \r\n",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "line breaks in the middle",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7\nRfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3\nXvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "Windows line breaks and indentation in the middle",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94\r\n    AjjEK2t7RfUvPtrA79XrxZntAtKf6Cqa\r\n    gD1vte9B4NtymZb3XvHHMPFWdEiYxwJR\r\n    4di3nUz4Fj2DsEgkk3gaYG",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "dashes every five characters",
+      "input": "211KQ-58PgM-roJc4-XhVmV-Stwdy-yRjTF-94Ajj-EK2t7-RfUvP-trA79-XrxZn-tAtKf-6Cqag-D1vte-9B4Nt-ymZb3-XvHHM-PFWdE-iYxwJ-R4di3-nUz4F-j2DsE-gkk3g-aYG",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "spaces every four characters",
+      "input": "211K Q58P gMro Jc4X hVmV Stwd yyRj TF94 AjjE K2t7 RfUv PtrA 79Xr xZnt AtKf 6Cqa gD1v te9B 4Nty mZb3 XvHH MPFW dEiY xwJR 4di3 nUz4 Fj2D sEgk k3ga YG",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "double quotes",
+      "input": "\"211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG\"",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "single quotes",
+      "input": "'211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG'",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "curly quotes",
+      "input": "\u201c211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG\u201d",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "backticks",
+      "input": "`211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG`",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "code block",
+      "input": "```\n211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG\n```",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "angle brackets",
+      "input": "<211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG>",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "parentheses and a full stop",
+      "input": "(211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG).",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "bold markers",
+      "input": "**211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG**",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "italic underscores",
+      "input": "_211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG_",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "spoiler bars",
+      "input": "||211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG||",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "quoted mail lines",
+      "input": "> 211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf\n> 6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG\n",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "list bullet",
+      "input": "- 211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "zero-width and no-break spaces",
+      "input": "\ufeff211KQ58PgMroJc4XhVmVStwdyyRjTF\u200b94AjjEK2t7RfUvPtrA79XrxZntAtKf\u200b6CqagD1vte9B4NtymZb3XvHHMPFWdE\u200biYxwJR4di3nUz4Fj2DsEgkk3gaYG\u00a0",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "en dash and soft hyphen separators",
+      "input": "211KQ58PgMroJc4XhVmV\u2013\u00adStwdyyRjTF94AjjEK2t7\u2013\u00adRfUvPtrA79XrxZntAtKf\u2013\u00ad6CqagD1vte9B4NtymZb3\u2013\u00adXvHHMPFWdEiYxwJR4di3\u2013\u00adnUz4Fj2DsEgkk3gaYG",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "smallest keys, secret and region",
+      "input": "2111111111111111111111111111111111111111111115gE5nx6r5Eh7ef4EA8LL17ipVYee3M7fVw7QAZNkAd5Qit8vC94xQRcEmAzSrA4ZFtsdJaTwT",
+      "version": 2,
+      "canonical": "2111111111111111111111111111111111111111111115gE5nx6r5Eh7ef4EA8LL17ipVYee3M7fVw7QAZNkAd5Qit8vC94xQRcEmAzSrA4ZFtsdJaTwT"
+    },
+    {
+      "name": "largest keys, secret and region",
+      "input": "22Pa7F8JKnK7XzCGitWifyhsD7XhQfNo82STYAJkc4Eg8pT86XzpEgpsBnyxZ1zZ6LxkyjgMeUSGKJyi8oz8se2YQo65nTxXHMDdT7F6fAiuq9C9fq5KwP",
+      "version": 2,
+      "canonical": "22Pa7F8JKnK7XzCGitWifyhsD7XhQfNo82STYAJkc4Eg8pT86XzpEgpsBnyxZ1zZ6LxkyjgMeUSGKJyi8oz8se2YQo65nTxXHMDdT7F6fAiuq9C9fq5KwP"
+    },
+    {
+      "name": "same keys with the smallest secret and region",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWd6kesisL2H6ExTDRSAm3CCKjcJqzKf",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWd6kesisL2H6ExTDRSAm3CCKjcJqzKf",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "00000000000000000000000000000001",
+      "psk": "e42a5afccea259f8056631a086451a3fcea74b30159577a56f51fedde700c132",
+      "region": 1
+    },
+    {
+      "name": "same keys with the largest secret and region",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdNVgRJyphUYo4Kx6NgJyt2n4boeRDf",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdNVgRJyphUYo4Kx6NgJyt2n4boeRDf",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "ffffffffffffffffffffffffffffffff",
+      "psk": "6d6899df99105b9c6286791c57041055a44d9f6be34dd28acbcada76a11eeb20",
+      "region": 65535
+    },
+    {
+      "name": "version 1 code as copied",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "version": 1,
+      "canonical": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "tailcat": "tcpGFwWCABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fIGFrWCBBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFxWCCBgoOEhYaHiImKi4yNjo-QkZKTlJWWl5iZmpucnZ6foGFygaFhToGjYWhudGMzMDFhLmlwbi5kZXZhNG4xOTkuMzguMTgxLjE2NmE2cDI2MDc6Zjc0MDpmOjoyNmI"
+    },
+    {
+      "name": "version 1 code with spaces around it",
+      "input": "\n  mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9  \n",
+      "version": 1,
+      "canonical": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "tailcat": "tcpGFwWCABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fIGFrWCBBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFxWCCBgoOEhYaHiImKi4yNjo-QkZKTlJWWl5iZmpucnZ6foGFygaFhToGjYWhudGMzMDFhLmlwbi5kZXZhNG4xOTkuMzguMTgxLjE2NmE2cDI2MDc6Zjc0MDpmOjoyNmI"
+    },
+    {
+      "name": "version 1 code with line breaks in the middle",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzh\nRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVld\nWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25\naNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGp\nFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "version": 1,
+      "canonical": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "tailcat": "tcpGFwWCABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fIGFrWCBBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFxWCCBgoOEhYaHiImKi4yNjo-QkZKTlJWWl5iZmpucnZ6foGFygaFhToGjYWhudGMzMDFhLmlwbi5kZXZhNG4xOTkuMzguMTgxLjE2NmE2cDI2MDc6Zjc0MDpmOjoyNmI"
+    },
+    {
+      "name": "version 1 code in backticks",
+      "input": "`mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9`",
+      "version": 1,
+      "canonical": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "tailcat": "tcpGFwWCABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fIGFrWCBBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFxWCCBgoOEhYaHiImKi4yNjo-QkZKTlJWWl5iZmpucnZ6foGFygaFhToGjYWhudGMzMDFhLmlwbi5kZXZhNG4xOTkuMzguMTgxLjE2NmE2cDI2MDc6Zjc0MDpmOjoyNmI"
+    },
+    {
+      "name": "version 1 code in angle brackets and quotes",
+      "input": "<\"mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9\">",
+      "version": 1,
+      "canonical": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "tailcat": "tcpGFwWCABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fIGFrWCBBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFxWCCBgoOEhYaHiImKi4yNjo-QkZKTlJWWl5iZmpucnZ6foGFygaFhToGjYWhudGMzMDFhLmlwbi5kZXZhNG4xOTkuMzguMTgxLjE2NmE2cDI2MDc6Zjc0MDpmOjoyNmI"
+    },
+    {
+      "name": "version 1 code with padding characters added",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9==",
+      "version": 1,
+      "canonical": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "tailcat": "tcpGFwWCABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fIGFrWCBBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFxWCCBgoOEhYaHiImKi4yNjo-QkZKTlJWWl5iZmpucnZ6foGFygaFhToGjYWhudGMzMDFhLmlwbi5kZXZhNG4xOTkuMzguMTgxLjE2NmE2cDI2MDc6Zjc0MDpmOjoyNmI"
+    },
+    {
+      "name": "version 1 code with the members in the other order",
+      "input": "mcl1_eyJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSIsInZlcnNpb24iOjF9",
+      "version": 1,
+      "canonical": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "tailcat": "tcpGFwWCABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fIGFrWCBBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFxWCCBgoOEhYaHiImKi4yNjo-QkZKTlJWWl5iZmpucnZ6foGFygaFhToGjYWhudGMzMDFhLmlwbi5kZXZhNG4xOTkuMzguMTgxLjE2NmE2cDI2MDc6Zjc0MDpmOjoyNmI"
+    },
+    {
+      "name": "version 1 code with whitespace in its JSON",
+      "input": "mcl1_IHsKCSJ2ZXJzaW9uIiA6IDEgLA0KCSJ0YWlsY2F0IiA6ICJ0Y3BHRndXQ0FCQWdNRUJRWUhDQWtLQ3d3TkRnOFFFUklURkJVV0Z4Z1pHaHNjSFI0ZklHRnJXQ0JCUWtORVJVWkhTRWxLUzB4TlRrOVFVVkpUVkZWV1YxaFpXbHRjWFY1ZllHRnhXQ0NCZ29PRWhZYUhpSW1LaTR5TmpvLVFrWktUbEpXV2w1aVptcHVjblo2Zm9HRnlnYUZoVG9HallXaHVkR016TURGaExtbHdiaTVrWlhaaE5HNHhPVGt1TXpndU1UZ3hMakUyTm1FMmNESTJNRGM2WmpjME1EcG1Pam95Tm1JIgp9Cg",
+      "version": 1,
+      "canonical": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "tailcat": "tcpGFwWCABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fIGFrWCBBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFxWCCBgoOEhYaHiImKi4yNjo-QkZKTlJWWl5iZmpucnZ6foGFygaFhToGjYWhudGMzMDFhLmlwbi5kZXZhNG4xOTkuMzguMTgxLjE2NmE2cDI2MDc6Zjc0MDpmOjoyNmI"
+    },
+    {
+      "name": "version 1 code with one byte in its last base64 group",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9IA",
+      "version": 1,
+      "canonical": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "tailcat": "tcpGFwWCABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fIGFrWCBBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFxWCCBgoOEhYaHiImKi4yNjo-QkZKTlJWWl5iZmpucnZ6foGFygaFhToGjYWhudGMzMDFhLmlwbi5kZXZhNG4xOTkuMzguMTgxLjE2NmE2cDI2MDc6Zjc0MDpmOjoyNmI"
+    },
+    {
+      "name": "as long as the field allows",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          ",
+      "version": 2,
+      "canonical": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "node": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "disco": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+      "secret": "8182838485868788898a8b8c8d8e8f90",
+      "psk": "1f5a92cd8a5bd52ad266ea7791e5403c948f942fff344cb17f245c2eaa8614f9",
+      "region": 301
+    },
+    {
+      "name": "version 1 code padded with JSON whitespace",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg",
+      "version": 1,
+      "canonical": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "tailcat": "tcpGFwWCABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fIGFrWCBBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFxWCCBgoOEhYaHiImKi4yNjo-QkZKTlJWWl5iZmpucnZ6foGFygaFhToGjYWhudGMzMDFhLmlwbi5kZXZhNG4xOTkuMzguMTgxLjE2NmE2cDI2MDc6Zjc0MDpmOjoyNmI"
+    }
+  ],
+  "reject": [
+    {
+      "name": "nothing",
+      "input": "",
+      "reason": "empty"
+    },
+    {
+      "name": "only whitespace",
+      "input": " \t\r\n ",
+      "reason": "empty"
+    },
+    {
+      "name": "only punctuation",
+      "input": "`` -- \"\" <>",
+      "reason": "empty"
+    },
+    {
+      "name": "last character missing",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaY",
+      "reason": "too_short"
+    },
+    {
+      "name": "first half only",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtK",
+      "reason": "too_short"
+    },
+    {
+      "name": "version mark alone",
+      "input": "2",
+      "reason": "too_short"
+    },
+    {
+      "name": "one character repeated at the end",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYGG",
+      "reason": "too_long"
+    },
+    {
+      "name": "pasted twice",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG 211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "reason": "too_long"
+    },
+    {
+      "name": "one character changed",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKfjCqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "reason": "bad_checksum"
+    },
+    {
+      "name": "two neighbours swapped",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3Unz4Fj2DsEgkk3gaYG",
+      "reason": "bad_checksum"
+    },
+    {
+      "name": "letter case lost",
+      "input": "211KQ58PGMRPJC4XHVMVSTWDYYRJTF94AJJEK2T7RFUVPTRA79XRXZNTATKF6CQAGD1VTE9B4NTYMZB3XVHHMPFWDEJYXWJR4DJ3NUZ4FJ2DSEGKK3GAYG",
+      "reason": "bad_checksum"
+    },
+    {
+      "name": "number too large for the body",
+      "input": "2zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "reason": "bad_checksum"
+    },
+    {
+      "name": "digit zero",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA790rxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "reason": "invalid_character"
+    },
+    {
+      "name": "capital O",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79OrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "reason": "invalid_character"
+    },
+    {
+      "name": "capital I",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79IrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "reason": "invalid_character"
+    },
+    {
+      "name": "small l",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79lrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "reason": "invalid_character"
+    },
+    {
+      "name": "accented letter",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79\u00e9rxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "reason": "invalid_character"
+    },
+    {
+      "name": "emoji",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG\ud83d\ude00",
+      "reason": "invalid_character"
+    },
+    {
+      "name": "a sentence that starts with the version mark",
+      "input": "2 old friends",
+      "reason": "invalid_character"
+    },
+    {
+      "name": "version mark missing",
+      "input": "11KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "reason": "unknown_version"
+    },
+    {
+      "name": "a later version",
+      "input": "311KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "reason": "unknown_version"
+    },
+    {
+      "name": "a later version of another length",
+      "input": "911KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3",
+      "reason": "unknown_version"
+    },
+    {
+      "name": "the shortest text that can be another version",
+      "input": "311KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvP",
+      "reason": "unknown_version"
+    },
+    {
+      "name": "one character too short to be another version",
+      "input": "311KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUv",
+      "reason": "malformed"
+    },
+    {
+      "name": "another version mark with a character outside the alphabet",
+      "input": "311KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA790rxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "reason": "malformed"
+    },
+    {
+      "name": "the shape of another version with a letter as its mark",
+      "input": "A11KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG",
+      "reason": "malformed"
+    },
+    {
+      "name": "a short number",
+      "input": "12345",
+      "reason": "malformed"
+    },
+    {
+      "name": "a word",
+      "input": "Meerkat",
+      "reason": "malformed"
+    },
+    {
+      "name": "a numeric address",
+      "input": "192.168.1.5:25565",
+      "reason": "malformed"
+    },
+    {
+      "name": "a sentence",
+      "input": "hello world",
+      "reason": "malformed"
+    },
+    {
+      "name": "a server name",
+      "input": "play.example.com",
+      "reason": "malformed"
+    },
+    {
+      "name": "text in another script",
+      "input": "\u62db\u5f85\u72b6",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 code that lost its underscore",
+      "input": "mcl1eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "reason": "malformed"
+    },
+    {
+      "name": "no relay region",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkcMfosA",
+      "reason": "malformed"
+    },
+    {
+      "name": "empty node key",
+      "input": "2111111111111111111111111111111111111111111112C98HxRQdtHSdxHANwppLc7rrycMG8ekyUAXQnRAYUdnRcfbCBwHPtVNqnViL7wzMJfBwUN4p",
+      "reason": "malformed"
+    },
+    {
+      "name": "empty discovery key",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPsf1yraSYvubjFNNvptkrsQp2nAZi7mL1b7t1WVsBqmsqx4nTxYZpbSNEfyCMxATYvkca52iPs",
+      "reason": "malformed"
+    },
+    {
+      "name": "empty secret",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWd6kesisL2H6ExTDRSAm3CCKErnggi6",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 prefix alone",
+      "input": "mcl1_",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with one stray base64 character",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9A",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with text that is not base64 JSON",
+      "input": "mcl1_example",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 holding plain text",
+      "input": "mcl1_dGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSQ",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 holding a JSON string",
+      "input": "mcl1_InRjcEdGd1dDQUJBZ01FQlFZSENBa0tDd3dORGc4UUVSSVRGQlVXRnhnWkdoc2NIUjRmSUdGcldDQkJRa05FUlVaSFNFbEtTMHhOVGs5UVVWSlRWRlZXVjFoWldsdGNYVjVmWUdGeFdDQ0Jnb09FaFlhSGlJbUtpNHlOam8tUWtaS1RsSldXbDVpWm1wdWNuWjZmb0dGeWdhRmhUb0dqWVdodWRHTXpNREZoTG1sd2JpNWtaWFpoTkc0eE9Ua3VNemd1TVRneExqRTJObUUyY0RJMk1EYzZaamMwTURwbU9qb3lObUki",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 holding a JSON array",
+      "input": "mcl1_W3sidmVyc2lvbiI6MSwidGFpbGNhdCI6InRjcEdGd1dDQUJBZ01FQlFZSENBa0tDd3dORGc4UUVSSVRGQlVXRnhnWkdoc2NIUjRmSUdGcldDQkJRa05FUlVaSFNFbEtTMHhOVGs5UVVWSlRWRlZXVjFoWldsdGNYVjVmWUdGeFdDQ0Jnb09FaFlhSGlJbUtpNHlOam8tUWtaS1RsSldXbDVpWm1wdWNuWjZmb0dGeWdhRmhUb0dqWVdodWRHTXpNREZoTG1sd2JpNWtaWFpoTkc0eE9Ua3VNemd1TVRneExqRTJObUUyY0RJMk1EYzZaamMwTURwbU9qb3lObUkifV0",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 holding an empty object",
+      "input": "mcl1_e30",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with trailing data",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9e30",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with a trailing comma",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSIsfQ",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 after a byte order mark",
+      "input": "mcl1_77u_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 without a version",
+      "input": "mcl1_eyJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 without an address",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxfQ",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with an unknown field",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSIsInNlY3JldCI6IngifQ",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with upper-case names",
+      "input": "mcl1_eyJWRVJTSU9OIjoxLCJUQUlMQ0FUIjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with a capitalised name",
+      "input": "mcl1_eyJWZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with the version twice",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with a wrong version before the right one",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoieCIsInZlcnNpb24iOjEsInRhaWxjYXQiOiJ0Y3BHRndXQ0FCQWdNRUJRWUhDQWtLQ3d3TkRnOFFFUklURkJVV0Z4Z1pHaHNjSFI0ZklHRnJXQ0JCUWtORVJVWkhTRWxLUzB4TlRrOVFVVkpUVkZWV1YxaFpXbHRjWFY1ZllHRnhXQ0NCZ29PRWhZYUhpSW1LaTR5TmpvLVFrWktUbEpXV2w1aVptcHVjblo2Zm9HRnlnYUZoVG9HallXaHVkR016TURGaExtbHdiaTVrWlhaaE5HNHhPVGt1TXpndU1UZ3hMakUyTm1FMmNESTJNRGM2WmpjME1EcG1Pam95Tm1JIn0",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with a later version after the right one",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSIsInZlcnNpb24iOjJ9",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with the address twice",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSIsInRhaWxjYXQiOiJ0Y3BHRndXQ0FCQWdNRUJRWUhDQWtLQ3d3TkRnOFFFUklURkJVV0Z4Z1pHaHNjSFI0ZklHRnJXQ0JCUWtORVJVWkhTRWxLUzB4TlRrOVFVVkpUVkZWV1YxaFpXbHRjWFY1ZllHRnhXQ0NCZ29PRWhZYUhpSW1LaTR5TmpvLVFrWktUbEpXV2w1aVptcHVjblo2Zm9HRnlnYUZoVG9HallXaHVkR016TURGaExtbHdiaTVrWlhaaE5HNHhPVGt1TXpndU1UZ3hMakUyTm1FMmNESTJNRGM2WmpjME1EcG1Pam95Tm1JIn0",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with an escaped name",
+      "input": "mcl1_eyJ2ZXJzaW9cdTAwNmUiOjEsInRhaWxjYXQiOiJ0Y3BHRndXQ0FCQWdNRUJRWUhDQWtLQ3d3TkRnOFFFUklURkJVV0Z4Z1pHaHNjSFI0ZklHRnJXQ0JCUWtORVJVWkhTRWxLUzB4TlRrOVFVVkpUVkZWV1YxaFpXbHRjWFY1ZllHRnhXQ0NCZ29PRWhZYUhpSW1LaTR5TmpvLVFrWktUbEpXV2w1aVptcHVjblo2Zm9HRnlnYUZoVG9HallXaHVkR016TURGaExtbHdiaTVrWlhaaE5HNHhPVGt1TXpndU1UZ3hMakUyTm1FMmNESTJNRGM2WmpjME1EcG1Pam95Tm1JIn0",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with the version as a string",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoiMSIsInRhaWxjYXQiOiJ0Y3BHRndXQ0FCQWdNRUJRWUhDQWtLQ3d3TkRnOFFFUklURkJVV0Z4Z1pHaHNjSFI0ZklHRnJXQ0JCUWtORVJVWkhTRWxLUzB4TlRrOVFVVkpUVkZWV1YxaFpXbHRjWFY1ZllHRnhXQ0NCZ29PRWhZYUhpSW1LaTR5TmpvLVFrWktUbEpXV2w1aVptcHVjblo2Zm9HRnlnYUZoVG9HallXaHVkR016TURGaExtbHdiaTVrWlhaaE5HNHhPVGt1TXpndU1UZ3hMakUyTm1FMmNESTJNRGM2WmpjME1EcG1Pam95Tm1JIn0",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with the version as a fraction",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLjAsInRhaWxjYXQiOiJ0Y3BHRndXQ0FCQWdNRUJRWUhDQWtLQ3d3TkRnOFFFUklURkJVV0Z4Z1pHaHNjSFI0ZklHRnJXQ0JCUWtORVJVWkhTRWxLUzB4TlRrOVFVVkpUVkZWV1YxaFpXbHRjWFY1ZllHRnhXQ0NCZ29PRWhZYUhpSW1LaTR5TmpvLVFrWktUbEpXV2w1aVptcHVjblo2Zm9HRnlnYUZoVG9HallXaHVkR016TURGaExtbHdiaTVrWlhaaE5HNHhPVGt1TXpndU1UZ3hMakUyTm1FMmNESTJNRGM2WmpjME1EcG1Pam95Tm1JIn0",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with the version as an exponent",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxZTAsInRhaWxjYXQiOiJ0Y3BHRndXQ0FCQWdNRUJRWUhDQWtLQ3d3TkRnOFFFUklURkJVV0Z4Z1pHaHNjSFI0ZklHRnJXQ0JCUWtORVJVWkhTRWxLUzB4TlRrOVFVVkpUVkZWV1YxaFpXbHRjWFY1ZllHRnhXQ0NCZ29PRWhZYUhpSW1LaTR5TmpvLVFrWktUbEpXV2w1aVptcHVjblo2Zm9HRnlnYUZoVG9HallXaHVkR016TURGaExtbHdiaTVrWlhaaE5HNHhPVGt1TXpndU1UZ3hMakUyTm1FMmNESTJNRGM2WmpjME1EcG1Pam95Tm1JIn0",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with a negative version",
+      "input": "mcl1_eyJ2ZXJzaW9uIjotMSwidGFpbGNhdCI6InRjcEdGd1dDQUJBZ01FQlFZSENBa0tDd3dORGc4UUVSSVRGQlVXRnhnWkdoc2NIUjRmSUdGcldDQkJRa05FUlVaSFNFbEtTMHhOVGs5UVVWSlRWRlZXVjFoWldsdGNYVjVmWUdGeFdDQ0Jnb09FaFlhSGlJbUtpNHlOam8tUWtaS1RsSldXbDVpWm1wdWNuWjZmb0dGeWdhRmhUb0dqWVdodWRHTXpNREZoTG1sd2JpNWtaWFpoTkc0eE9Ua3VNemd1TVRneExqRTJObUUyY0RJMk1EYzZaamMwTURwbU9qb3lObUkifQ",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with a leading zero in the version",
+      "input": "mcl1_eyJ2ZXJzaW9uIjowMSwidGFpbGNhdCI6InRjcEdGd1dDQUJBZ01FQlFZSENBa0tDd3dORGc4UUVSSVRGQlVXRnhnWkdoc2NIUjRmSUdGcldDQkJRa05FUlVaSFNFbEtTMHhOVGs5UVVWSlRWRlZXVjFoWldsdGNYVjVmWUdGeFdDQ0Jnb09FaFlhSGlJbUtpNHlOam8tUWtaS1RsSldXbDVpWm1wdWNuWjZmb0dGeWdhRmhUb0dqWVdodWRHTXpNREZoTG1sd2JpNWtaWFpoTkc0eE9Ua3VNemd1TVRneExqRTJObUUyY0RJMk1EYzZaamMwTURwbU9qb3lObUkifQ",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with the version as true",
+      "input": "mcl1_eyJ2ZXJzaW9uIjp0cnVlLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with the version as null",
+      "input": "mcl1_eyJ2ZXJzaW9uIjpudWxsLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with the address as a number",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoxfQ",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with the address as null",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjpudWxsfQ",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with an escape in the address",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidFx1MDA2M3BHRndXQ0FCQWdNRUJRWUhDQWtLQ3d3TkRnOFFFUklURkJVV0Z4Z1pHaHNjSFI0ZklHRnJXQ0JCUWtORVJVWkhTRWxLUzB4TlRrOVFVVkpUVkZWV1YxaFpXbHRjWFY1ZllHRnhXQ0NCZ29PRWhZYUhpSW1LaTR5TmpvLVFrWktUbEpXV2w1aVptcHVjblo2Zm9HRnlnYUZoVG9HallXaHVkR016TURGaExtbHdiaTVrWlhaaE5HNHhPVGt1TXpndU1UZ3hMakUyTm1FMmNESTJNRGM2WmpjME1EcG1Pam95Tm1JIn0",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with a space in the address",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeCBnWkdoc2NIUjRmSUdGcldDQkJRa05FUlVaSFNFbEtTMHhOVGs5UVVWSlRWRlZXVjFoWldsdGNYVjVmWUdGeFdDQ0Jnb09FaFlhSGlJbUtpNHlOam8tUWtaS1RsSldXbDVpWm1wdWNuWjZmb0dGeWdhRmhUb0dqWVdodWRHTXpNREZoTG1sd2JpNWtaWFpoTkc0eE9Ua3VNemd1TVRneExqRTJObUUyY0RJMk1EYzZaamMwTURwbU9qb3lObUkifQ",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 container with a later version",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoyLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "reason": "unknown_version"
+    },
+    {
+      "name": "version 1 container with a very large version",
+      "input": "mcl1_eyJ2ZXJzaW9uIjo5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5LCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "reason": "unknown_version"
+    },
+    {
+      "name": "version 1 container with a later version and a short address",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoyLCJ0YWlsY2F0IjoidGNfeCJ9",
+      "reason": "unknown_version"
+    },
+    {
+      "name": "version 1 container with version zero",
+      "input": "mcl1_eyJ2ZXJzaW9uIjowLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 container with a later version and another kind of address",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoyLCJ0YWlsY2F0IjoieCJ9",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 container with a later version and no address",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoyfQ",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 container with a later version and an empty address",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoyLCJ0YWlsY2F0IjoiIn0",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with an empty address",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoiIn0",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with the address prefix alone",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGMifQ",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with something that is not a Tailcat address",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoiZXhhbXBsZSJ9",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with an address too short for a key",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGYifQ",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with an address cut inside a byte",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU4ifQ",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with an address that is not a CBOR map",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNBR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with an address lacking its prefix",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoicEdGd1dDQUJBZ01FQlFZSENBa0tDd3dORGc4UUVSSVRGQlVXRnhnWkdoc2NIUjRmSUdGcldDQkJRa05FUlVaSFNFbEtTMHhOVGs5UVVWSlRWRlZXVjFoWldsdGNYVjVmWUdGeFdDQ0Jnb09FaFlhSGlJbUtpNHlOam8tUWtaS1RsSldXbDVpWm1wdWNuWjZmb0dGeWdhRmhUb0dqWVdodWRHTXpNREZoTG1sd2JpNWtaWFpoTkc0eE9Ua3VNemd1TVRneExqRTJObUUyY0RJMk1EYzZaamMwTURwbU9qb3lObUkifQ",
+      "reason": "malformed"
+    },
+    {
+      "name": "version 1 with stray bits in its last base64 character",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9IB",
+      "reason": "malformed"
+    },
+    {
+      "name": "one character longer than the field allows",
+      "input": "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtKf6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           ",
+      "reason": "too_long"
+    },
+    {
+      "name": "version 1 code padded with JSON whitespace past the limit",
+      "input": "mcl1_eyJ2ZXJzaW9uIjoxLCJ0YWlsY2F0IjoidGNwR0Z3V0NBQkFnTUVCUVlIQ0FrS0N3d05EZzhRRVJJVEZCVVdGeGdaR2hzY0hSNGZJR0ZyV0NCQlFrTkVSVVpIU0VsS1MweE5UazlRVVZKVFZGVldWMWhaV2x0Y1hWNWZZR0Z4V0NDQmdvT0VoWWFIaUltS2k0eU5qby1Ra1pLVGxKV1dsNWlabXB1Y25aNmZvR0Z5Z2FGaFRvR2pZV2h1ZEdNek1ERmhMbWx3Ymk1a1pYWmhORzR4T1RrdU16Z3VNVGd4TGpFMk5tRTJjREkyTURjNlpqYzBNRHBtT2pveU5tSSJ9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg",
+      "reason": "too_long"
+    },
+    {
+      "name": "long text partly in another script",
+      "input": "\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62db\u62dbxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "reason": "malformed"
+    },
+    {
+      "name": "exactly the limit with characters outside the basic plane",
+      "input": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "reason": "malformed"
+    },
+    {
+      "name": "one over the limit with characters outside the basic plane",
+      "input": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "reason": "too_long"
+    }
+  ],
+  "ignorable": [
+    [
+      0,
+      47
+    ],
+    [
+      58,
+      64
+    ],
+    [
+      91,
+      96
+    ],
+    [
+      123,
+      160
+    ],
+    [
+      171,
+      171
+    ],
+    [
+      173,
+      173
+    ],
+    [
+      180,
+      180
+    ],
+    [
+      187,
+      187
+    ],
+    [
+      8192,
+      8303
+    ],
+    [
+      12288,
+      12351
+    ],
+    [
+      65279,
+      65279
+    ]
+  ]
+}

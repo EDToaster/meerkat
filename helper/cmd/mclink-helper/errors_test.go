@@ -15,7 +15,7 @@ import (
 
 func encodeInvite(t *testing.T, payload string) string {
 	t.Helper()
-	return invite.Prefix + base64.RawURLEncoding.EncodeToString([]byte(payload))
+	return invite.LegacyPrefix + base64.RawURLEncoding.EncodeToString([]byte(payload))
 }
 
 func TestInviteErrorCode(t *testing.T) {
@@ -37,6 +37,11 @@ func TestInviteErrorCode(t *testing.T) {
 
 // runJoin must reject a bad invitation with the right code before it reports ready.
 func TestRunJoinRejectsBadInvitations(t *testing.T) {
+	sampleCode := mustInvite(t, 301)
+	mistyped := "j"
+	if sampleCode[70] == 'j' {
+		mistyped = "k"
+	}
 	tests := []struct {
 		name   string
 		invite string
@@ -44,7 +49,7 @@ func TestRunJoinRejectsBadInvitations(t *testing.T) {
 	}{
 		{"empty", "", "invalid_invite"},
 		{"wrong prefix", "hello", "invalid_invite"},
-		{"not base64", invite.Prefix + "!!!", "invalid_invite"},
+		{"not base64", invite.LegacyPrefix + "!!!", "invalid_invite"},
 		{"not JSON", encodeInvite(t, "nope"), "invalid_invite"},
 		{"no Tailcat token", encodeInvite(t, `{"version":1,"tailcat":"x"}`), "invalid_invite"},
 		{"unparseable Tailcat token", encodeInvite(t, `{"version":1,"tailcat":"tc_not-a-token"}`), "invalid_invite"},
@@ -55,6 +60,10 @@ func TestRunJoinRejectsBadInvitations(t *testing.T) {
 		{"negative version", encodeInvite(t, `{"version":-1,"tailcat":"tc_x"}`), "invalid_invite"},
 		{"newer version without a token", encodeInvite(t, `{"version":2}`), "invalid_invite"},
 		{"newer version with a damaged token", encodeInvite(t, `{"version":2,"tailcat":"x"}`), "invalid_invite"},
+		{"mistyped code", sampleCode[:70] + mistyped + sampleCode[71:], "invalid_invite"},
+		{"truncated code", sampleCode[:100], "invalid_invite"},
+		{"another version mark", "3" + sampleCode[1:], "unsupported_invite"},
+		{"another version mark and a character outside the alphabet", "3" + sampleCode[1:50] + "0" + sampleCode[51:], "invalid_invite"},
 	}
 	for _, tt := range tests {
 		var out bytes.Buffer
