@@ -30,6 +30,9 @@ dependencies {
 
 test { useJUnitPlatform() }
 
+// The unit tests check the packaged helpers and run the one for this machine.
+processResources { doFirst { rootProject.ext.requireHelpers() } }
+
 configurations {
     commonJava { canBeResolved = false; canBeConsumed = true }
     commonResources { canBeResolved = false; canBeConsumed = true }

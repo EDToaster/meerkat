@@ -3,6 +3,14 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.151' apply false
 }
 
+// The helpers are built from helper/ by scripts/build-natives.sh, not by Gradle, and are not
+// committed. Fail early with the fix rather than with a missing-resource error later.
+ext.requireHelpers = {
+    if (!file('common/src/main/resources/assets/mclink/native/checksums.json').exists()) {
+        throw new GradleException('The packaged helpers are missing. Run scripts/build-natives.sh first.')
+    }
+}
+
 subprojects {
     apply plugin: 'java-library'
 

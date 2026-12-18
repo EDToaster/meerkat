@@ -10,20 +10,57 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build and unit tests
+  natives:
+    name: Build the helpers
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+
+      # The pinned Tailscale Go toolchain and its compile cache.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/mclink
+          key: natives-${{ runner.os }}-${{ hashFiles('scripts/tsgo.sh', 'helper/go.sum') }}
+          restore-keys: natives-${{ runner.os }}-
+
+      - name: Go vet and unit tests
+        run: |
+          scripts/tsgo.sh vet ./...
+          scripts/tsgo.sh test ./...
+
+      - name: Cross-compile the six helpers
+        run: scripts/build-natives.sh
+        env:
+          MCLINK_BUILD_JOBS: 4
+          GOMAXPROCS: 4
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: helpers
+          path: common/src/main/resources/assets/mclink/native/
+          if-no-files-found: error
+          retention-days: 7
+
+  build:
+    name: Build and unit tests
+    needs: natives
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: helpers
+          path: common/src/main/resources/assets/mclink/native/
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
 
-      # Runs the unit tests and verifyJar for both loaders. The helpers are the
-      # committed binaries; verifyJar checks them against checksums.json.
+      # Runs the unit tests and verifyJar for both loaders. verifyJar checks the helpers
+      # built by the natives job against their checksums.json.
       - run: ./gradlew build
 
       - name: Locate the mod JARs
@@ -57,6 +94,7 @@ jobs:
 
   smoke:
     name: In-game smoke test (${{ matrix.loader }})
+    needs: natives
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -65,6 +103,10 @@ jobs:
         loader: [fabric, neoforge]
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: helpers
+          path: common/src/main/resources/assets/mclink/native/
       - uses: actions/setup-java@v6
         with:
           distribution: temurin

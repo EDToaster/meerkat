@@ -8,7 +8,8 @@ run/
 run-*/
 runs/
 
-# Go build output
+# Go build output. scripts/build-natives.sh writes the packaged helpers and their checksums.
+common/src/main/resources/assets/mclink/native/
 helper/mclink-helper
 helper/mclink-helper.exe
 helper/bin/
