@@ -89,7 +89,7 @@ tasks.register('verifyJar') {
              'Platform', 'ScreenState', 'ShareScreen', 'mixin/IntegratedServerAccessor',
              'CopyFeedback', 'InviteCode', 'InviteFeedback', 'InviteField', 'LegacyInvite',
              'ConnectionLabel', 'ConnectionMonitor', 'ConnectionStatus', 'GuestListWidget', 'GuestNames',
-             'GuestWindow', 'QualityText',
+             'GuestWindow', 'QualityText', 'GuideEditBox',
              'UdpEvent', 'UdpForwarding', 'UdpMonitor', 'UdpNotices', 'UdpSettings', 'UdpStatus',
              'VoiceChatDetector'].each {
                 expect names.contains("com/tailscale/mclink/${it}.class".toString()), "missing common class ${it}"
@@ -102,7 +102,7 @@ tasks.register('verifyJar') {
                     "missing the ${project.name} entrypoint"
             expect !names.any { it.startsWith('com/tailscale/mclink/smoke/') }, 'contains smoke test classes'
             expect names.contains('assets/mclink/lang/en_us.json'), 'missing the language file'
-            ['font/field_guide.json', 'font/field_guide.ttf', 'font/OFL.txt', 'textures/gui/postcards.png'].each { asset ->
+            ['font/field_guide.json', 'font/field_guide.ttf', 'font/ofl.txt', 'textures/gui/postcards.png'].each { asset ->
                 expect names.contains("assets/mclink/${asset}".toString()), "missing Field Guide resource: ${asset}"
             }
 

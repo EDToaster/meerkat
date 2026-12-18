@@ -48,7 +48,7 @@ class GuideButton extends Button {
         int direction = 0;
         if (width + 17 <= getWidth() && getMessage().getContents() instanceof TranslatableContents label) {
             direction = switch (label.getKey()) {
-                case "mclink.saved.open", "mclink.saved.join" -> 1;
+                case "mclink.saved.open", "mclink.saved.join", "mclink.connect" -> 1;
                 case "mclink.saved.back", "mclink.join.back" -> -1;
                 default -> 0;
             };
