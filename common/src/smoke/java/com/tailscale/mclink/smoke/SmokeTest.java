@@ -248,6 +248,7 @@ public final class SmokeTest {
                 pause(30);
                 screenshot(client, "share-stopped");
                 step("the pause menu still offers Share with Meerkat once the world is published", () -> {
+                    client.getToasts().clear(); // The previous screenshot already captured the failure.
                     button(client.screen, "Stop Sharing").onPress();
                     check(client.screen instanceof PauseScreen, "back on the pause screen");
                     check(client.getSingleplayerServer().isPublished(), "the world is still open to LAN");
@@ -282,7 +283,7 @@ public final class SmokeTest {
                     check(button(screen, "Copy Invitation").active, "the invitation can be copied");
                     return true;
                 });
-                voice.planLineAboveTheButtons(client, () -> invite);
+                voice.planLineAboveTheGuests(client, () -> invite);
                 quality.planGuestList(client);
                 step("Stop Sharing ends the session", () -> {
                     button(client.screen, "Stop Sharing").onPress();

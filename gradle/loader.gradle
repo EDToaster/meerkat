@@ -94,7 +94,7 @@ tasks.register('verifyJar') {
              'VoiceChatDetector'].each {
                 expect names.contains("com/tailscale/mclink/${it}.class".toString()), "missing common class ${it}"
             }
-            ['FieldGuide', 'GuideButton', 'JoinPage', 'WorldPostcard',
+            ['FieldGuide', 'GuideButton', 'JoinPage', 'WorldPostcard', 'SharePage', 'ResetCodeScreen',
              'ResetCode', 'SaveWorldPrompt', 'SavedWorldNameScreen', 'SavedWorlds', 'SavedWorldsScreen', 'WorldIdentity'].each {
                 expect names.contains("com/tailscale/mclink/${it}.class".toString()), "missing common class ${it}"
             }

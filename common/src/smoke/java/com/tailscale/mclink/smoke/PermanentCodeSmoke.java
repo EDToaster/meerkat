@@ -3,9 +3,11 @@ package com.tailscale.mclink.smoke;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.tailscale.mclink.ErrorMessages;
+import com.tailscale.mclink.GuestListWidget;
 import com.tailscale.mclink.JoinRemoteScreen;
 import com.tailscale.mclink.McLinkClient;
 import com.tailscale.mclink.Notices;
+import com.tailscale.mclink.ResetCodeScreen;
 import com.tailscale.mclink.SavedWorldNameScreen;
 import com.tailscale.mclink.SavedWorlds;
 import com.tailscale.mclink.SavedWorldsScreen;
@@ -117,15 +119,25 @@ final class PermanentCodeSmoke {
         });
 
         test.step("Reset Code asks for confirmation", () -> {
-            Screen share = client.screen;
-            button(share, text("mclink.reset_code")).onPress();
-            check(client.screen instanceof ConfirmScreen, "a confirmation screen is open");
+            client.getToasts().clear();
+            click(client.screen, text("mclink.reset_code"));
+            check(client.screen instanceof ResetCodeScreen, "a reset confirmation screen is open");
+            check(client.screen.getFocused() == button(client.screen, text("gui.cancel")), "Cancel has the initial focus");
+            String spoken = client.screen.getNarrationMessage().getString();
+            String drawn = InviteSmoke.drawnText(client);
+            for (String key : List.of("mclink.reset_code.title", "mclink.reset_code.message",
+                    "mclink.reset_code.saved", "mclink.reset_code.new_invite")) {
+                check(spoken.contains(text(key)), "the narrator explains " + key);
+                check(InviteSmoke.containsWrapped(drawn, text(key)), "the screen explains " + key);
+            }
+            check(!InviteSmoke.holdsPartOf(spoken, firstCode) && !InviteSmoke.holdsPartOf(drawn, firstCode),
+                    "the warning does not repeat the invitation");
             checkLayout(client.screen);
             return true;
         });
         test.screenshot(client, "reset-confirm");
         test.step("cancelling the reset keeps the code and the session", () -> {
-            button(client.screen, text("gui.cancel")).onPress();
+            click(client.screen, text("gui.cancel"));
             check(client.screen instanceof ShareScreen, "back on the share screen");
             check(firstCode.equals(shownCode()), "the code is unchanged");
             check(McLinkClient.state().isRunning(), "the world is still shared");
@@ -941,9 +953,9 @@ final class PermanentCodeSmoke {
     private void planReset(String when) {
         test.step("Reset Code is confirmed " + when, () -> {
             Screen before = client.screen;
-            button(before, text("mclink.reset_code")).onPress();
-            check(client.screen instanceof ConfirmScreen, "a confirmation screen is open");
-            button(client.screen, text("mclink.reset_code")).onPress();
+            click(before, text("mclink.reset_code"));
+            check(client.screen instanceof ResetCodeScreen, "a reset confirmation screen is open");
+            click(client.screen, text("mclink.reset_code"));
             check(!McLinkClient.state().isRunning(), "sharing stops before the code is reset");
             check(client.screen instanceof GenericMessageScreen, "the reset is shown as in progress");
             return true;
@@ -980,9 +992,12 @@ final class PermanentCodeSmoke {
             check(List.of(codes).stream().anyMatch(code -> status.equals(text(ErrorMessages.forCode(code).key()))),
                     "the share screen gives the message for " + String.join(" or ", codes) + " (it says \"" + status + "\")");
             LOG.info("[{}/{}] share screen status: {}", test.loader, test.role, status);
-            // The status is drawn in lines of ten pixels from 34 above the middle; the buttons start 34 below it.
-            List<FormattedCharSequence> lines = client.font.split(shareScreen().status(), client.screen.width - 40);
+            int width = only(client.screen, GuestListWidget.class).getWidth();
+            List<FormattedCharSequence> lines = client.font.split(shareScreen().status(), width);
             check(!lines.isEmpty() && lines.size() <= 3, "the message takes at most three lines (\"" + status + "\")");
+            int bottom = button(client.screen, text("mclink.reset_code")).getY();
+            check(InviteSmoke.containsWrapped(InviteSmoke.drawnText(client, shareScreen().udpLineY(), bottom), status),
+                    "the whole error fits between the invitation and the actions");
             check(!status.contains("/") && !status.contains("\\"), "the message names no file (\"" + status + "\")");
             check(List.of(codes).stream().noneMatch(status::contains), "the message does not show the helper's code (\"" + status + "\")");
             check(!button(client.screen, text("mclink.copy")).active, "there is nothing to copy");

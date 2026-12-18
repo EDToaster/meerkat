@@ -10,18 +10,26 @@ public final class ShareScreen extends Screen {
     private String invite;
     private boolean started;
     private Button copy;
+    private GuestListWidget guests;
+    private SharePage page;
     private final CopyFeedback copied = new CopyFeedback();
     private Component status = Component.translatable("mclink.starting");
+
     public ShareScreen(Screen parent) {
         super(Component.translatable("mclink.share"));
         this.parent = parent;
     }
 
-    /** The invitation being shown, or null while the tunnel is still starting or after it failed. */
+    /** The invitation available to copy, or null while starting or after a failure. */
     public String invite() { return invite; }
 
-    /** The line under the title: progress, success, or why sharing failed. */
+    /** The session's progress, success, or reason for failure. */
     public Component status() { return status; }
+
+    @Override
+    public Component getNarrationMessage() {
+        return title.copy().append(" ").append(status);
+    }
 
     /**
      * What the screen draws of the invitation: only its start, which says nothing about the
@@ -29,28 +37,31 @@ public final class ShareScreen extends Screen {
      */
     public String preview() { return invite == null ? "" : InviteCode.preview(invite); }
 
-    /** The top of the line about voice chat and UDP ports, which is above the buttons so that the guest list below them keeps its place. */
-    public int udpLineY() { return height / 2 + 23; }
+    /** The line about voice and UDP follows the invitation and precedes the guest list. */
+    public int udpLineY() { return page.udpLineY(); }
 
     @Override
     protected void init() {
-        copy = addRenderableWidget(Button.builder(copied.buttonLabel(), b -> {
+        page = SharePage.centered(width, height);
+        Component copyLabel = invite == null ? Component.translatable("mclink.copy") : copied.buttonLabel();
+        copy = addRenderableWidget(FieldGuide.button(copyLabel, b -> {
             if (invite != null) {
                 minecraft.keyboardHandler.setClipboard(invite);
                 copied.copied();
                 b.setMessage(copied.buttonLabel());
             }
-        }).bounds(width / 2 - 154, height / 2 + 34, 100, 20).build());
+        }, page.right() - 116, page.cardY() + 13, 108, 21, FieldGuide.Tone.PRIMARY));
         copy.active = invite != null;
-        addRenderableWidget(Button.builder(Component.translatable("mclink.stop"), b -> {
+        guests = addRenderableWidget(new GuestListWidget(font, McLinkClient.state().connections()::view,
+                page.x(), page.guestY(), page.width(), page.guestHeight()));
+        guests.visible = invite != null;
+        addRenderableWidget(FieldGuide.button(Component.translatable("mclink.stop"), b -> {
             McLinkClient.state().stop();
             onClose();
-        }).bounds(width / 2 - 50, height / 2 + 34, 100, 20).build());
-        // In the same row as the other two, so the guest list keeps the room below the buttons.
-        addRenderableWidget(Button.builder(Component.translatable("mclink.reset_code"),
-                        b -> minecraft.setScreen(ResetCode.confirm(minecraft, this, parent)))
-                .bounds(width / 2 + 54, height / 2 + 34, 100, 20).build());
-        addRenderableWidget(GuestListWidget.below(this));
+        }, page.right() - 98, page.footerY(), 98, 20, FieldGuide.Tone.SECONDARY));
+        addRenderableWidget(FieldGuide.button(Component.translatable("mclink.reset_code"),
+                b -> minecraft.setScreen(ResetCode.confirm(minecraft, this, parent)),
+                page.x(), page.footerY(), 76, 20, FieldGuide.Tone.LINK));
         if (!started) {
             started = true;
             // A world that is already shared, or being shared, is shown as it is rather than
@@ -75,7 +86,9 @@ public final class ShareScreen extends Screen {
             rebuildWidgets();
         }
         // Puts the usual label back once the confirmation has been shown for long enough.
-        copy.setMessage(copied.buttonLabel());
+        if (invite != null) {
+            copy.setMessage(copied.buttonLabel());
+        }
     }
 
     @Override
@@ -84,27 +97,8 @@ public final class ShareScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        renderBackground(graphics, mouseX, mouseY, delta);
-        super.render(graphics, mouseX, mouseY, delta);
-        graphics.drawCenteredString(font, title, width / 2, height / 2 - 62, 0xffffff);
-        Notices.drawCentered(graphics, font, status, width / 2, height / 2 - 34, width - 40, 0xdddddd);
-        if (invite != null) {
-            graphics.drawCenteredString(font, preview(), width / 2, height / 2 - 8, 0xaaaaaa);
-            if (!copied.showing()) {
-                // The copy confirmation takes this line while it is shown.
-                graphics.drawCenteredString(font, Component.translatable("mclink.permanent_code"),
-                        width / 2, height / 2 + 12, 0x808080);
-            }
-        }
-        if (copied.showing()) {
-            graphics.drawCenteredString(font, copied.hint(), width / 2, height / 2 + 12, 0x55ff55);
-        }
-        UdpForwarding udp = McLinkClient.state().udp();
-        Component voice = udp.shareStatus();
-        if (voice != null) {
-            graphics.drawCenteredString(font, voice, width / 2, udpLineY(),
-                    udp.shareStatusIsWarning() ? 0xffaa55 : 0xaaaaaa);
-        }
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+        super.renderBackground(graphics, mouseX, mouseY, delta);
+        page.draw(graphics, font, title, SharePage.worldName(minecraft), status, preview(), copied, guests);
     }
 }

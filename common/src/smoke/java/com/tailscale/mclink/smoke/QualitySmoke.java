@@ -25,6 +25,7 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -153,8 +154,12 @@ final class QualitySmoke {
             }
             checkPlacement(client.screen, list);
 
-            check(list.scrollBy(1), "the list scrolls down");
+            client.screen.setFocused(list);
+            check(client.screen.keyPressed(GLFW.GLFW_KEY_DOWN, 0, 0), "the down arrow scrolls the focused guest list");
             check(list.contents().rows().get(0).name().equals("Steve"), "scrolling moves to the next guest");
+            check(client.screen.keyPressed(GLFW.GLFW_KEY_UP, 0, 0), "the up arrow scrolls back");
+            check(list.contents().rows().get(0).name().equals("Alex"), "the first guest is back");
+            check(list.scrollBy(1), "the list scrolls down");
             int moves = 1;
             while (list.scrollBy(1)) moves++;
             check(moves == 12 - shown, "scrolling stops at the last guest");

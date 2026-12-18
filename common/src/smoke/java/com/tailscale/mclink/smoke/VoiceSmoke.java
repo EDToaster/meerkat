@@ -1,5 +1,6 @@
 package com.tailscale.mclink.smoke;
 
+import com.tailscale.mclink.GuestListWidget;
 import com.tailscale.mclink.McLinkClient;
 import com.tailscale.mclink.ShareScreen;
 import com.tailscale.mclink.UdpEvent;
@@ -83,18 +84,24 @@ final class VoiceSmoke {
 
     /**
      * With the share screen open on the session that {@link #planExtraPorts} prepared: the line
-     * about the ports, in its place above the buttons, with the copy confirmation above it and
-     * the guest list below.
+     * about the ports, with the copy confirmation above it and the guest list below.
      */
-    void planLineAboveTheButtons(Minecraft client, Supplier<String> invite) {
-        step.accept("share screen lists the extra UDP ports above its buttons", () -> {
+    void planLineAboveTheGuests(Minecraft client, Supplier<String> invite) {
+        step.accept("share screen lists the extra UDP ports between Copy and the guests", () -> {
             if (!shareScreenIsSettled(client, uiExtraPorts())) return false;
             ShareScreen screen = (ShareScreen) client.screen;
             int top = screen.udpLineY();
-            int bottom = top + client.font.lineHeight;
-            check(top >= 0, "the line is on the screen");
+            GuestListWidget guests = SmokeTest.only(screen, GuestListWidget.class);
+            Component line = McLinkClient.state().udp().shareStatus();
+            int bottom = top + client.font.split(line, guests.getWidth()).size() * (client.font.lineHeight + 2);
+            // The guest list moves when drawing a frame with a new or wrapped voice line.
+            check(InviteSmoke.containsWrapped(InviteSmoke.drawnText(client, top, bottom), line.getString()),
+                    "the whole UDP line is drawn");
+            Button copy = SmokeTest.button(screen, Component.translatable("mclink.copy").getString());
+            check(copy.getBottom() <= top, "the line starts below Copy");
+            check(bottom <= guests.getY(), "the line ends above the guest list");
             for (var child : screen.children()) {
-                if (child instanceof Button button && button.visible) {
+                if (child instanceof Button button && button.visible && button != copy) {
                     check(bottom <= button.getY(), "the line ends above \"" + button.getMessage().getString() + "\"");
                 }
             }

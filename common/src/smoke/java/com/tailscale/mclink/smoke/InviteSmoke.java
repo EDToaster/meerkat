@@ -241,6 +241,9 @@ final class InviteSmoke {
         String drawn = drawnText(client);
         check(drawn.contains(preview) && drawn.contains(I18n.get("mclink.copy")),
                 "the recorded frame of " + drawn.length() + " characters holds the preview and the button labels");
+        for (String key : List.of("mclink.share.private", "mclink.share.active", "mclink.permanent_code")) {
+            check(drawn.contains(I18n.get(key)), "the host sees " + key);
+        }
         check(!showsHiddenPart(drawn, invite), "nothing drawn on the share screen comes from the end of the invitation");
         check(!holdsPartOf(narration(client), invite), "nothing narrated on the share screen comes from the invitation");
         return true;
@@ -326,11 +329,15 @@ final class InviteSmoke {
     static boolean copyIsConfirmed(Minecraft client, String invite) {
         setClipboard(client, NOT_AN_INVITATION);
         Button copy = button(client.screen, I18n.get("mclink.copy"));
-        copy.onPress();
+        click(client.screen, I18n.get("mclink.copy"));
         check(invite.equals(client.keyboardHandler.getClipboard()), "the clipboard holds the invitation");
         check(copy.getMessage().getString().equals(I18n.get("mclink.copied")), "the button confirms the copy");
         check(!I18n.get("mclink.copied").equals(I18n.get("mclink.copy")) && I18n.exists("mclink.copied_hint"),
                 "the confirmation has its own text");
+        String drawn = drawnText(client);
+        check(drawn.contains(I18n.get("mclink.copied")), "the screen shows the copy confirmation");
+        check(!showsHiddenPart(drawn, invite) && !holdsPartOf(narration(client), invite),
+                "copying does not expose the invitation on screen or to the narrator");
         return true;
     }
 
