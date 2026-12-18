@@ -4,7 +4,14 @@ import java.util.Locale;
 
 public record Platform(String os, String arch) {
     public String resourceDirectory() { return os + "-" + arch; }
-    public String executableName() { return os.equals("windows") ? "mclink-helper.exe" : "mclink-helper"; }
+    public String libraryName() {
+        return switch (os) {
+            case "windows" -> "meerkat.dll";
+            case "darwin" -> "libmeerkat.dylib";
+            case "linux" -> "libmeerkat.so";
+            default -> throw new IllegalStateException("Unsupported operating system: " + os);
+        };
+    }
 
     public static Platform current() { return parse(System.getProperty("os.name"), System.getProperty("os.arch")); }
 

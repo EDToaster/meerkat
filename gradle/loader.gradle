@@ -85,7 +85,7 @@ tasks.register('verifyJar') {
             }
             otherLoaderMetadata.each { expect !names.contains(it), "contains another loader's ${it}" }
 
-            ['HelperEvent', 'HelperProcess', 'JoinRemoteScreen', 'LoaderPlatform', 'McLinkClient', 'NativeHelper',
+            ['HelperEvent', 'HelperProcess', 'WorkerMain', 'JoinRemoteScreen', 'LoaderPlatform', 'McLinkClient', 'NativeHelper',
              'Platform', 'ScreenState', 'ShareScreen', 'mixin/IntegratedServerAccessor',
              'CopyFeedback', 'InviteCode', 'InviteFeedback', 'InviteField', 'LegacyInvite',
              'ConnectionLabel', 'ConnectionMonitor', 'ConnectionStatus', 'GuestListWidget', 'GuestNames',
@@ -123,9 +123,14 @@ tasks.register('verifyJar') {
             }
 
             def sums = new groovy.json.JsonSlurper().parseText(text('assets/mclink/native/checksums.json'))
-            def helpers = ['darwin-amd64/mclink-helper', 'darwin-arm64/mclink-helper', 'linux-amd64/mclink-helper',
-                           'linux-arm64/mclink-helper', 'windows-amd64/mclink-helper.exe', 'windows-arm64/mclink-helper.exe']
+            def helpers = ['darwin-amd64/libmeerkat.dylib', 'darwin-arm64/libmeerkat.dylib',
+                           'linux-amd64/libmeerkat.so', 'linux-arm64/libmeerkat.so',
+                           'windows-amd64/meerkat.dll', 'windows-arm64/meerkat.dll']
             expect sums.keySet() == (helpers as Set), "checksums.json lists ${sums.keySet()}"
+            def nativeFiles = names.findAll { it.startsWith('assets/mclink/native/') && !it.endsWith('/') }
+                    .collect { it - 'assets/mclink/native/' } as Set
+            expect nativeFiles == ((helpers + 'checksums.json') as Set), "unexpected native contents: ${nativeFiles}"
+            expect !names.any { it.endsWith('.exe') || it.endsWith('/mclink-helper') }, 'contains a helper executable'
             helpers.each { helper ->
                 def entry = "assets/mclink/native/${helper}".toString()
                 expect names.contains(entry), "missing helper ${helper}"

@@ -65,7 +65,7 @@ public final class NativeHelper {
             }
             return executable;
         }
-        String relative = platform.resourceDirectory() + "/" + platform.executableName();
+        String relative = platform.resourceDirectory() + "/" + platform.libraryName();
         String resource = "/assets/mclink/native/" + relative;
         JsonObject sums = checksums();
         if (!sums.has(relative) || !sums.get(relative).isJsonPrimitive()) {
@@ -75,12 +75,12 @@ public final class NativeHelper {
         Path dir = loader.gameDirectory().resolve(DIRECTORY).resolve(loader.modVersion())
                 .resolve(platform.resourceDirectory());
         Files.createDirectories(dir);
-        Path destination = dir.resolve(platform.executableName());
+        Path destination = dir.resolve(platform.libraryName());
         Path lockPath = dir.resolve("extract.lock");
         try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
              FileLock ignored = channel.lock()) {
             if (Files.isRegularFile(destination) && sha256(destination).equalsIgnoreCase(expected)) return destination;
-            Path temporary = Files.createTempFile(dir, "mclink-helper-", ".tmp");
+            Path temporary = Files.createTempFile(dir, "meerkat-", ".tmp");
             try {
                 try (InputStream in = NativeHelper.class.getResourceAsStream(resource)) {
                     if (in == null) {
@@ -91,9 +91,6 @@ public final class NativeHelper {
                 }
                 if (!sha256(temporary).equalsIgnoreCase(expected)) {
                     throw new HelperFailure(ErrorMessages.HELPER_CORRUPT, "Packaged helper checksum mismatch for " + relative);
-                }
-                if (!platform.os().equals("windows") && !temporary.toFile().setExecutable(true, true)) {
-                    throw new IOException("Could not make helper executable: " + temporary);
                 }
                 try {
                     Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);

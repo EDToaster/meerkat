@@ -10,7 +10,6 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -54,28 +53,49 @@ public final class HelperProcess implements AutoCloseable {
         return start(NativeHelper.extract(platform), arguments, events);
     }
 
-    static HelperProcess start(Path executable, List<String> arguments, Consumer<HelperEvent> events) throws IOException {
-        List<String> command = new ArrayList<>();
-        command.add(executable.toString());
-        command.addAll(arguments);
-        ProcessBuilder builder = new ProcessBuilder(command);
-        removeDebugSwitches(builder.environment());
+    static HelperProcess start(Path helper, List<String> arguments, Consumer<HelperEvent> events) throws IOException {
         Process process;
         try {
-            process = builder.start();
+            process = builder(helper, arguments).start();
         } catch (IOException | RuntimeException e) {
             throw new HelperFailure(ErrorMessages.START_FAILED, "could not start the helper: " + e, e);
         }
         return new HelperProcess(process, events);
     }
 
+    /** Starts from the path returned by NativeHelper, including for a second game in the smoke test. */
+    public static ProcessBuilder builder(Path helper, List<String> arguments) throws IOException {
+        if (arguments.size() > 1 && "join".equals(arguments.getFirst())) {
+            throw new IOException("The invitation must be sent on standard input");
+        }
+        ProcessBuilder builder;
+        if (helper.getFileName().toString().equals(Platform.current().libraryName())) {
+            builder = WorkerLaunch.builder(helper);
+        } else {
+            // Only development overrides and test doubles are standalone programs.
+            builder = new ProcessBuilder(helper.toAbsolutePath().toString());
+        }
+        builder.command().addAll(arguments);
+        removeDebugSwitches(builder.environment());
+        return builder;
+    }
+
     /**
      * Removes the networking library's debug switches from a helper's environment. The
      * library reads them from variables whose names start with TS_DEBUG_, and some of them
      * make it log keys or packets, which would put a world's secrets into the game's log.
+     * A fresh JVM must not inherit agents, class paths or native preload hooks either.
      */
     static void removeDebugSwitches(Map<String, String> environment) {
-        environment.keySet().removeIf(name -> name.toUpperCase(Locale.ROOT).startsWith("TS_DEBUG_"));
+        environment.keySet().removeIf(name -> {
+            String key = name.toUpperCase(Locale.ROOT);
+            return key.startsWith("TS_DEBUG_") || key.startsWith("LD_") || key.startsWith("DYLD_")
+                    || switch (key) {
+                        case "CLASSPATH", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS",
+                             "IBM_JAVA_OPTIONS", "OPENJ9_JAVA_OPTIONS" -> true;
+                        default -> false;
+                    };
+        });
     }
 
     /**

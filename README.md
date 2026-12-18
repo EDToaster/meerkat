@@ -10,8 +10,11 @@ A Minecraft 1.21.1 client mod for Fabric and NeoForge that shares an integrated 
 [Tailcat](https://github.com/tailscale/tailcat)'s
 standard userspace WireGuard, magicsock direct NAT traversal, and DERP fallback.
 It creates no TUN interface and requires no Tailscale installation. Java owns
-Minecraft UI/process lifecycle; the bundled Go helper owns all networking and
-encryption.
+Minecraft UI/process lifecycle; a Go shared library owns networking and
+encryption. Meerkat starts a separate worker JVM using Minecraft's Java runtime
+for each share, join or code reset. Only the worker loads the library. The mod
+uses Minecraft's JNA and Gson libraries, with no companion program to install
+and no executable to download at runtime.
 
 ## How a connection works
 
@@ -42,32 +45,52 @@ https://github.com/user-attachments/assets/18cb9999-c6bc-482b-b4e8-5d37423a6259
 
 ## Build
 
-Requirements are JDK 21, `curl`, `tar`, and `python3` on Linux or macOS. The
-helper uses the public [Tailcat Go module](https://github.com/tailscale/tailcat),
-which needs Tailscale's patched Go toolchain. The native build script downloads
-that toolchain on first use and cross-compiles the helper for all six platforms:
+Requirements are JDK 21, `curl`, `tar` and Python 3.8+ on Linux or macOS.
+Linux and Windows targets use Zig 0.14.1 as the C cross-compiler (`zig` on PATH).
+The macOS targets require Xcode Command Line Tools on a Mac for Apple's
+CoreFoundation and Security frameworks. The build script downloads the pinned
+Tailscale Go toolchain on first use.
+
+For local development, build just the current platform and launch a client:
+
+```sh
+scripts/build-natives.sh local
+./gradlew :fabric:runClient
+```
+
+This also works with `runSmoke`. Local-only JARs are not for distribution:
+`verifyJar` and the complete test suite require all six libraries. On a Mac
+with Zig installed, the full build is:
 
 ```sh
 scripts/build-natives.sh
 ./gradlew build
 ```
 
-The helpers are build outputs and are not committed. Run
-`scripts/build-natives.sh` once after cloning and again whenever something under
+CI runs `scripts/build-natives.sh macos` on macOS and
+`scripts/build-natives.sh other` on Linux. To assemble the full build on Linux,
+download the same revision's `macos-libraries` artifact into `helper/bin/`,
+run the `other` command, then `scripts/build-natives.sh package` and
+`./gradlew build`. The `package` step copies the six libraries from
+`helper/bin/<os>-<arch>/` and regenerates their checksums.
+
+The native libraries are build outputs and are not committed. Rebuild when
 `helper/` changes; Gradle stops with a reminder if they are missing. The first
 run takes a few minutes. Set `MCLINK_BUILD_JOBS` to compile more packages at
 once on a machine with memory to spare (the default is 1). To run the helper's
 own tests with the same toolchain, use `scripts/tsgo.sh test ./...`.
 
-That writes one JAR per mod loader, and each contains the helpers for Windows,
-macOS (Intel and Apple Silicon), and Linux:
+That writes one JAR per mod loader. Each contains checksummed shared libraries
+for Windows, macOS and Linux (x86-64 and ARM64), not standalone helper executables:
 
 | Loader | JAR | Also needs |
 | --- | --- | --- |
 | Fabric | `fabric/build/libs/meerkat-fabric-1.21.1-<version>.jar` | Fabric Loader 0.16.10 or newer, Fabric API |
 | NeoForge | `neoforge/build/libs/meerkat-neoforge-1.21.1-<version>.jar` | NeoForge 21.1 |
 
-For Java-only development, set `MCLINK_HELPER` to a locally built helper path.
+For Java-only development, `scripts/tsgo.sh build -o /tmp/mclink-helper ./cmd/mclink-helper`
+builds a standalone CLI. Set `MCLINK_HELPER=/tmp/mclink-helper` only to test
+that CLI in development. Leave it unset to test the packaged worker.
 
 ### Project layout
 
@@ -634,7 +657,7 @@ Other glyphs fall back to Minecraft's font.
 ## Release checklist
 
 The build is unsigned by default. Public release artifacts must Authenticode-
-sign both Windows executables, sign/notarize the two macOS executables, replace
+sign both Windows DLLs, sign/notarize the two macOS libraries, replace
 the packaged files, regenerate `checksums.json`, generate complete third-party
 notices, and then build the final JAR. Test separate machines and direct/DERP
 paths as listed in the project brief.

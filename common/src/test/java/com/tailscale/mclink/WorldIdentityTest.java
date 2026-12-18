@@ -19,7 +19,8 @@ class WorldIdentityTest {
     @TempDir Path gameDirectory;
 
     private Path world() throws Exception {
-        return Files.createDirectories(gameDirectory.resolve("saves").resolve("My World"));
+        // The worker must preserve spaces and non-ASCII names through both Java and Go.
+        return Files.createDirectories(gameDirectory.resolve("saves").resolve("My World 雪"));
     }
 
     /** The helper packaged for this machine. The test is skipped where there is none. */

@@ -21,12 +21,14 @@ detail; this file is the short version for people and agents changing the code.
 ## Build and test
 
 ```sh
-scripts/build-natives.sh        # once after cloning, and after every change under helper/
+scripts/build-natives.sh        # full build on macOS with Zig 0.14.1; see README for split CI builds
 scripts/tsgo.sh test ./...      # Go tests, with the pinned Tailscale Go toolchain
+scripts/tsgo.sh test -tags=ts_omit_ssh,meerkat_shared ./cmd/mclink-helper  # cgo entry point
 scripts/tsgo.sh vet ./...
 ./gradlew build                 # unit tests and verifyJar for both loaders
 ```
 
+For a single-platform client or smoke run, use `scripts/build-natives.sh local`.
 The helpers under `common/src/main/resources/assets/mclink/native/` are build outputs. They
 are ignored by git; never commit them. A stock Go install cannot build the helper, so always
 go through `scripts/tsgo.sh`. `MCLINK_BUILD_JOBS=8 GOMAXPROCS=8` makes the native build much
@@ -168,9 +170,14 @@ fails with `trustAnchors parameter must be non-empty`.
 
 ## How the pieces talk
 
-The mod starts the helper as a child process:
-`mclink-helper host --target 127.0.0.1:<port> --world <world folder> --identities <gameDir>/meerkat/identities`,
-`mclink-helper join`, or `mclink-helper reset --world <world folder> --identities <dir>`.
+The mod starts a fresh child JVM for each helper command. `WorkerLaunch` uses the
+game's Java runtime and only the mod, JNA and Gson on the class path. `WorkerMain`
+loads the checksummed library and calls `MeerkatRun` once, passing a UTF-8 JSON
+array of arguments. Never load it in Minecraft's JVM: the helper owns the standard
+streams and its final-write watchdog can exit the entire process. The development
+CLI and worker share `runCommand`:
+`host --target 127.0.0.1:<port> --world <world folder> --identities <gameDir>/meerkat/identities`,
+`join`, or `reset --world <world folder> --identities <dir>`.
 The helper writes one JSON object per line to
 stdout, and nothing else. Diagnostics go to stderr, which the mod copies into the game log
 at INFO. So stderr carries only the helper's own messages, which must never name a node
