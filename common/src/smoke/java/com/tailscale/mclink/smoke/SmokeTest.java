@@ -687,8 +687,10 @@ public final class SmokeTest {
         String name = ready ? "pasted-ready" : "pasted-starting";
         step("Paste and Connect is cancelled " + (ready ? "just as its helper becomes ready" : "while its helper starts"), () -> {
             Path cue = fakes.file(name + ".cue");
-            useFake(name, "#!/bin/sh\n" + FakeHelpers.waitFor(cue) + readyToJoin()
-                    + "echo 'the line after ready'\n" + FakeHelpers.untilStopped());
+            // A helper that is still starting says nothing and ends when the mod closes its
+            // input. Only the one that becomes ready has a cue to wait for.
+            useFake(name, "#!/bin/sh\n" + (ready ? FakeHelpers.waitFor(cue) + readyToJoin() + "echo 'the line after ready'\n" : "")
+                    + FakeHelpers.untilStopped());
             int skipped = failures.skippedLines();
             InviteSmoke.setClipboard(client, InviteSmoke.asPastedFromChat(InviteSmoke.SAMPLE));
             button(client.screen, "Connect with Meerkat").onPress();
