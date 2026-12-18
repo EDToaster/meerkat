@@ -166,6 +166,46 @@ class HelperProcessTest {
         }
     }
 
+    @Test void skippedOutputStaysOutOfTheLog() throws Exception {
+        String secret = "mcl1_SENTINEL-INVITATION";
+        Path script = script("""
+                echo '{"type":"ready","mode":"join","address":"127.0.0.1:4000"}'
+                i=0
+                while [ $i -lt 250 ]; do
+                    echo '{"type":"invite","code":"%s"}'
+                    i=$((i+1))
+                done
+                echo '{"type":"error","code":"host_unreachable","message":"later"}'
+                cat >/dev/null
+                """.formatted(secret));
+        List<HelperEvent> events = new CopyOnWriteArrayList<>();
+        try (LogCapture log = new LogCapture("mclink/helper");
+             HelperProcess process = HelperProcess.start(script, List.of(), events::add)) {
+            process.ready(TIMEOUT).get();
+            awaitAtLeast(events, 2);
+            assertEquals("host_unreachable", events.get(1).code(), "the lines after the skipped ones still arrive");
+            // The first three skipped lines are noted, then the hundredth and the two hundredth.
+            assertEquals(5, log.lines().size(), "skipped lines are noted without filling the log: " + log.lines());
+            for (String line : log.lines()) {
+                assertFalse(line.contains("SENTINEL"), "a skipped line is not copied into the log: " + line);
+                assertTrue(line.startsWith("WARN ") && line.contains("51 characters"), line);
+            }
+        }
+    }
+
+    @Test void outputThatFailsTheStartIsNotQuotedInItsCause() throws Exception {
+        Path script = script("""
+                echo 'mcl1_SENTINEL-INVITATION is not json'
+                cat >/dev/null
+                """);
+        try (HelperProcess process = HelperProcess.start(script, List.of(), event -> {})) {
+            ExecutionException e = assertThrows(ExecutionException.class, () -> process.ready(TIMEOUT).get());
+            for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+                assertFalse(String.valueOf(cause).contains("SENTINEL"), "the cause is logged, so it must not quote the line: " + cause);
+            }
+        }
+    }
+
     @Test void aHelperThatCannotBeStartedIsAStartFailure() {
         Path missing = directory.resolve("no-such-helper");
         HelperFailure e = assertThrows(HelperFailure.class, () -> HelperProcess.start(missing, List.of(), event -> {}));

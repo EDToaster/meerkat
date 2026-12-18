@@ -97,8 +97,9 @@ stdout, and nothing else. Diagnostics go to stderr. Current events:
 The helper exits when its stdin closes, which is how the mod stops it and how it dies with
 the game. `HelperEvent` parses the events and `HelperProcess` owns one child process.
 Before `ready`, a line that cannot be parsed fails the start. After `ready`, such a line is
-logged (its first 40 characters) and skipped, so a newer helper can add events without
-ending sessions on an older mod.
+skipped, so a newer helper can add events without ending sessions on an older mod. A line
+may carry an invitation, so none of it is logged: the warning gives its length and a
+running count, for the first three such lines and then every hundredth.
 
 `HelperSessions` owns the one helper that may run. Each start is an `Attempt`, and every
 event is checked against the current attempt under one lock, so a helper that was stopped

@@ -22,6 +22,8 @@ public final class HelperProcess implements AutoCloseable {
     private final AtomicBoolean closing = new AtomicBoolean();
     private final CompletableFuture<HelperEvent> ready = new CompletableFuture<>();
     private volatile boolean reportedError;
+    /** Lines of output that could not be read. Only the thread reading the output uses it. */
+    private int skippedLines;
 
     private HelperProcess(Process process, Consumer<HelperEvent> events) {
         this.process = process;
@@ -79,7 +81,7 @@ public final class HelperProcess implements AutoCloseable {
                     }
                     // A newer helper may send events this version does not know. One of those
                     // must not end a session that is working.
-                    LOG.warn("Skipping helper output this version cannot read: {}", abbreviate(line));
+                    skipped(line);
                     continue;
                 }
                 if (event.type().equals("ready")) {
@@ -98,12 +100,16 @@ public final class HelperProcess implements AutoCloseable {
     }
 
     /**
-     * The start of a line of helper output, printable and short enough for the log. A line
-     * may carry an invitation, which is a secret, so most of it stays out.
+     * Notes a line of output that was skipped. The line may carry an invitation, which is a
+     * secret, so only its length is logged, and a helper that keeps sending such lines does
+     * not fill the log: the first three are noted, then every hundredth.
      */
-    private static String abbreviate(String line) {
-        String printable = line.replaceAll("\\p{Cntrl}", " ");
-        return printable.length() <= 40 ? printable : printable.substring(0, 40) + "...";
+    private void skipped(String line) {
+        skippedLines++;
+        if (skippedLines <= 3 || skippedLines % 100 == 0) {
+            LOG.warn("Skipping helper output this version cannot read ({} characters, {} such lines so far)",
+                    line.length(), skippedLines);
+        }
     }
 
     private void drainStderr() {
