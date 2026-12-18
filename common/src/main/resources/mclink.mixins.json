@@ -3,6 +3,6 @@
   "package": "com.tailscale.mclink.mixin",
   "compatibilityLevel": "JAVA_21",
   "refmap": "mclink.refmap.json",
-  "client": ["IntegratedServerAccessor"],
+  "client": ["IntegratedServerAccessor", "PlayerListMixin"],
   "injectors": { "defaultRequire": 1 }
 }

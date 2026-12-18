@@ -1,6 +1,7 @@
 package com.tailscale.mclink;
 
 import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.net.InetSocketAddress;
@@ -8,6 +9,8 @@ import java.net.SocketAddress;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Finds the player behind each guest in a host's connection status. The helper reaches the
@@ -44,6 +47,51 @@ public final class GuestNames {
     /** The name of the player connected through any of the given ports, or null if there is none yet. */
     public String name(List<Integer> ports) {
         return name(byPort, ports);
+    }
+
+    /** The players who are in the world through the helper, in alphabetical order. */
+    public List<String> names() {
+        TreeSet<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        names.addAll(byPort.values());
+        return List.copyOf(names);
+    }
+
+    /**
+     * Disconnects the guest that a row of the guest list stands for, with {@code reason} on
+     * their screen. The player is looked up again on the server thread, by the helper's port
+     * and by name, so that a row that is out of date never removes somebody else; the player
+     * whose world it is cannot be removed at all. Completes with whether a guest was removed.
+     */
+    public static CompletableFuture<Boolean> kick(IntegratedServer server, List<Integer> ports, String name,
+                                                  Component reason) {
+        CompletableFuture<Boolean> kicked = new CompletableFuture<>();
+        if (server == null) {
+            kicked.complete(false);
+            return kicked;
+        }
+        server.execute(() -> {
+            try {
+                for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
+                    if (player.connection != null && !server.isSingleplayerOwner(player.getGameProfile())
+                            && player.getGameProfile().getName().equals(name)
+                            && arrivesThrough(player.connection.getRemoteAddress(), ports)) {
+                        player.connection.disconnect(reason);
+                        kicked.complete(true);
+                        return;
+                    }
+                }
+                kicked.complete(false);
+            } catch (RuntimeException e) {
+                kicked.completeExceptionally(e);
+            }
+        });
+        return kicked;
+    }
+
+    /** Whether a connection comes from this machine through one of the helper's ports. */
+    static boolean arrivesThrough(SocketAddress address, List<Integer> ports) {
+        return address instanceof InetSocketAddress remote && remote.getAddress() != null
+                && remote.getAddress().isLoopbackAddress() && ports.contains(remote.getPort());
     }
 
     /**

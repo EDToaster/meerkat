@@ -118,6 +118,13 @@ public final class SmokeTest {
             delete("join.ok");
             delete("join.kicked");
         }
+        if (role.equals("visitor")) {
+            // The same for the pair that tries the host's controls.
+            delete(HostControlsSmoke.INVITE);
+            delete(HostControlsSmoke.REFUSED);
+            delete(HostControlsSmoke.JOINED);
+            delete(HostControlsSmoke.KICKED);
+        }
     }
 
     /** Call at the end of every client tick. */
@@ -221,7 +228,7 @@ public final class SmokeTest {
                     check(invite.equals(screen.invite()), "the reopened screen shows the same invitation at once");
                     checkMessage(screen.status(), "mclink.sharing", "World is shared remotely");
                     check(button(screen, "Copy Invitation").active, "the invitation can be copied");
-                    check(screen.children().stream().filter(Button.class::isInstance).count() == 3, "the reopened screen has its three buttons once");
+                    check(screen.children().stream().filter(Button.class::isInstance).count() == 4, "the reopened screen has its four buttons once");
                     return true;
                 });
                 pause(5);
@@ -287,6 +294,8 @@ public final class SmokeTest {
                 });
                 voice.planLineAboveTheGuests(client, () -> invite);
                 quality.planGuestList(client);
+                HostControlsSmoke controls = new HostControlsSmoke(this, client);
+                controls.planUi();
                 step("Stop Sharing ends the session", () -> {
                     button(client.screen, "Stop Sharing").onPress();
                     check(client.screen instanceof PauseScreen, "back on the pause screen");
@@ -295,6 +304,7 @@ public final class SmokeTest {
                     checkAuthentication(client, false);
                     return true;
                 });
+                controls.planRulesEndWithTheSession();
                 voice.planLineEndsWithTheSession(client);
                 GuestNoticeSmoke notices = new GuestNoticeSmoke(client);
                 step("a guest's notice about UDP ports shows", notices::firstNoticeShows);
@@ -322,6 +332,7 @@ public final class SmokeTest {
                 planHostFailures(client);
                 PermanentCodeSmoke permanent = new PermanentCodeSmoke(this, client);
                 permanent.planUi();
+                controls.planAutoShare();
                 step("the world is left", () -> {
                     button(client.screen, "Save and Quit to Title").onPress();
                     return true;
@@ -392,6 +403,11 @@ public final class SmokeTest {
                 quality.planHostStopsWithAGuest(client, () -> invite, directory);
                 voice.planHostStopped(client, () -> helperPids().isEmpty());
             }
+            case "controls" -> {
+                planShare(client);
+                new HostControlsSmoke(this, client).planHost();
+            }
+            case "visitor" -> new HostControlsSmoke(this, client).planVisitor();
             case "serve" -> {
                 step("previous serve files are cleared", () -> {
                     delete("stop");
@@ -496,6 +512,7 @@ public final class SmokeTest {
     void planShare(Minecraft client) {
         step("flat world is created", () -> {
             deleteWorld(client);
+            HostControlsSmoke.forget(client);
             LevelSettings settings = new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
                     new GameRules(), WorldDataConfiguration.DEFAULT);
             client.createWorldOpenFlows().createFreshLevel(WORLD, settings, new WorldOptions(0L, false, false),

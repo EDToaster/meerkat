@@ -100,6 +100,10 @@ tasks.register('verifyJar') {
              'UpdateCode', 'UpdateCodeScreen', 'SubmitGuard'].each {
                 expect names.contains("com/tailscale/mclink/${it}.class".toString()), "missing common class ${it}"
             }
+            ['AutoShare', 'HostAccess', 'HostControls', 'HostControlsScreen', 'HostNotice', 'HostSessions',
+             'HostSettings', 'KickTargets', 'OpenWorldSettings', 'mixin/PlayerListMixin'].each {
+                expect names.contains("com/tailscale/mclink/${it}.class".toString()), "missing common class ${it}"
+            }
             expect names.any { it.startsWith("com/tailscale/mclink/${project.name}/") && it.endsWith('.class') },
                     "missing the ${project.name} entrypoint"
             expect !names.any { it.startsWith('com/tailscale/mclink/smoke/') }, 'contains smoke test classes'
@@ -111,12 +115,16 @@ tasks.register('verifyJar') {
             expect names.contains('mclink.mixins.json'), 'missing mclink.mixins.json'
             if (names.contains('mclink.mixins.json')) {
                 def mixins = new groovy.json.JsonSlurper().parseText(text('mclink.mixins.json'))
+                expect mixins.client == ['IntegratedServerAccessor', 'PlayerListMixin'], 'mixin config does not list both mixins'
                 if (project.name == 'fabric') {
                     // Fabric runs on intermediary names, so the accessor needs its reference map.
                     expect mixins.refmap == 'mclink.refmap.json', 'mixin config does not name the refmap'
                     expect names.contains('mclink.refmap.json'), 'missing mclink.refmap.json'
                     if (names.contains('mclink.refmap.json')) {
                         expect text('mclink.refmap.json').contains('"publishedPort"'), 'refmap does not map publishedPort'
+                        ['publishedGameType', 'canPlayerLogin', 'canBypassPlayerLimit', 'getMaxPlayers'].each { member ->
+                            expect text('mclink.refmap.json').contains("\"${member}\"".toString()), "refmap does not map ${member}"
+                        }
                     }
                 } else {
                     // NeoForge runs on Mojang's names, so there is nothing to map.
@@ -147,7 +155,7 @@ tasks.named('check') { dependsOn 'verifyJar' }
 
 // ---- In-game smoke test -----------------------------------------------------------------
 
-// MCLINK_SMOKE=ui|host|join|serve|restart|rehost|rejoin selects what the runSmoke run does; see SmokeTest.
+// MCLINK_SMOKE=ui|host|join|controls|visitor|serve|restart|rehost|rejoin selects what the runSmoke run does; see SmokeTest.
 ext.smokeRole = System.getenv('MCLINK_SMOKE') ?: 'ui'
 ext.smokeDirectory = "run-smoke-${smokeRole}".toString()
 ext.smokeArguments = ['--username', "Smoke${smokeRole.capitalize()}".toString(), '--width', '854', '--height', '480']
