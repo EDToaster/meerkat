@@ -157,6 +157,34 @@ stops by itself. This needs network access to a Tailcat DERP relay. The scratch
 directory can be used again as it is: a joiner removes what an earlier run left
 there, and a host that is running writes its invitation again.
 
+To include other mods in a smoke run, list their JARs in `MCLINK_SMOKE_MODS`,
+separated like `PATH` entries. `scripts/fetch-voice-mods.sh fabric` (or
+`neoforge`) downloads a pinned, checksummed Simple Voice Chat build and prints
+its path. With Simple Voice Chat installed, the `host` and `join` roles also
+require that the guest's voice connection is established through the tunnel.
+On one machine the guest has to run in its own network namespace, because the
+host's voice server already holds the UDP port that the guest's helper needs
+on `127.0.0.1`; `scripts/netns-run.sh` does that on Linux with
+[pasta](https://passt.top/passt/about/) (the `passt` package). It needs no
+`sudo` and changes nothing on the machine. Only the network is separate:
+nothing inside reaches a port on the machine's own `127.0.0.1`, but the command
+still runs as you, with your files, environment and working directory, so run
+only commands you trust under it. It is not a sandbox:
+
+```sh
+export MCLINK_SMOKE_DIR=/tmp/mclink-smoke MCLINK_DEV_OFFLINE_AUTH=1
+MCLINK_SMOKE=host MCLINK_SMOKE_MODS=$(scripts/fetch-voice-mods.sh fabric) \
+  ./gradlew :fabric:runSmoke &
+# In a second checkout:
+MCLINK_SMOKE=join MCLINK_SMOKE_MODS=$(scripts/fetch-voice-mods.sh neoforge) \
+  GRADLE_USER_HOME=$HOME/.gradle-netns scripts/netns-run.sh ./gradlew :neoforge:runSmoke
+```
+
+Now and then a Fabric run with another mod installed stops while the game is
+starting, with `Failed to remap mods` and a `ClosedFileSystemException`. That is
+Fabric Loader's development launch failing before any mod is loaded, not a
+failed test; the build says so when it happens. Start the same run again.
+
 To keep a shared world up for real clients, use the `serve` role. It writes the
 invitation to `$MCLINK_SMOKE_DIR/invite.txt` and runs until a file named `stop`
 appears in that directory:
@@ -319,6 +347,84 @@ as private: remove the addresses and keys before showing it to anyone, and do
 not leave the variable set. Tailscale's own debug variables (`TS_DEBUG_*`) are
 read by the library directly and can print secrets too, including the
 invitation, so the same care applies to a log made with any of them set.
+
+### Voice chat
+
+If the host has [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat)
+installed, Meerkat carries its voice traffic through the same tunnel. Nobody
+types a port or changes a setting: the Share screen says
+"Voice chat is carried too" with the UDP port in use, and a guest who has
+Simple Voice Chat sees a short notice when they join. Meerkat works exactly as
+before without Simple Voice Chat, and a guest without it still joins a host
+that has it and is told nothing about voice chat.
+
+Simple Voice Chat picks a new UDP port each time a world is shared. The host's
+helper relays that port to `127.0.0.1` on the host's computer and tells each
+guest's helper its number, and the guest's helper listens on the same port
+number on the guest's own `127.0.0.1`, which is where the guest's voice client
+sends. If another program on the guest's computer already uses that port, the
+guest is told that voice chat is not carried, and the game connects all the
+same. If the host's helper does not say which ports it shares, as a host with
+an older Meerkat does not, a guest with Simple Voice Chat is told that voice
+chat is not carried yet.
+
+A guest has one notice at a time. When the host's ports change, the old notice
+is dismissed as the new one arrives rather than joined by it, each notice stays
+up for at least five seconds before the next, and that wait doubles up to a
+minute, so a host whose ports keep changing cannot fill a guest's screen. The
+notice goes when the session ends.
+
+To carry other UDP ports, for a different voice mod, the host lists them in
+`config/meerkat-voice.properties` in the game directory. Meerkat writes that
+file with its defaults the first time a world is shared:
+
+```properties
+voice_chat=true
+extra_udp_ports=24454,5000
+```
+
+Only the port Simple Voice Chat itself uses is described as voice chat. The
+ports in `extra_udp_ports` are called "extra UDP ports" on the Share screen
+and in a guest's notice, so a problem with one of them is not reported as a
+voice chat problem.
+
+A session carries at most 8 UDP ports, each from 1024 to 65535, and only to
+`127.0.0.1` on the host's computer. When the host stops carrying a port, the
+traffic already flowing on it stops at once.
+
+Datagrams larger than 1232 bytes are dropped, not split into pieces. Simple
+Voice Chat's default `mtu_size` of 1275 is above that. Packets of ordinary
+speech are expected to be far smaller, so this should matter only at unusual
+packet sizes, but the size of real voice packets has not been measured here:
+the two-client test has no audio device. It checks that the voice connection
+is set up through the tunnel, which does not prove that audio gets through.
+
+What guests can make the host's computer do is limited. Each guest can have 16
+UDP senders active at once, and all guests together 256; a guest can start 32
+senders in quick succession and one more every second after that; and the host
+passes on at most 2000 datagrams a second from one guest and 16000 from all of
+them. Anything beyond is dropped. A player talking through Simple Voice Chat
+uses one sender and about 50 datagrams a second, so a real session stays far
+below every one of these.
+
+What happens at those limits, and what they do not cover:
+
+- A guest that already has 16 senders and starts another loses the new
+  sender's first datagram, and its least recently used sender is ended to make
+  room. The next datagram after that sender is gone gets through; if the guest
+  has used up its allowance of new senders, that takes up to about two seconds.
+  If the sender that was ended was a voice connection still in use, the voice
+  server sees it come back from a new address, and the voice mod may have to
+  authenticate again.
+- When all 256 are in use, room is made for a newcomer only from a guest that
+  has at least two more senders than the newcomer. If there is no such guest,
+  the newcomer waits until some sender has been silent for two minutes, and
+  for as long as it takes if all of them keep sending. The 256 are shared by
+  every guest of the session; nothing is set aside per invitation.
+- The connection over which a guest learns the list of ports is limited in how
+  many are open at once (64, and 2 per guest), not in how often a guest
+  connects. None of these limits applies to the work Tailcat does on a packet
+  before Meerkat sees it.
 
 ### Local two-client development
 
