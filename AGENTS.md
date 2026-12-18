@@ -43,9 +43,9 @@ selects the role and each role has its own game directory, `<loader>/run-smoke-<
 
 | Role | What it does |
 | --- | --- |
-| `ui` (default) | Checks both buttons, creates a world, shares it, stops sharing, and checks the message for a refused invitation, a dead helper and an unreachable host. Screenshots in `screenshots/`. |
-| `host` | Shares a world, writes the invitation to `$MCLINK_SMOKE_DIR`, waits for a second player. |
-| `join` | Reads that invitation, joins, and checks it is in the host's world. |
+| `ui` (default) | Checks both buttons, creates a world, shares it, stops sharing, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and an unreachable host. Screenshots in `screenshots/`. |
+| `host` | Shares a world, writes the invitation to `$MCLINK_SMOKE_DIR`, waits for a second player, then kicks them. |
+| `join` | Reads that invitation, joins, checks it is in the host's world, and checks that the kick is shown as Minecraft reports it and that the helper stops by itself. |
 | `serve` | Shares a world until `$MCLINK_SMOKE_DIR/stop` appears. |
 
 ```sh
@@ -95,8 +95,20 @@ stdout, and nothing else. Diagnostics go to stderr. Current events:
 | `stopped` | none |
 
 The helper exits when its stdin closes, which is how the mod stops it and how it dies with
-the game. `HelperEvent` parses the events, `HelperProcess` owns the child process, and
-`ScreenState` holds the share and join state that the screens render.
+the game. `HelperEvent` parses the events and `HelperProcess` owns one child process.
+Before `ready`, a line that cannot be parsed fails the start. After `ready`, such a line is
+logged (its first 40 characters) and skipped, so a newer helper can add events without
+ending sessions on an older mod.
+
+`HelperSessions` owns the one helper that may run. Each start is an `Attempt`, and every
+event is checked against the current attempt under one lock, so a helper that was stopped
+or replaced cannot change or stop its successor. Code that acts later on behalf of an
+attempt asks `isCurrent(attempt)` first. `ScreenState` is the thin Minecraft side: it
+remembers what the current attempt is for and is called on the render thread only.
+
+`ScreenState.share` reuses the attempt that is sharing, or starting to share, the open
+world, so opening the share screen again never drops guests or changes the invitation. A
+new attempt starts only after `stop` or a failure.
 
 ### Failures
 
@@ -119,11 +131,17 @@ else; the raw `message` is logged once, by `Notices`, on a `Meerkat failed (<cod
 | `start_failed` | mod | The OS refused to run the helper. |
 | `publish_failed` | mod | Minecraft could not publish the world to LAN. |
 
+The helper does not write the cause of an `error` event to stderr as well, so each failure
+appears in the game log once.
+
 An `error` before `ready` fails the future returned by `ScreenState.share` or `join`, and
 the screen that started the attempt shows it. An `error` after `ready` (or the helper
-dying) ends the session and reaches `Notices.report` from `McLinkClient.endClientTick`:
-a player in a world gets a toast, and a player who was still connecting gets Minecraft's
-disconnect screen with the translated message in place of vanilla's network error. The
+dying) ends the attempt and is queued by `HelperSessions`; `ScreenState.tick` collects it.
+A host gets a toast. For a joiner, `JoinWatch` decides: in a world, a toast; still
+connecting, Minecraft's disconnect screen is replaced by one with the translated message in
+place of vanilla's network error, with the same parent screen. Only a failure of that same
+attempt can replace the screen. Any other disconnect screen (a kick, a refused login)
+keeps Minecraft's reason, and the join helper is stopped 40 ticks after it appears. The
 helper keeps running after it reports `host_unreachable`; the mod stops it. Stopping an
 attempt on purpose cancels its future, and a cancellation is never shown.
 

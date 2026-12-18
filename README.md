@@ -112,9 +112,10 @@ classes, the mixin configuration, and all six helpers matching
 `runSmoke` starts a real client with the built JAR installed in its `mods`
 folder and drives the mod's UI. It checks that both buttons appear without
 overlapping the vanilla ones, creates a world, shares it with the packaged
-helper, and stops sharing. It also checks what the player is told when an
-invitation is refused, when the helper dies while sharing, and when the host
-behind an invitation is gone. The process exits non-zero on the first failed step,
+helper, and stops sharing. It checks that reopening the share screen keeps the
+session and its invitation, and what the player is told when an invitation is
+refused, when the helper dies while sharing, and when the host behind an
+invitation is gone. The process exits non-zero on the first failed step,
 and screenshots are saved under `<loader>/run-smoke-ui/screenshots/`:
 
 ```sh
@@ -136,8 +137,9 @@ MCLINK_SMOKE=join ./gradlew :neoforge:runSmoke
 ```
 
 The host waits for the second player and the joiner checks that it is in the
-host's world over the helper's loopback listener. This needs network access to
-a Tailcat DERP relay.
+host's world over the helper's loopback listener. The host then kicks the
+joiner, which checks that Minecraft shows the host's reason and that its helper
+stops by itself. This needs network access to a Tailcat DERP relay.
 
 To keep a shared world up for real clients, use the `serve` role. It writes the
 invitation to `$MCLINK_SMOKE_DIR/invite.txt` and runs until a file named `stop`
@@ -161,6 +163,11 @@ opens Multiplayer, clicks **Connect with Meerkat**, pastes it, and clicks
 **Connect**. Opening remote sharing publishes the integrated server using
 Minecraft's normal LAN behavior if it is not already published.
 
+The world stays shared after the share screen is closed. Clicking **Share with
+Meerkat** again shows the same invitation and leaves connected players alone.
+Sharing ends with **Stop Sharing** or when the world is closed, and sharing
+again after that issues a new invitation.
+
 The versioned invitation wraps an ephemeral Tailcat connection token. Possession
 of that unguessable token authorizes access for the lifetime of the sharing
 session. The helper allows only virtual TCP port 25565, binds join listeners
@@ -171,14 +178,16 @@ only to `127.0.0.1`, and caps concurrent streams.
 Meerkat says what happened and what to try, in the game's language. A failure
 to start appears on the share or join screen. If the host cannot be reached,
 Minecraft's "Failed to connect to the server" screen gives Meerkat's reason
-instead of a network error. A failure that ends a session while the player is
-in a world appears as a toast titled **Meerkat**, and the host's share screen
-changes to "This world is no longer shared." The technical detail is never
+instead of a network error. A kick, a refused login or any other reason that
+comes from the host's Minecraft is shown exactly as Minecraft shows it. A
+failure that ends a session while the player is in a world appears as a toast
+titled **Meerkat**, and the host's share screen changes to "This world is no
+longer shared." The technical detail is never
 shown in the game; it is written to the game log (`logs/latest.log`) on a line
 that starts with `Meerkat failed`, together with the failure's code.
 
 **Share with Meerkat** stays on the pause menu after the world has been opened,
-so sharing can be started again after it stops.
+so the invitation can be found again and sharing can be restarted after it stops.
 
 | The player reads | Code | Cause |
 | --- | --- | --- |

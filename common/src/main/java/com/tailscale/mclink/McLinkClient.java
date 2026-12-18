@@ -38,9 +38,6 @@ public final class McLinkClient {
 
     public static void endClientTick(Minecraft client) {
         state.tick(client);
-        HelperFailure error = state.takeError();
-        if (error != null) Notices.report(client, Notices.failure(error));
-        Notices.tick(client);
     }
 
     public static void clientStopping() {

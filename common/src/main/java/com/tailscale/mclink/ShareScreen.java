@@ -34,13 +34,11 @@ public final class ShareScreen extends Screen {
         }).bounds(width / 2 + 2, height / 2 + 34, 100, 20).build());
         if (!started) {
             started = true;
+            // A world that is already shared, or being shared, is shown as it is rather than
+            // shared again. This comes last in init because its result may already be known.
             McLinkClient.state().share(minecraft).whenComplete((value, error) -> minecraft.execute(() -> {
                 if (error != null) {
-                    Notices.failure(error).ifPresent(message -> {
-                        status = message;
-                        // Sharing keeps starting after this screen is closed, so say it failed.
-                        if (minecraft.screen != this) Notices.toast(minecraft, message);
-                    });
+                    Notices.describe(error).ifPresent(message -> status = message);
                 } else {
                     invite = value;
                     status = Component.translatable("mclink.sharing");
