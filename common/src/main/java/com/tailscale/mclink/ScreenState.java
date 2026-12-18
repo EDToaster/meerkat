@@ -6,6 +6,7 @@ import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.util.HttpUtil;
 
@@ -18,7 +19,7 @@ public final class ScreenState implements AutoCloseable {
 
     private final LoaderPlatform platform;
     private Session session;
-    private volatile String lastError;
+    private volatile HelperFailure lastError;
 
     public ScreenState(LoaderPlatform platform) {
         this.platform = platform;
@@ -28,7 +29,8 @@ public final class ScreenState implements AutoCloseable {
         stop();
         IntegratedServer server = client.getSingleplayerServer();
         if (server == null) {
-            return CompletableFuture.failedFuture(new IllegalStateException("No integrated server is running"));
+            return CompletableFuture.failedFuture(
+                    new HelperFailure(ErrorMessages.PUBLISH_FAILED, "No integrated server is running"));
         }
         boolean previousOnlineMode = server.usesAuthentication();
         enableDevelopmentOfflineAuth(server);
@@ -37,7 +39,8 @@ public final class ScreenState implements AutoCloseable {
             port = HttpUtil.getAvailablePort();
             if (!server.publishServer(server.getDefaultGameType(), false, port)) {
                 server.setUsesAuthentication(previousOnlineMode);
-                return CompletableFuture.failedFuture(new IllegalStateException("Minecraft could not publish this world"));
+                return CompletableFuture.failedFuture(
+                        new HelperFailure(ErrorMessages.PUBLISH_FAILED, "Minecraft could not publish this world"));
             }
         }
         try {
@@ -56,7 +59,7 @@ public final class ScreenState implements AutoCloseable {
         try {
             Session started = start(SessionMode.JOIN, List.of("join", "--invite", invitation.trim()), null, false);
             return awaitReady(started).thenAccept(event -> client.execute(() -> {
-                ServerData info = new ServerData("Tailcat World", event.address(), ServerData.Type.OTHER);
+                ServerData info = new ServerData(I18n.get("mclink.world_name"), event.address(), ServerData.Type.OTHER);
                 ConnectScreen.startConnecting(parent, client, ServerAddress.parseString(event.address()), info, false, null);
             }));
         } catch (Exception e) {
@@ -70,7 +73,7 @@ public final class ScreenState implements AutoCloseable {
             return;
         }
         if (!session.process.isAlive()) {
-            stop();
+            // The helper's exit is reported through onEvent, which records why and stops the session.
             return;
         }
         if (session.mode == SessionMode.HOST
@@ -95,8 +98,17 @@ public final class ScreenState implements AutoCloseable {
         }
     }
 
-    public String takeError() {
-        String value = lastError;
+    /** Whether a helper is sharing this world or carrying a joined one. */
+    public synchronized boolean isRunning() {
+        return session != null;
+    }
+
+    /**
+     * Returns, once, the failure that ended a session which had been working. A failure to
+     * start is delivered through the future from {@link #share} or {@link #join} instead.
+     */
+    public HelperFailure takeError() {
+        HelperFailure value = lastError;
         lastError = null;
         return value;
     }
@@ -127,8 +139,10 @@ public final class ScreenState implements AutoCloseable {
 
     private void onEvent(HelperEvent event) {
         if (event.type().equals("error")) {
-            lastError = event.message();
             synchronized (this) {
+                if (session != null && session.process.wasReady()) {
+                    lastError = new HelperFailure(event.code(), event.code() + ": " + event.message());
+                }
                 stop();
             }
         }

@@ -36,7 +36,8 @@ public final class HelperProcess implements AutoCloseable {
                 Thread.currentThread().interrupt();
             }
             if (!closing.get() && !reportedError) {
-                IOException failure = new IOException("helper exited unexpectedly (status " + p.exitValue() + ")");
+                HelperFailure failure = new HelperFailure(ErrorMessages.UNEXPECTED_EXIT,
+                        "helper exited unexpectedly (status " + p.exitValue() + ")");
                 ready.completeExceptionally(failure);
                 events.accept(new HelperEvent("error", null, null, null, "unexpected_exit", failure.getMessage()));
             }
@@ -52,7 +53,13 @@ public final class HelperProcess implements AutoCloseable {
         List<String> command = new ArrayList<>();
         command.add(executable.toString());
         command.addAll(arguments);
-        return new HelperProcess(new ProcessBuilder(command).start(), events);
+        Process process;
+        try {
+            process = new ProcessBuilder(command).start();
+        } catch (IOException | RuntimeException e) {
+            throw new HelperFailure(ErrorMessages.START_FAILED, "could not start the helper: " + e, e);
+        }
+        return new HelperProcess(process, events);
     }
 
     public CompletableFuture<HelperEvent> ready(Duration timeout) {
@@ -68,13 +75,16 @@ public final class HelperProcess implements AutoCloseable {
                     ready.complete(event);
                 } else if (event.type().equals("error")) {
                     reportedError = true;
-                    ready.completeExceptionally(new IOException(event.code() + ": " + event.message()));
+                    ready.completeExceptionally(new HelperFailure(event.code(), event.code() + ": " + event.message()));
                 }
                 events.accept(event);
             }
         } catch (Exception e) {
-            if (!closing.get()) {
-                ready.completeExceptionally(e);
+            // Output that cannot be read fails the start, or ends a session that had started.
+            if (!closing.get() && !ready.completeExceptionally(e)) {
+                reportedError = true;
+                events.accept(new HelperEvent("error", null, null, null, ErrorMessages.HELPER_FAILED,
+                        "unreadable helper output: " + e));
             }
         }
     }
@@ -96,11 +106,18 @@ public final class HelperProcess implements AutoCloseable {
         return process.isAlive();
     }
 
+    /** Whether the helper has reported ready, so a later error ends a session that was working. */
+    public boolean wasReady() {
+        return ready.isDone() && !ready.isCompletedExceptionally();
+    }
+
     @Override
     public void close() {
         if (!closing.compareAndSet(false, true)) {
             return;
         }
+        // Whoever still waits for ready learns at once that the attempt was stopped on purpose.
+        ready.cancel(false);
         try {
             process.getOutputStream().close();
             if (!process.waitFor(3, TimeUnit.SECONDS)) {

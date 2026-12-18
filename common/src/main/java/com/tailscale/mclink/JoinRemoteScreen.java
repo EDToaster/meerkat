@@ -16,6 +16,9 @@ public final class JoinRemoteScreen extends Screen {
         this.parent = parent;
     }
 
+    /** The line under the buttons: progress, or why connecting failed. */
+    public Component status() { return status; }
+
     @Override
     protected void init() {
         invite = new EditBox(font, width / 2 - 150, height / 2 - 22, 300, 20,
@@ -39,7 +42,7 @@ public final class JoinRemoteScreen extends Screen {
         McLinkClient.state().join(minecraft, parent, invite.getValue()).whenComplete((ignored, error) -> {
             if (error != null) {
                 minecraft.execute(() -> {
-                    status = Component.literal("Could not connect: " + ShareScreen.rootMessage(error));
+                    status = Notices.failure(error).orElse(Component.empty());
                     invite.setEditable(true);
                     connect.active = true;
                 });
@@ -58,6 +61,6 @@ public final class JoinRemoteScreen extends Screen {
         renderBackground(graphics, mouseX, mouseY, delta);
         super.render(graphics, mouseX, mouseY, delta);
         graphics.drawCenteredString(font, title, width / 2, height / 2 - 58, 0xffffff);
-        graphics.drawCenteredString(font, status, width / 2, height / 2 + 46, 0xffaaaa);
+        Notices.drawCentered(graphics, font, status, width / 2, height / 2 + 46, width - 40, 0xffaaaa);
     }
 }

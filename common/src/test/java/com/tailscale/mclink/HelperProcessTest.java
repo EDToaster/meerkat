@@ -76,6 +76,8 @@ class HelperProcessTest {
         try (HelperProcess process = HelperProcess.start(script, List.of(), events::add)) {
             ExecutionException e = assertThrows(ExecutionException.class, () -> process.ready(TIMEOUT).get());
             assertEquals("invite: bad invite", e.getCause().getMessage());
+            assertEquals("invite", HelperFailure.of(e).code(), "the helper's own code reaches the caller");
+            assertFalse(process.wasReady());
             awaitStopped(events);
             assertEquals("error", events.get(0).type());
             assertEquals("bad invite", events.get(0).message());
@@ -92,6 +94,7 @@ class HelperProcessTest {
         try (HelperProcess process = HelperProcess.start(script, List.of(), events::add)) {
             ExecutionException e = assertThrows(ExecutionException.class, () -> process.ready(TIMEOUT).get());
             assertTrue(e.getCause().getMessage().contains("status 3"), e.getCause().getMessage());
+            assertEquals(ErrorMessages.UNEXPECTED_EXIT, HelperFailure.of(e).code());
             awaitAtLeast(events, 1);
             assertEquals(1, events.size());
             assertEquals("unexpected_exit", events.get(0).code());
@@ -115,7 +118,56 @@ class HelperProcessTest {
             ExecutionException e = assertThrows(ExecutionException.class,
                     () -> process.ready(Duration.ofMillis(200)).get());
             assertInstanceOf(TimeoutException.class, e.getCause());
+            assertEquals(ErrorMessages.STARTUP_TIMEOUT, HelperFailure.of(e).code());
         }
+    }
+
+    @Test void closingBeforeReadyCancelsTheWaitInsteadOfFailingIt() throws Exception {
+        Path script = script("cat >/dev/null\n");
+        HelperProcess process = HelperProcess.start(script, List.of(), event -> {});
+        var ready = process.ready(TIMEOUT);
+        process.close();
+        Throwable seen = assertThrows(Exception.class, () -> ready.get(1, TimeUnit.SECONDS));
+        assertTrue(HelperFailure.isCancellation(seen), "a stopped attempt is not reported as a failure: " + seen);
+        assertFalse(process.wasReady());
+    }
+
+    @Test void anErrorAfterReadyLeavesTheSessionMarkedAsHavingWorked() throws Exception {
+        Path script = script("""
+                echo '{"type":"ready","mode":"join","address":"127.0.0.1:4000"}'
+                echo '{"type":"error","code":"host_unreachable","message":"dial remote Minecraft port: context deadline exceeded"}'
+                cat >/dev/null
+                """);
+        List<HelperEvent> events = new CopyOnWriteArrayList<>();
+        try (HelperProcess process = HelperProcess.start(script, List.of(), events::add)) {
+            process.ready(TIMEOUT).get();
+            awaitAtLeast(events, 2);
+            assertEquals("host_unreachable", events.get(1).code());
+            assertTrue(process.wasReady(), "a later error does not undo ready");
+        }
+    }
+
+    @Test void unreadableOutputAfterReadyIsReportedAsAFailure() throws Exception {
+        Path script = script("""
+                echo '{"type":"ready","mode":"join","address":"127.0.0.1:4000"}'
+                echo 'panic: not json'
+                cat >/dev/null
+                """);
+        List<HelperEvent> events = new CopyOnWriteArrayList<>();
+        try (HelperProcess process = HelperProcess.start(script, List.of(), events::add)) {
+            process.ready(TIMEOUT).get();
+            awaitAtLeast(events, 2);
+            assertEquals("error", events.get(1).type());
+            assertEquals(ErrorMessages.HELPER_FAILED, events.get(1).code());
+            assertTrue(process.wasReady());
+        }
+    }
+
+    @Test void aHelperThatCannotBeStartedIsAStartFailure() {
+        Path missing = directory.resolve("no-such-helper");
+        HelperFailure e = assertThrows(HelperFailure.class, () -> HelperProcess.start(missing, List.of(), event -> {}));
+        assertEquals(ErrorMessages.START_FAILED, e.code());
+        assertInstanceOf(IOException.class, e.getCause());
     }
 
     private Path script(String body) throws IOException {

@@ -21,24 +21,43 @@ public final class NativeHelper {
     static final String DIRECTORY = "meerkat";
 
     public static Path extract(LoaderPlatform loader) throws IOException {
-        return extract(loader, Platform.current(), System.getenv("MCLINK_HELPER"));
+        return extract(loader, System.getProperty("os.name"), System.getProperty("os.arch"), System.getenv("MCLINK_HELPER"));
+    }
+
+    /** Extracts the helper for the named system, reporting every failure as a {@link HelperFailure}. */
+    static Path extract(LoaderPlatform loader, String osName, String archName, String override) throws HelperFailure {
+        Platform platform;
+        try {
+            platform = Platform.parse(osName, archName);
+        } catch (RuntimeException e) {
+            throw new HelperFailure(ErrorMessages.UNSUPPORTED_PLATFORM, osName + "/" + archName, String.valueOf(e.getMessage()), e);
+        }
+        try {
+            return extract(loader, platform, override);
+        } catch (HelperFailure e) {
+            throw e;
+        } catch (IOException | RuntimeException e) {
+            throw new HelperFailure(ErrorMessages.EXTRACT_FAILED, "could not unpack the helper: " + e, e);
+        }
     }
 
     static Path extract(LoaderPlatform loader, Platform platform, String override) throws IOException {
         if (override != null && !override.isBlank()) {
             if (!loader.isDevelopmentEnvironment()) {
-                throw new IOException("MCLINK_HELPER is only available in a development environment");
+                throw new HelperFailure(ErrorMessages.HELPER_FAILED, "MCLINK_HELPER is only available in a development environment");
             }
             Path executable = Path.of(override).toAbsolutePath();
             if (!Files.isRegularFile(executable) || !Files.isExecutable(executable)) {
-                throw new IOException("MCLINK_HELPER is not an executable file: " + executable);
+                throw new HelperFailure(ErrorMessages.HELPER_FAILED, "MCLINK_HELPER is not an executable file: " + executable);
             }
             return executable;
         }
         String relative = platform.resourceDirectory() + "/" + platform.executableName();
         String resource = "/assets/mclink/native/" + relative;
         JsonObject sums = checksums();
-        if (!sums.has(relative) || !sums.get(relative).isJsonPrimitive()) throw new IOException("Missing checksum for " + relative);
+        if (!sums.has(relative) || !sums.get(relative).isJsonPrimitive()) {
+            throw new HelperFailure(ErrorMessages.HELPER_CORRUPT, "Missing checksum for " + relative);
+        }
         String expected = sums.get(relative).getAsString();
         Path dir = loader.gameDirectory().resolve(DIRECTORY).resolve(loader.modVersion())
                 .resolve(platform.resourceDirectory());
@@ -52,12 +71,13 @@ public final class NativeHelper {
             try {
                 try (InputStream in = NativeHelper.class.getResourceAsStream(resource)) {
                     if (in == null) {
-                        throw new IOException("This mod JAR does not contain a helper for " + platform.resourceDirectory());
+                        throw new HelperFailure(ErrorMessages.HELPER_CORRUPT,
+                                "This mod JAR does not contain a helper for " + platform.resourceDirectory());
                     }
                     Files.copy(in, temporary, StandardCopyOption.REPLACE_EXISTING);
                 }
                 if (!sha256(temporary).equalsIgnoreCase(expected)) {
-                    throw new IOException("Packaged helper checksum mismatch for " + relative);
+                    throw new HelperFailure(ErrorMessages.HELPER_CORRUPT, "Packaged helper checksum mismatch for " + relative);
                 }
                 if (!platform.os().equals("windows") && !temporary.toFile().setExecutable(true, true)) {
                     throw new IOException("Could not make helper executable: " + temporary);
@@ -76,7 +96,7 @@ public final class NativeHelper {
 
     static JsonObject checksums() throws IOException {
         try (InputStream in = NativeHelper.class.getResourceAsStream("/assets/mclink/native/checksums.json")) {
-            if (in == null) throw new IOException("Missing native checksums");
+            if (in == null) throw new HelperFailure(ErrorMessages.HELPER_CORRUPT, "Missing native checksums");
             return JsonParser.parseString(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
         }
     }

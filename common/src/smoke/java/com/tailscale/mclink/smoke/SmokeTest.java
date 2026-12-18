@@ -2,12 +2,15 @@ package com.tailscale.mclink.smoke;
 
 import com.tailscale.mclink.JoinRemoteScreen;
 import com.tailscale.mclink.McLinkClient;
+import com.tailscale.mclink.Notices;
 import com.tailscale.mclink.ShareScreen;
 import com.tailscale.mclink.mixin.IntegratedServerAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -16,7 +19,10 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
@@ -45,10 +51,12 @@ import java.util.stream.Stream;
  *
  * <p>{@code MCLINK_SMOKE} picks the role:
  * <ul>
- *   <li>{@code ui} (default): check both added buttons, create a world, share it and stop sharing.</li>
+ *   <li>{@code ui} (default): check both added buttons, create a world, share it and stop sharing,
+ *       and check what the player is told when an invitation is refused, when the helper dies
+ *       and when the host is gone.</li>
  *   <li>{@code host}: share a world, publish the invitation to {@code $MCLINK_SMOKE_DIR/invite.txt}
  *       and wait for a second player.</li>
- *   <li>{@code join}: read that invitation and join through the Connect with Tailcat screen.</li>
+ *   <li>{@code join}: read that invitation and join through the Connect with Meerkat screen.</li>
  *   <li>{@code serve}: share a world, publish the invitation the same way and keep the world up
  *       for real clients until {@code $MCLINK_SMOKE_DIR/stop} appears.</li>
  * </ul>
@@ -125,17 +133,110 @@ public final class SmokeTest {
                     return true;
                 });
                 screenshot(client, "join-screen");
+                step("a malformed invitation is submitted", () -> {
+                    button(client.screen, "Connect").onPress();
+                    return true;
+                });
+                step("the join screen explains the refusal in plain words", () -> {
+                    JoinRemoteScreen screen = (JoinRemoteScreen) client.screen;
+                    if (shows(screen.status(), "mclink.starting")) return false;
+                    checkMessage(screen.status(), "mclink.error.invalid_invite",
+                            "This invitation is not valid. Ask the host for a new one.");
+                    check(button(screen, "Connect").active, "Connect can be pressed again");
+                    check(only(screen, EditBox.class).getValue().equals("mcl1_example"), "the invitation is still in the field");
+                    return true;
+                });
+                screenshot(client, "join-error");
                 step("Cancel returns to the server list", () -> {
+                    check(Notices.lastToast() == null, "a failure shown on the join screen is not repeated as a toast");
                     button(client.screen, "Cancel").onPress();
                     check(client.screen instanceof JoinMultiplayerScreen, "back on the server list");
                     return true;
                 });
+                step("Minecraft's first-run hints are turned off", () -> {
+                    // Their toasts would stack with the mod's and cover the screens being photographed.
+                    client.getTutorial().setStep(TutorialSteps.NONE);
+                    client.options.joinedFirstServer = true;
+                    return true;
+                });
                 planShare(client);
+                step("the helper dies while the world is shared", () -> {
+                    check(McLinkClient.state().isRunning(), "the world is being shared");
+                    killHelper();
+                    return true;
+                });
+                step("the player is told that sharing stopped", () -> {
+                    ShareScreen screen = (ShareScreen) client.screen;
+                    if (screen.invite() != null || Notices.lastToast() == null) return false;
+                    checkMessage(screen.status(), "mclink.stopped", "This world is no longer shared.");
+                    check(!button(screen, "Copy Invitation").active, "the dead invitation cannot be copied");
+                    checkMessage(Notices.lastToast(), "mclink.error.unexpected_exit", "Meerkat stopped unexpectedly. Try again.");
+                    checkToastIsQueued(client);
+                    check(!McLinkClient.state().isRunning(), "the session has ended");
+                    return true;
+                });
+                pause(30);
+                screenshot(client, "share-stopped");
+                step("the pause menu still offers Share with Meerkat once the world is published", () -> {
+                    button(client.screen, "Stop Sharing").onPress();
+                    check(client.screen instanceof PauseScreen, "back on the pause screen");
+                    check(client.getSingleplayerServer().isPublished(), "the world is still open to LAN");
+                    button(client.screen, "Share with Meerkat");
+                    checkLayout(client.screen);
+                    return true;
+                });
+                screenshot(client, "pause-menu-published");
+                step("the world can be shared again", () -> {
+                    button(client.screen, "Share with Meerkat").onPress();
+                    check(client.screen instanceof ShareScreen, "share screen is open");
+                    return true;
+                });
+                String[] previous = {null};
+                step("a new invitation is issued", () -> {
+                    if (previous[0] == null) previous[0] = invite;
+                    invite = ((ShareScreen) client.screen).invite();
+                    if (invite == null) return false;
+                    check(!invite.equals(previous[0]), "the new session has its own invitation");
+                    return true;
+                });
                 step("Stop Sharing ends the session", () -> {
                     button(client.screen, "Stop Sharing").onPress();
                     check(client.screen instanceof PauseScreen, "back on the pause screen");
+                    check(!McLinkClient.state().isRunning(), "the helper has been stopped");
                     return true;
                 });
+                step("the world is left", () -> {
+                    button(client.screen, "Save and Quit to Title").onPress();
+                    return true;
+                });
+                step("title screen returns", () -> client.level == null && client.screen instanceof TitleScreen);
+                step("the invitation of the stopped session is submitted", () -> {
+                    client.setScreen(new JoinMultiplayerScreen(new TitleScreen()));
+                    button(client.screen, "Connect with Meerkat").onPress();
+                    only(client.screen, EditBox.class).setValue(invite);
+                    button(client.screen, "Connect").onPress();
+                    return true;
+                });
+                Component[] toastBefore = {null};
+                step("the player is told that the host cannot be reached", () -> {
+                    if (toastBefore[0] == null) toastBefore[0] = Notices.lastToast();
+                    check(client.level == null, "a stopped session cannot be joined");
+                    if (!(client.screen instanceof DisconnectedScreen)) return false;
+                    List<Component> texts = texts(client.screen);
+                    Component reason = texts.stream().filter(text -> shows(text, "mclink.error.host_unreachable"))
+                            .findFirst().orElse(null);
+                    if (reason == null) return false;
+                    checkMessage(reason, "mclink.error.host_unreachable",
+                            "Could not reach the host. Check that they are still sharing, or ask for a new invitation.");
+                    for (Component text : texts) {
+                        check(!text.getString().contains("Exception"), "no raw network error is shown: " + text.getString());
+                    }
+                    button(client.screen, "Back to Server List");
+                    check(Notices.lastToast() == toastBefore[0], "a failure shown on the disconnect screen is not repeated as a toast");
+                    check(!McLinkClient.state().isRunning(), "the helper has been stopped");
+                    return true;
+                });
+                screenshot(client, "host-unreachable");
             }
             case "host" -> {
                 planShare(client);
@@ -214,16 +315,16 @@ public final class SmokeTest {
     }
 
     private void planMultiplayerButton(Minecraft client) {
-        step("server list shows Connect with Tailcat", () -> {
+        step("server list shows Connect with Meerkat", () -> {
             client.setScreen(new JoinMultiplayerScreen(new TitleScreen()));
-            button(client.screen, "Connect with Tailcat");
+            button(client.screen, "Connect with Meerkat");
             button(client.screen, "Direct Connection");
             checkLayout(client.screen);
             return true;
         });
         screenshot(client, "server-list");
-        step("Connect with Tailcat opens the join screen", () -> {
-            button(client.screen, "Connect with Tailcat").onPress();
+        step("Connect with Meerkat opens the join screen", () -> {
+            button(client.screen, "Connect with Meerkat").onPress();
             check(client.screen instanceof JoinRemoteScreen, "join screen is open");
             return true;
         });
@@ -244,17 +345,17 @@ public final class SmokeTest {
                 && client.hasSingleplayerServer() && !(client.screen instanceof LevelLoadingScreen)
                 && !(client.screen instanceof ReceivingLevelScreen));
         pause(40);
-        step("pause menu shows Share with Tailcat", () -> {
+        step("pause menu shows Share with Meerkat", () -> {
             client.setScreen(new PauseScreen(true));
-            button(client.screen, "Share with Tailcat");
+            button(client.screen, "Share with Meerkat");
             button(client.screen, "Open to LAN");
             checkLayout(client.screen);
             return true;
         });
         screenshot(client, "pause-menu");
-        step("Share with Tailcat opens the share screen", () -> {
+        step("Share with Meerkat opens the share screen", () -> {
             check(!client.getSingleplayerServer().isPublished(), "world is not published yet");
-            button(client.screen, "Share with Tailcat").onPress();
+            button(client.screen, "Share with Meerkat").onPress();
             check(client.screen instanceof ShareScreen, "share screen is open");
             return true;
         });
@@ -327,19 +428,53 @@ public final class SmokeTest {
                         .map(candidate -> ((Button) candidate).getMessage().getString()).toList()));
     }
 
+    /** Whether {@code text} is the translation of {@code key}. */
+    private static boolean shows(Component text, String key) {
+        return text != null && text.getContents() instanceof TranslatableContents contents && contents.getKey().equals(key);
+    }
+
+    /** The label of every widget on a screen, which for Minecraft's own screens includes their text. */
+    private static List<Component> texts(Screen screen) {
+        return screen.children().stream().filter(AbstractWidget.class::isInstance)
+                .map(widget -> ((AbstractWidget) widget).getMessage()).toList();
+    }
+
+    /** The text must be the translation of {@code key} and read as {@code english} in this English client. */
+    private static void checkMessage(Component text, String key, String english) {
+        check(text != null, "a message for " + key + " is shown");
+        check(shows(text, key), "the message is the translation of " + key + ", not \"" + text.getString() + "\"");
+        check(text.getString().equals(english), "the message reads \"" + english + "\", not \"" + text.getString() + "\"");
+    }
+
+    private static void checkToastIsQueued(Minecraft client) {
+        check(client.getToasts().getToast(SystemToast.class, Notices.FAILURE_TOAST) != null, "the failure toast is on screen or queued");
+    }
+
+    /** Kills the helper the way a crash would, without the mod asking it to stop. */
+    private static void killHelper() {
+        List<ProcessHandle> helpers = ProcessHandle.current().children()
+                .filter(child -> child.info().command().map(command -> command.contains("mclink-helper")).orElse(false))
+                .toList();
+        check(helpers.size() == 1, "exactly one helper process is running, found " + helpers.size());
+        helpers.get(0).destroyForcibly();
+    }
+
     private static <T> T only(Screen screen, Class<T> type) {
         List<T> found = screen.children().stream().filter(type::isInstance).map(type::cast).toList();
         check(found.size() == 1, "exactly one " + type.getSimpleName() + " on " + screen.getClass().getSimpleName());
         return found.get(0);
     }
 
-    /** Every button must be on screen and no two may overlap, including the ones the mod moved. */
+    /** Every button must be on screen with a label that fits, and no two may overlap, including the ones the mod moved. */
     private static void checkLayout(Screen screen) {
         List<Button> buttons = screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                 .filter(candidate -> candidate.visible).toList();
         for (Button a : buttons) {
             check(a.getX() >= 0 && a.getY() >= 0 && a.getRight() <= screen.width && a.getBottom() <= screen.height,
                     "\"" + a.getMessage().getString() + "\" is inside the screen");
+            // Minecraft scrolls a label that leaves less than two pixels on each side.
+            check(Minecraft.getInstance().font.width(a.getMessage()) <= a.getWidth() - 4,
+                    "\"" + a.getMessage().getString() + "\" fits its button");
             for (Button b : buttons) {
                 if (a == b) continue;
                 boolean apart = a.getRight() <= b.getX() || b.getRight() <= a.getX()

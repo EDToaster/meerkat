@@ -80,6 +80,29 @@ class NativeHelperTest {
         IOException e = assertThrows(IOException.class, () ->
                 NativeHelper.extract(FakeLoader.production(gameDirectory), new Platform("linux", "riscv64"), null));
         assertTrue(e.getMessage().contains("linux-riscv64"), e.getMessage());
+        assertEquals(ErrorMessages.HELPER_CORRUPT, HelperFailure.of(e).code());
+    }
+
+    @Test void unsupportedSystemIsReportedWithItsName() {
+        HelperFailure e = assertThrows(HelperFailure.class, () ->
+                NativeHelper.extract(FakeLoader.production(gameDirectory), "Plan 9", "mips", null));
+        assertEquals(ErrorMessages.UNSUPPORTED_PLATFORM, e.code());
+        assertEquals("Plan 9/mips", e.detail());
+        assertFalse(Files.exists(gameDirectory.resolve("meerkat")));
+    }
+
+    @Test void supportedSystemIsExtractedByName() throws IOException {
+        Path helper = NativeHelper.extract(FakeLoader.production(gameDirectory), "Windows 11", "amd64", null);
+        assertEquals(gameDirectory.resolve("meerkat/9.9.9/windows-amd64/mclink-helper.exe"), helper);
+    }
+
+    @Test void unwritableGameDirectoryIsAnExtractFailure() throws IOException {
+        Path file = gameDirectory.resolve("not-a-directory");
+        Files.writeString(file, "");
+        HelperFailure e = assertThrows(HelperFailure.class, () ->
+                NativeHelper.extract(FakeLoader.production(file), "Linux", "amd64", null));
+        assertEquals(ErrorMessages.EXTRACT_FAILED, e.code());
+        assertInstanceOf(IOException.class, e.getCause(), "the file system error stays attached for the log");
     }
 
     @Test void overrideIsRefusedOutsideDevelopment() throws IOException {
@@ -87,6 +110,7 @@ class NativeHelperTest {
         IOException e = assertThrows(IOException.class, () -> NativeHelper.extract(
                 FakeLoader.production(gameDirectory), Platform.parse("Linux", "amd64"), script.toString()));
         assertTrue(e.getMessage().contains("development"), e.getMessage());
+        assertEquals(ErrorMessages.HELPER_FAILED, HelperFailure.of(e).code());
         assertFalse(Files.exists(gameDirectory.resolve("meerkat")));
     }
 

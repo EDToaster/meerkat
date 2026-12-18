@@ -28,7 +28,12 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-test { useJUnitPlatform() }
+test {
+    useJUnitPlatform()
+    // ErrorMessagesTest reads the error codes out of the helper's Go source.
+    inputs.files(fileTree(rootProject.file('helper/cmd')) { include '**/*.go' })
+            .withPropertyName('helperSources').withPathSensitivity(PathSensitivity.RELATIVE)
+}
 
 // The unit tests check the packaged helpers and run the one for this machine.
 processResources { doFirst { rootProject.ext.requireHelpers() } }

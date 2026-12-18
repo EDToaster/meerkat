@@ -1,0 +1,109 @@
+package com.tailscale.mclink;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * Maps each failure code to the translated message that explains it to the player. This class
+ * uses no Minecraft types; callers pass {@link Text#key()} and {@link Text#arguments()} to
+ * {@code Component.translatable}.
+ *
+ * <p>A code comes either from an {@code error} event written by the Go helper or from the mod
+ * itself. Every message says what happened and what the player can try. The raw detail behind a
+ * failure is for the log only and never reaches a message, apart from the short
+ * {@link HelperFailure#detail()} of the few codes whose {@link Message#usesDetail()} is true.
+ */
+public final class ErrorMessages {
+    private ErrorMessages() {}
+
+    // Reported by the Go helper; see helper/cmd/mclink-helper.
+    public static final String USAGE = "usage";
+    public static final String INVALID_INVITE = "invalid_invite";
+    public static final String UNSUPPORTED_INVITE = "unsupported_invite";
+    public static final String DERP_UNREACHABLE = "derp_unreachable";
+    public static final String HOST_UNREACHABLE = "host_unreachable";
+    public static final String HELPER_FAILED = "helper_failed";
+
+    // Raised by the mod.
+    public static final String UNEXPECTED_EXIT = "unexpected_exit";
+    public static final String STARTUP_TIMEOUT = "startup_timeout";
+    public static final String UNSUPPORTED_PLATFORM = "unsupported_platform";
+    public static final String HELPER_CORRUPT = "helper_corrupt";
+    public static final String EXTRACT_FAILED = "extract_failed";
+    public static final String START_FAILED = "start_failed";
+    public static final String PUBLISH_FAILED = "publish_failed";
+
+    /** The translation key for a code, and whether its text has a {@code %s} for a detail. */
+    public record Message(String key, boolean usesDetail) {}
+
+    /** A message ready to translate: the key and the arguments its text expects. */
+    public record Text(String key, Object... arguments) {}
+
+    private static final Message FALLBACK = new Message("mclink.error.unknown", true);
+
+    private static final Map<String, Message> MESSAGES = Map.ofEntries(
+            // A usage error is a fault in the mod, so the player gets the same advice as for
+            // any other internal failure.
+            Map.entry(USAGE, new Message("mclink.error.helper_failed", false)),
+            Map.entry(HELPER_FAILED, new Message("mclink.error.helper_failed", false)),
+            Map.entry(INVALID_INVITE, new Message("mclink.error.invalid_invite", false)),
+            Map.entry(UNSUPPORTED_INVITE, new Message("mclink.error.unsupported_invite", false)),
+            Map.entry(DERP_UNREACHABLE, new Message("mclink.error.derp_unreachable", false)),
+            Map.entry(HOST_UNREACHABLE, new Message("mclink.error.host_unreachable", false)),
+            Map.entry(UNEXPECTED_EXIT, new Message("mclink.error.unexpected_exit", false)),
+            Map.entry(STARTUP_TIMEOUT, new Message("mclink.error.startup_timeout", false)),
+            Map.entry(UNSUPPORTED_PLATFORM, new Message("mclink.error.unsupported_platform", true)),
+            Map.entry(HELPER_CORRUPT, new Message("mclink.error.helper_corrupt", false)),
+            Map.entry(EXTRACT_FAILED, new Message("mclink.error.extract_failed", false)),
+            Map.entry(START_FAILED, new Message("mclink.error.start_failed", false)),
+            Map.entry(PUBLISH_FAILED, new Message("mclink.error.publish_failed", false)));
+
+    private static final Pattern PLAIN_CODE = Pattern.compile("[a-z0-9_]{1,40}");
+    private static final int MAX_DETAIL_LENGTH = 40;
+
+    /** Every code with a message of its own. Anything else gets the fallback. */
+    public static Set<String> knownCodes() {
+        return MESSAGES.keySet();
+    }
+
+    /** The message for {@code code}, or the generic fallback when the code is null or unknown. */
+    public static Message forCode(String code) {
+        return code == null ? FALLBACK : MESSAGES.getOrDefault(code, FALLBACK);
+    }
+
+    /** The fallback used for a code this build has no message for. */
+    public static Message fallback() {
+        return FALLBACK;
+    }
+
+    /**
+     * The message and arguments for a failure. The fallback names the unknown code, so a
+     * player's bug report can say which one it was.
+     */
+    public static Text describe(String code, String detail) {
+        Message message = forCode(code);
+        if (!message.usesDetail()) {
+            return new Text(message.key());
+        }
+        return new Text(message.key(), message == FALLBACK ? printableCode(code) : printableDetail(detail));
+    }
+
+    public static Text describe(HelperFailure failure) {
+        return describe(failure.code(), failure.detail());
+    }
+
+    /** A code comes from another process, so only a plain identifier is echoed to the player. */
+    private static String printableCode(String code) {
+        return code != null && PLAIN_CODE.matcher(code).matches() ? code : "unknown";
+    }
+
+    private static String printableDetail(String detail) {
+        if (detail == null || detail.isBlank()) {
+            return "?";
+        }
+        // The section sign starts a formatting code in Minecraft text.
+        String printable = detail.replaceAll("[\\p{Cntrl}\u00a7]", " ").strip();
+        return printable.length() <= MAX_DETAIL_LENGTH ? printable : printable.substring(0, MAX_DETAIL_LENGTH - 1) + "…";
+    }
+}
