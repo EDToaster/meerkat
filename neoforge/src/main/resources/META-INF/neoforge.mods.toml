@@ -1,0 +1,27 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "BSD-3-Clause"
+
+[[mods]]
+modId = "tailcat_for_minecraft"
+version = "${version}"
+displayName = "Tailcat for Minecraft"
+authors = "Tailscale"
+description = '''Share Minecraft worlds through Tailcat's userspace WireGuard transport.'''
+
+[[mixins]]
+config = "mclink.mixins.json"
+
+[[dependencies.tailcat_for_minecraft]]
+modId = "neoforge"
+type = "required"
+versionRange = "${neoforge_version_range}"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.tailcat_for_minecraft]]
+modId = "minecraft"
+type = "required"
+versionRange = "[${minecraft_version},1.21.2)"
+ordering = "NONE"
+side = "CLIENT"

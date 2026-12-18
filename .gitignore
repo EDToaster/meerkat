@@ -4,9 +4,9 @@
 **/build/
 
 # Minecraft development instances (saves, logs, options, extracted helpers)
-mod/run/
-mod/run-*/
 run/
+run-*/
+runs/
 
 # Go build output
 helper/mclink-helper

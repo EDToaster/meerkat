@@ -1,0 +1,140 @@
+// Shared by the fabric and neoforge projects. The applying build script sets:
+//   ext.shippedJar     - name of the task producing the JAR that players install
+//   ext.loaderMetadata - path of this loader's metadata file inside that JAR
+//
+// Each loader compiles the common sources and resources into its own JAR, so it ships one
+// self-contained mod file.
+configurations {
+    commonJava { canBeResolved = true; canBeConsumed = false }
+    commonResources { canBeResolved = true; canBeConsumed = false }
+    commonSmokeJava { canBeResolved = true; canBeConsumed = false }
+}
+
+// A second, development-only mod holding the in-game smoke test. It compiles against the mod
+// but runs against the built JAR (see installSmokeMod), so it is never part of that JAR.
+sourceSets {
+    smoke {
+        compileClasspath += sourceSets.main.compileClasspath
+        runtimeClasspath += configurations.runtimeClasspath
+    }
+}
+
+dependencies {
+    compileOnly project(':common')
+    commonJava project(path: ':common', configuration: 'commonJava')
+    commonResources project(path: ':common', configuration: 'commonResources')
+    commonSmokeJava project(path: ':common', configuration: 'commonSmokeJava')
+    smokeCompileOnly sourceSets.main.output
+}
+
+tasks.named('compileJava', JavaCompile) {
+    dependsOn configurations.commonJava
+    source configurations.commonJava
+}
+
+tasks.named('compileSmokeJava', JavaCompile) {
+    dependsOn configurations.commonSmokeJava
+    source configurations.commonSmokeJava
+}
+
+processResources {
+    dependsOn configurations.commonResources
+    from configurations.commonResources
+
+    def properties = [
+            version               : project.version,
+            minecraft_version     : rootProject.minecraft_version,
+            neoforge_version_range: rootProject.neoforge_version_range,
+    ]
+    inputs.properties properties
+    filesMatching(['fabric.mod.json', 'META-INF/neoforge.mods.toml']) { expand properties }
+}
+
+java { withSourcesJar() }
+tasks.named('sourcesJar', Jar) {
+    dependsOn configurations.commonJava
+    from configurations.commonJava
+}
+
+// ---- Checks on the JAR that ships -------------------------------------------------------
+
+def shipped = tasks.named(shippedJar)
+def otherLoaderMetadata = ['fabric.mod.json', 'META-INF/neoforge.mods.toml'] - [loaderMetadata]
+
+tasks.register('verifyJar') {
+    group = 'verification'
+    description = 'Checks that the shipped JAR is complete and holds nothing it should not.'
+    inputs.files shipped
+    def marker = layout.buildDirectory.file('verifyJar/passed')
+    outputs.file marker
+    doLast {
+        def problems = []
+        def expect = { boolean ok, String what -> if (!ok) problems << what }
+        def sha256 = { byte[] bytes -> java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() }
+        new java.util.zip.ZipFile(shipped.get().archiveFile.get().asFile).withCloseable { zip ->
+            def names = zip.entries().collect { it.name } as Set
+            def bytes = { String name -> zip.getInputStream(zip.getEntry(name)).withCloseable { it.bytes } }
+            def text = { String name -> new String(bytes(name), 'UTF-8') }
+
+            expect names.contains(loaderMetadata), "missing ${loaderMetadata}"
+            if (names.contains(loaderMetadata)) {
+                expect !text(loaderMetadata).contains('${'), "${loaderMetadata} has an unexpanded placeholder"
+                expect text(loaderMetadata).contains(project.version.toString()), "${loaderMetadata} lacks version ${project.version}"
+            }
+            otherLoaderMetadata.each { expect !names.contains(it), "contains another loader's ${it}" }
+
+            ['HelperEvent', 'HelperProcess', 'JoinRemoteScreen', 'LoaderPlatform', 'McLinkClient', 'NativeHelper',
+             'Platform', 'ScreenState', 'ShareScreen', 'mixin/IntegratedServerAccessor'].each {
+                expect names.contains("com/tailscale/mclink/${it}.class".toString()), "missing common class ${it}"
+            }
+            expect names.any { it.startsWith("com/tailscale/mclink/${project.name}/") && it.endsWith('.class') },
+                    "missing the ${project.name} entrypoint"
+            expect !names.any { it.startsWith('com/tailscale/mclink/smoke/') }, 'contains smoke test classes'
+            expect names.contains('assets/mclink/lang/en_us.json'), 'missing the language file'
+
+            expect names.contains('mclink.mixins.json'), 'missing mclink.mixins.json'
+            if (names.contains('mclink.mixins.json')) {
+                def mixins = new groovy.json.JsonSlurper().parseText(text('mclink.mixins.json'))
+                if (project.name == 'fabric') {
+                    // Fabric runs on intermediary names, so the accessor needs its reference map.
+                    expect mixins.refmap == 'mclink.refmap.json', 'mixin config does not name the refmap'
+                    expect names.contains('mclink.refmap.json'), 'missing mclink.refmap.json'
+                    if (names.contains('mclink.refmap.json')) {
+                        expect text('mclink.refmap.json').contains('"publishedPort"'), 'refmap does not map publishedPort'
+                    }
+                } else {
+                    // NeoForge runs on Mojang's names, so there is nothing to map.
+                    expect mixins.refmap == null, 'mixin config names a refmap that NeoForge never ships'
+                }
+            }
+
+            def sums = new groovy.json.JsonSlurper().parseText(text('assets/mclink/native/checksums.json'))
+            def helpers = ['darwin-amd64/mclink-helper', 'darwin-arm64/mclink-helper', 'linux-amd64/mclink-helper',
+                           'linux-arm64/mclink-helper', 'windows-amd64/mclink-helper.exe', 'windows-arm64/mclink-helper.exe']
+            expect sums.keySet() == (helpers as Set), "checksums.json lists ${sums.keySet()}"
+            helpers.each { helper ->
+                def entry = "assets/mclink/native/${helper}".toString()
+                expect names.contains(entry), "missing helper ${helper}"
+                if (names.contains(entry)) expect sha256(bytes(entry)) == sums[helper], "checksum mismatch for ${helper}"
+            }
+        }
+        if (problems) throw new GradleException("${shipped.get().archiveFile.get().asFile.name}:\n  " + problems.join('\n  '))
+        marker.get().asFile.text = 'ok\n'
+    }
+}
+tasks.named('check') { dependsOn 'verifyJar' }
+
+// ---- In-game smoke test -----------------------------------------------------------------
+
+// MCLINK_SMOKE=ui|host|join selects what the runSmoke run does; see SmokeTest.
+ext.smokeRole = System.getenv('MCLINK_SMOKE') ?: 'ui'
+ext.smokeDirectory = "run-smoke-${smokeRole}".toString()
+ext.smokeArguments = ['--username', "Smoke${smokeRole.capitalize()}".toString(), '--width', '854', '--height', '480']
+
+// runSmoke loads the mod from the built JAR in the game directory's mods folder, exactly as a
+// player's install would, instead of from this project's class directories.
+def installSmokeMod = tasks.register('installSmokeMod', Sync) {
+    from shipped
+    into layout.projectDirectory.dir("${smokeDirectory}/mods")
+}
+tasks.matching { it.name == 'runSmoke' }.configureEach { dependsOn installSmokeMod }

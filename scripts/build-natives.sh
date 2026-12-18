@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT="$ROOT/helper/bin"
-RES="$ROOT/mod/src/main/resources/assets/mclink/native"
+RES="$ROOT/common/src/main/resources/assets/mclink/native"
 TSGO_REV=1635316a95598e9fe1bff7267604daa94aa1c8ec
 mkdir -p "$OUT" "$RES"
 

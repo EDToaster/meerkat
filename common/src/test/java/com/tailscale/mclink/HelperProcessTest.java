@@ -1,0 +1,136 @@
+package com.tailscale.mclink;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Drives {@link HelperProcess} with shell scripts standing in for the Go helper. */
+@DisabledOnOs(OS.WINDOWS)
+class HelperProcessTest {
+    private static final Duration TIMEOUT = Duration.ofSeconds(10);
+
+    @TempDir Path directory;
+
+    @Test void reportsReadyAndPassesArguments() throws Exception {
+        Path script = script("""
+                echo "{\\"type\\":\\"ready\\",\\"mode\\":\\"host\\",\\"invite\\":\\"mcl1_$1_$2_$3\\"}"
+                cat >/dev/null
+                """);
+        List<HelperEvent> events = new CopyOnWriteArrayList<>();
+        try (HelperProcess process = HelperProcess.start(script, List.of("host", "--target", "127.0.0.1:25565"), events::add)) {
+            HelperEvent ready = process.ready(TIMEOUT).get();
+            assertEquals("mcl1_host_--target_127.0.0.1:25565", ready.invite());
+            assertTrue(process.isAlive());
+            assertEquals(List.of(ready), events);
+        }
+    }
+
+    @Test void closeEndsTheHelperByClosingItsInput() throws Exception {
+        Path marker = directory.resolve("exited");
+        Path script = script("""
+                echo '{"type":"ready","mode":"join","address":"127.0.0.1:4000"}'
+                cat >/dev/null
+                touch "%s"
+                """.formatted(marker));
+        List<HelperEvent> events = new CopyOnWriteArrayList<>();
+        HelperProcess process = HelperProcess.start(script, List.of(), events::add);
+        process.ready(TIMEOUT).get();
+        process.close();
+        assertFalse(process.isAlive());
+        assertTrue(Files.exists(marker), "helper should exit on its own once stdin closes");
+        assertEquals(1, events.size(), "an intentional close is not reported as an error");
+        process.close();
+    }
+
+    @Test void closeKillsAHelperThatIgnoresItsInput() throws Exception {
+        Path script = script("""
+                echo '{"type":"ready","mode":"join","address":"127.0.0.1:4000"}'
+                exec sleep 600
+                """);
+        HelperProcess process = HelperProcess.start(script, List.of(), event -> {});
+        process.ready(TIMEOUT).get();
+        process.close();
+        assertFalse(process.isAlive());
+    }
+
+    @Test void helperErrorFailsReady() throws Exception {
+        Path script = script("""
+                echo '{"type":"error","code":"invite","message":"bad invite"}'
+                echo '{"type":"stopped"}'
+                """);
+        List<HelperEvent> events = new CopyOnWriteArrayList<>();
+        try (HelperProcess process = HelperProcess.start(script, List.of(), events::add)) {
+            ExecutionException e = assertThrows(ExecutionException.class, () -> process.ready(TIMEOUT).get());
+            assertEquals("invite: bad invite", e.getCause().getMessage());
+            awaitStopped(events);
+            assertEquals("error", events.get(0).type());
+            assertEquals("bad invite", events.get(0).message());
+        }
+    }
+
+    @Test void unexpectedExitFailsReadyAndIsReported() throws Exception {
+        Path script = script("exit 3\n");
+        List<HelperEvent> events = new CopyOnWriteArrayList<>();
+        try (HelperProcess process = HelperProcess.start(script, List.of(), events::add)) {
+            ExecutionException e = assertThrows(ExecutionException.class, () -> process.ready(TIMEOUT).get());
+            assertTrue(e.getCause().getMessage().contains("status 3"), e.getCause().getMessage());
+            awaitAtLeast(events, 1);
+            assertEquals(1, events.size());
+            assertEquals("unexpected_exit", events.get(0).code());
+        }
+    }
+
+    @Test void malformedOutputFailsReady() throws Exception {
+        Path script = script("""
+                echo 'not json'
+                cat >/dev/null
+                """);
+        try (HelperProcess process = HelperProcess.start(script, List.of(), event -> {})) {
+            ExecutionException e = assertThrows(ExecutionException.class, () -> process.ready(TIMEOUT).get());
+            assertInstanceOf(IOException.class, e.getCause());
+        }
+    }
+
+    @Test void readyTimesOutWhenTheHelperSaysNothing() throws Exception {
+        Path script = script("cat >/dev/null\n");
+        try (HelperProcess process = HelperProcess.start(script, List.of(), event -> {})) {
+            ExecutionException e = assertThrows(ExecutionException.class,
+                    () -> process.ready(Duration.ofMillis(200)).get());
+            assertInstanceOf(TimeoutException.class, e.getCause());
+        }
+    }
+
+    private Path script(String body) throws IOException {
+        Path script = Files.createTempFile(directory, "helper-", ".sh");
+        Files.writeString(script, "#!/bin/sh\n" + body);
+        assertTrue(script.toFile().setExecutable(true));
+        return script;
+    }
+
+    private static void awaitStopped(List<HelperEvent> events) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (events.stream().noneMatch(event -> event.type().equals("stopped")) && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertTrue(events.stream().anyMatch(event -> event.type().equals("stopped")), "saw " + events);
+    }
+
+    private static void awaitAtLeast(List<?> list, int size) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (list.size() < size && System.nanoTime() < deadline) Thread.sleep(10);
+        assertTrue(list.size() >= size, "expected at least " + size + " events but saw " + list);
+    }
+}

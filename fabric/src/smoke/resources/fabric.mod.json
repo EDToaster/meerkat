@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "mclink-smoke",
+  "version": "0.0.0",
+  "name": "Tailcat for Minecraft smoke test",
+  "environment": "client",
+  "entrypoints": { "client": ["com.tailscale.mclink.smoke.fabric.SmokeFabric"] },
+  "depends": { "tailcat-for-minecraft": "*", "fabric-api": "*" }
+}

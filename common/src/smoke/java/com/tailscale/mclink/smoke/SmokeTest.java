@@ -1,0 +1,379 @@
+package com.tailscale.mclink.smoke;
+
+import com.tailscale.mclink.JoinRemoteScreen;
+import com.tailscale.mclink.McLinkClient;
+import com.tailscale.mclink.ShareScreen;
+import com.tailscale.mclink.mixin.IntegratedServerAccessor;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.ReceivingLevelScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.stream.Stream;
+
+/**
+ * Drives a real client through the mod's UI and ends the process with exit status 0 on success
+ * or 1 on failure. It is compiled only into the development "smoke" runs, never into a release JAR.
+ *
+ * <p>{@code MCLINK_SMOKE} picks the role:
+ * <ul>
+ *   <li>{@code ui} (default): check both added buttons, create a world, share it and stop sharing.</li>
+ *   <li>{@code host}: share a world, publish the invitation to {@code $MCLINK_SMOKE_DIR/invite.txt}
+ *       and wait for a second player.</li>
+ *   <li>{@code join}: read that invitation and join through the Connect with Tailcat screen.</li>
+ * </ul>
+ */
+public final class SmokeTest {
+    private static final Logger LOG = LoggerFactory.getLogger("mclink/smoke");
+    private static final String WORLD = "mclink-smoke";
+    private static final Duration STEP_TIMEOUT = Duration.ofMinutes(3);
+    private static final Duration PEER_TIMEOUT = Duration.ofMinutes(15);
+
+    private final String loader;
+    private final String role;
+    private final Path directory;
+    private final List<Step> steps = new ArrayList<>();
+    private int index;
+    private long stepStarted;
+    private long waitUntilTick;
+    private long ticks;
+    private boolean finished;
+    private String invite;
+
+    private record Step(String name, Duration timeout, BooleanSupplier body) {}
+
+    public SmokeTest(String loader) {
+        this.loader = loader;
+        String requested = System.getenv("MCLINK_SMOKE");
+        this.role = requested == null || requested.isBlank() ? "ui" : requested;
+        String shared = System.getenv("MCLINK_SMOKE_DIR");
+        this.directory = Path.of(shared == null || shared.isBlank() ? "smoke" : shared).toAbsolutePath();
+    }
+
+    /** Call at the end of every client tick. */
+    public void tick(Minecraft client) {
+        if (finished) return;
+        ticks++;
+        try {
+            if (steps.isEmpty()) {
+                plan(client);
+                stepStarted = System.nanoTime();
+                LOG.info("[{}/{}] starting, shared directory {}", loader, role, directory);
+            }
+            if (ticks < waitUntilTick) return;
+            Step step = steps.get(index);
+            if (step.body.getAsBoolean()) {
+                LOG.info("[{}/{}] step {} of {} passed: {}", loader, role, index + 1, steps.size(), step.name);
+                index++;
+                stepStarted = System.nanoTime();
+                if (index == steps.size()) succeed(client);
+            } else if (System.nanoTime() - stepStarted > step.timeout.toNanos()) {
+                throw new AssertionError("timed out after " + step.timeout.toSeconds() + "s");
+            }
+        } catch (Throwable failure) {
+            fail(client, failure);
+        }
+    }
+
+    private void plan(Minecraft client) {
+        step("client finishes loading", () -> client.getOverlay() == null && client.screen != null);
+        step("title screen opens", () -> {
+            client.setScreen(new TitleScreen());
+            return true;
+        });
+        switch (role) {
+            case "ui" -> {
+                planMultiplayerButton(client);
+                step("invitation field gates the Connect button", () -> {
+                    EditBox field = only(client.screen, EditBox.class);
+                    Button connect = button(client.screen, "Connect");
+                    check(!connect.active, "Connect starts disabled");
+                    field.setValue("not an invitation");
+                    check(!connect.active, "Connect stays disabled for text that is not an invitation");
+                    field.setValue("mcl1_example");
+                    check(connect.active, "Connect is enabled for an mcl1_ invitation");
+                    return true;
+                });
+                screenshot(client, "join-screen");
+                step("Cancel returns to the server list", () -> {
+                    button(client.screen, "Cancel").onPress();
+                    check(client.screen instanceof JoinMultiplayerScreen, "back on the server list");
+                    return true;
+                });
+                planShare(client);
+                step("Stop Sharing ends the session", () -> {
+                    button(client.screen, "Stop Sharing").onPress();
+                    check(client.screen instanceof PauseScreen, "back on the pause screen");
+                    return true;
+                });
+            }
+            case "host" -> {
+                planShare(client);
+                step("invitation is published for the joining client", () -> {
+                    write("invite.txt", invite);
+                    client.setScreen(null);
+                    return true;
+                });
+                step("a second player joins", PEER_TIMEOUT, () -> {
+                    IntegratedServer server = client.getSingleplayerServer();
+                    check(server != null && server.isRunning(), "integrated server is still running");
+                    return server.getPlayerCount() >= 2;
+                });
+                screenshot(client, "host-with-guest");
+                step("joining client reports success", PEER_TIMEOUT, () -> Files.exists(directory.resolve("join.ok")));
+            }
+            case "join" -> {
+                step("invitation arrives from the host", PEER_TIMEOUT, () -> {
+                    Path file = directory.resolve("invite.txt");
+                    if (!Files.exists(file)) return false;
+                    invite = read(file).trim();
+                    return true;
+                });
+                planMultiplayerButton(client);
+                step("invitation is submitted", () -> {
+                    only(client.screen, EditBox.class).setValue(invite);
+                    Button connect = button(client.screen, "Connect");
+                    check(connect.active, "Connect is enabled for the host's invitation");
+                    connect.onPress();
+                    return true;
+                });
+                step("client joins the host's world", () -> {
+                    check(!(client.screen instanceof DisconnectedScreen), "connection is not refused or dropped");
+                    return client.level != null && client.player != null && client.getConnection() != null;
+                });
+                step("connection is remote and stays up", () -> {
+                    check(client.getSingleplayerServer() == null, "no integrated server on the joining client");
+                    check(client.level != null && client.player != null, "still in the world");
+                    check(client.getCurrentServer() != null && client.getCurrentServer().ip.startsWith("127.0.0.1:"),
+                            "connected through the helper's loopback listener");
+                    return ticks - enteredWorldAt(client) > 200;
+                });
+                screenshot(client, "joined-world");
+                step("success is reported to the host", () -> {
+                    write("join.ok", loader);
+                    return true;
+                });
+            }
+            default -> throw new IllegalArgumentException("unknown MCLINK_SMOKE role: " + role);
+        }
+    }
+
+    private void planMultiplayerButton(Minecraft client) {
+        step("server list shows Connect with Tailcat", () -> {
+            client.setScreen(new JoinMultiplayerScreen(new TitleScreen()));
+            button(client.screen, "Connect with Tailcat");
+            button(client.screen, "Direct Connection");
+            checkLayout(client.screen);
+            return true;
+        });
+        screenshot(client, "server-list");
+        step("Connect with Tailcat opens the join screen", () -> {
+            button(client.screen, "Connect with Tailcat").onPress();
+            check(client.screen instanceof JoinRemoteScreen, "join screen is open");
+            return true;
+        });
+    }
+
+    private void planShare(Minecraft client) {
+        step("flat world is created", () -> {
+            deleteWorld(client);
+            LevelSettings settings = new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                    new GameRules(), WorldDataConfiguration.DEFAULT);
+            client.createWorldOpenFlows().createFreshLevel(WORLD, settings, new WorldOptions(0L, false, false),
+                    registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                            .getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(),
+                    new TitleScreen());
+            return true;
+        });
+        step("player enters the world", () -> client.level != null && client.player != null
+                && client.hasSingleplayerServer() && !(client.screen instanceof LevelLoadingScreen)
+                && !(client.screen instanceof ReceivingLevelScreen));
+        pause(40);
+        step("pause menu shows Share with Tailcat", () -> {
+            client.setScreen(new PauseScreen(true));
+            button(client.screen, "Share with Tailcat");
+            button(client.screen, "Open to LAN");
+            checkLayout(client.screen);
+            return true;
+        });
+        screenshot(client, "pause-menu");
+        step("Share with Tailcat opens the share screen", () -> {
+            check(!client.getSingleplayerServer().isPublished(), "world is not published yet");
+            button(client.screen, "Share with Tailcat").onPress();
+            check(client.screen instanceof ShareScreen, "share screen is open");
+            return true;
+        });
+        step("helper starts and returns an invitation", () -> {
+            check(client.screen instanceof ShareScreen, "share screen is still open");
+            invite = ((ShareScreen) client.screen).invite();
+            return invite != null;
+        });
+        step("world is published on the port the helper targets", () -> {
+            check(invite.startsWith("mcl1_"), "invitation has the mcl1_ prefix");
+            IntegratedServer server = client.getSingleplayerServer();
+            check(server.isPublished(), "world is published");
+            int port = ((IntegratedServerAccessor) server).mclink$getLanPort();
+            check(port > 0 && port == server.getPort(), "mixin accessor reads the published port (" + port + ")");
+            check(button(client.screen, "Copy Invitation").active, "Copy Invitation is enabled");
+            if (System.getenv("MCLINK_HELPER") == null) {
+                try (Stream<Path> files = Files.walk(client.gameDirectory.toPath().resolve("tailcat-for-minecraft"))) {
+                    check(files.anyMatch(path -> path.getFileName().toString().startsWith("mclink-helper")
+                            && Files.isExecutable(path)), "packaged helper was extracted into the game directory");
+                } catch (IOException e) {
+                    throw new AssertionError("packaged helper was not extracted", e);
+                }
+            }
+            return true;
+        });
+        screenshot(client, "share-screen");
+    }
+
+    private long enteredWorld = -1;
+
+    private long enteredWorldAt(Minecraft client) {
+        if (enteredWorld < 0) enteredWorld = ticks;
+        return enteredWorld;
+    }
+
+    private void step(String name, BooleanSupplier body) {
+        step(name, STEP_TIMEOUT, body);
+    }
+
+    private void step(String name, Duration timeout, BooleanSupplier body) {
+        steps.add(new Step(name, timeout, body));
+    }
+
+    private void pause(int tickCount) {
+        boolean[] armed = {false};
+        step("wait " + tickCount + " ticks", () -> {
+            if (armed[0]) return true;
+            armed[0] = true;
+            waitUntilTick = ticks + tickCount;
+            return false;
+        });
+    }
+
+    /** Lets a few frames render, then saves the framebuffer under the game directory's screenshots folder. */
+    private void screenshot(Minecraft client, String name) {
+        pause(10);
+        step("screenshot " + name, () -> {
+            Screenshot.grab(client.gameDirectory, loader + "-" + role + "-" + name + ".png",
+                    client.getMainRenderTarget(), message -> {});
+            return true;
+        });
+    }
+
+    private static Button button(Screen screen, String label) {
+        check(screen != null, "a screen is open");
+        return screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                .filter(candidate -> candidate.getMessage().getString().equals(label)).findFirst()
+                .orElseThrow(() -> new AssertionError("no \"" + label + "\" button on " + screen.getClass().getSimpleName()
+                        + "; found " + screen.children().stream().filter(Button.class::isInstance)
+                        .map(candidate -> ((Button) candidate).getMessage().getString()).toList()));
+    }
+
+    private static <T> T only(Screen screen, Class<T> type) {
+        List<T> found = screen.children().stream().filter(type::isInstance).map(type::cast).toList();
+        check(found.size() == 1, "exactly one " + type.getSimpleName() + " on " + screen.getClass().getSimpleName());
+        return found.get(0);
+    }
+
+    /** Every button must be on screen and no two may overlap, including the ones the mod moved. */
+    private static void checkLayout(Screen screen) {
+        List<Button> buttons = screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                .filter(candidate -> candidate.visible).toList();
+        for (Button a : buttons) {
+            check(a.getX() >= 0 && a.getY() >= 0 && a.getRight() <= screen.width && a.getBottom() <= screen.height,
+                    "\"" + a.getMessage().getString() + "\" is inside the screen");
+            for (Button b : buttons) {
+                if (a == b) continue;
+                boolean apart = a.getRight() <= b.getX() || b.getRight() <= a.getX()
+                        || a.getBottom() <= b.getY() || b.getBottom() <= a.getY();
+                check(apart, "\"" + a.getMessage().getString() + "\" does not overlap \"" + b.getMessage().getString() + "\"");
+            }
+        }
+    }
+
+    private static void check(boolean condition, String expectation) {
+        if (!condition) throw new AssertionError("expected: " + expectation);
+    }
+
+    private static void deleteWorld(Minecraft client) {
+        Path world = client.gameDirectory.toPath().resolve("saves").resolve(WORLD);
+        if (!Files.exists(world)) return;
+        try (Stream<Path> files = Files.walk(world)) {
+            for (Path path : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
+        } catch (IOException e) {
+            throw new AssertionError("could not delete the previous smoke world", e);
+        }
+    }
+
+    private void write(String name, String content) {
+        try {
+            Files.createDirectories(directory);
+            Path temporary = Files.createTempFile(directory, name, ".tmp");
+            Files.writeString(temporary, content, StandardCharsets.UTF_8);
+            Files.move(temporary, directory.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw new AssertionError("could not write " + name, e);
+        }
+    }
+
+    private static String read(Path file) {
+        try {
+            return Files.readString(file, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new AssertionError("could not read " + file, e);
+        }
+    }
+
+    private void succeed(Minecraft client) {
+        finished = true;
+        LOG.info("MCLINK SMOKE PASSED [{}/{}]: {} steps", loader, role, steps.size());
+        write(role + "-" + loader + ".result", "PASSED\n");
+        client.stop();
+    }
+
+    private void fail(Minecraft client, Throwable failure) {
+        finished = true;
+        String where = steps.isEmpty() || index >= steps.size() ? "setup" : steps.get(index).name;
+        LOG.error("MCLINK SMOKE FAILED [{}/{}] at \"{}\"", loader, role, where, failure);
+        try {
+            write(role + "-" + loader + ".result", "FAILED at \"" + where + "\": " + failure + "\n");
+            Screenshot.grab(client.gameDirectory, loader + "-" + role + "-failure.png",
+                    client.getMainRenderTarget(), message -> {});
+            if (McLinkClient.state() != null) McLinkClient.state().close();
+        } catch (Throwable ignored) {
+            // Reporting is best effort; the exit status below is what the build acts on.
+        }
+        Runtime.getRuntime().halt(1);
+    }
+}

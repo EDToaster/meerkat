@@ -1,0 +1,34 @@
+plugins { id 'net.neoforged.moddev' }
+
+ext.shippedJar = 'jar'
+ext.loaderMetadata = 'META-INF/neoforge.mods.toml'
+apply from: rootProject.file('gradle/loader.gradle')
+
+neoForge {
+    version = rootProject.neoforge_version
+    addModdingDependenciesTo sourceSets.smoke
+    mods {
+        tailcat_for_minecraft { sourceSet sourceSets.main }
+        mclink_smoke { sourceSet sourceSets.smoke }
+    }
+    runs {
+        client {
+            client()
+            loadedMods = [mods.tailcat_for_minecraft]
+        }
+        smoke {
+            client()
+            sourceSet = sourceSets.smoke
+            loadedMods = [mods.mclink_smoke]
+            gameDirectory = file(smokeDirectory)
+            programArguments.addAll smokeArguments
+        }
+    }
+}
+
+// NeoForge runs on Mojang's names, so the reference map the Fabric build generates for the
+// mixin accessor does not exist here; drop the pointer to it rather than ship a dangling one.
+processResources {
+    inputs.property 'mixinRefmap', 'removed'
+    filesMatching('mclink.mixins.json') { filter { line -> line.contains('"refmap"') ? null : line } }
+}

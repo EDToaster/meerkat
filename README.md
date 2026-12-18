@@ -6,7 +6,7 @@
 > has no plans to distribute it. This repository is provided for demonstration
 > and amusement only.
 
-A Fabric 1.21.1 client mod that shares an integrated Minecraft world through
+A Minecraft 1.21.1 client mod for Fabric and NeoForge that shares an integrated Minecraft world through
 [Tailcat](https://github.com/tailscale/tailcat)'s
 standard userspace WireGuard, magicsock direct NAT traversal, and DERP fallback.
 It creates no TUN interface and requires no Tailscale installation. Java owns
@@ -64,12 +64,70 @@ script downloads the required Tailscale Go toolchain:
 
 ```sh
 scripts/build-natives.sh
-./gradlew :mod:build
+./gradlew build
 ```
 
-The normal JAR is written to `mod/build/libs/`. For Java-only development,
-set `MCLINK_HELPER` to a locally built helper path. The native build produces
-and checksums Windows, macOS (Intel and Apple Silicon), and Linux helpers.
+That writes one JAR per mod loader, and each contains the helpers for Windows,
+macOS (Intel and Apple Silicon), and Linux:
+
+| Loader | JAR | Also needs |
+| --- | --- | --- |
+| Fabric | `fabric/build/libs/tailcat-for-minecraft-fabric-1.21.1-<version>.jar` | Fabric Loader 0.16.10 or newer, Fabric API |
+| NeoForge | `neoforge/build/libs/tailcat-for-minecraft-neoforge-1.21.1-<version>.jar` | NeoForge 21.1 |
+
+For Java-only development, set `MCLINK_HELPER` to a locally built helper path.
+
+### Project layout
+
+| Module | Contents |
+| --- | --- |
+| `common` | Everything that does not depend on a mod loader: helper process handling, invitation events, both screens, the mixin, the packaged helpers, and the unit tests. It compiles against vanilla Minecraft with Mojang's official names. |
+| `fabric` | The Fabric entrypoint and `fabric.mod.json`. |
+| `neoforge` | The NeoForge entrypoint and `neoforge.mods.toml`. |
+
+The loader modules compile the `common` sources into their own JARs, so each
+JAR is self-contained and `common` is never shipped by itself. Loader-specific
+facts (game directory, mod version, development environment) reach the shared
+code through the small `LoaderPlatform` interface, and each entrypoint forwards
+its loader's screen, tick, and shutdown events to `McLinkClient`.
+
+NeoForge mod IDs cannot contain hyphens, so the mod is `tailcat-for-minecraft`
+on Fabric and `tailcat_for_minecraft` on NeoForge.
+
+## Test
+
+`./gradlew build` runs the unit tests in `common` and `verifyJar` for each
+loader, which checks that the built JAR has its loader metadata, the shared
+classes, the mixin configuration, and all six helpers matching
+`checksums.json`.
+
+`runSmoke` starts a real client with the built JAR installed in its `mods`
+folder and drives the mod's UI. It checks that both buttons appear without
+overlapping the vanilla ones, creates a world, shares it with the packaged
+helper, and stops sharing. The process exits non-zero on the first failed step,
+and screenshots are saved under `<loader>/run-smoke-ui/screenshots/`:
+
+```sh
+./gradlew :fabric:runSmoke
+./gradlew :neoforge:runSmoke
+```
+
+On a machine without a display, prefix the command with
+`xvfb-run -a -s "-screen 0 1280x720x24"`.
+
+Two clients can also test a real join, across loaders if you like. Start a
+host and a joiner that share a scratch directory, which the host uses to hand
+over its invitation:
+
+```sh
+export MCLINK_SMOKE_DIR=/tmp/mclink-smoke MCLINK_DEV_OFFLINE_AUTH=1
+MCLINK_SMOKE=host ./gradlew :fabric:runSmoke &
+MCLINK_SMOKE=join ./gradlew :neoforge:runSmoke
+```
+
+The host waits for the second player and the joiner checks that it is in the
+host's world over the helper's loopback listener. This needs network access to
+a Tailcat DERP relay.
 
 ## Use
 
@@ -87,21 +145,22 @@ only to `127.0.0.1`, and caps concurrent streams.
 ### Local two-client development
 
 To test with one Minecraft account, launch only the host with the explicitly
-development-only offline-auth switch:
+development-only offline-auth switch. Use `:neoforge:runClient` instead for
+NeoForge:
 
 ```sh
-MCLINK_DEV_OFFLINE_AUTH=1 ./gradlew :mod:runClient
+MCLINK_DEV_OFFLINE_AUTH=1 ./gradlew :fabric:runClient
 ```
 
 Launch the second client from another terminal with an isolated game directory
 and a different offline username:
 
 ```sh
-mkdir -p mod/run-client2
-./gradlew :mod:runClient --args='--gameDir ../run-client2 --username Client2'
+mkdir -p fabric/run-client2
+./gradlew :fabric:runClient --args='--gameDir ../run-client2 --username Client2'
 ```
 
-The switch is ignored outside Fabric's development environment and the server's
+The switch is ignored outside a development environment and the server's
 original online-mode setting is restored when Tailcat sharing stops. Never use
 this bypass for real remote sharing.
 
@@ -115,5 +174,5 @@ paths as listed in the project brief.
 
 Generate the dependency notices from the locked Go module graph (for example,
 with `go-licenses report ./...`). Tailcat and Tailscale are BSD-3-Clause
-licensed; Fabric Loader/API are runtime dependencies rather than embedded mod
-contents, and Minecraft remains subject to Mojang's terms.
+licensed; Fabric Loader/API and NeoForge are runtime dependencies rather than
+embedded mod contents, and Minecraft remains subject to Mojang's terms.
