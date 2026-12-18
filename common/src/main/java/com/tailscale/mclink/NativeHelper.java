@@ -20,7 +20,9 @@ public final class NativeHelper {
 
     static final String DIRECTORY = "meerkat";
 
-    public static Path extract(LoaderPlatform loader) throws IOException {
+    // A presence check can still be extracting when a join starts. JVM file locks
+    // throw on overlapping locks in the same process rather than waiting.
+    public static synchronized Path extract(LoaderPlatform loader) throws IOException {
         return extract(loader, System.getProperty("os.name"), System.getProperty("os.arch"), override());
     }
 

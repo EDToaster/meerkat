@@ -25,6 +25,7 @@ final class WorldPostcard extends Button {
     private final Font font;
     private SavedWorlds.Entry world;
     private ResourceLocation snapshot;
+    private PresenceBadge badge;
     private Component date;
     private Component lastJoined = Component.empty();
     private boolean selected;
@@ -61,6 +62,7 @@ final class WorldPostcard extends Button {
         lastClick = 0;
         visible = join.visible = options.visible = entry != null;
         if (entry == null) {
+            badge = null;
             setMessage(Component.empty());
             lastJoined = Component.empty();
             setTooltip(null);
@@ -83,7 +85,8 @@ final class WorldPostcard extends Button {
         } else {
             date = lastJoined = Component.translatable("mclink.saved.never_joined");
         }
-        setTooltip(Tooltip.create(CommonComponents.joinLines(fullName(), lastJoined)));
+        badge = new PresenceBadge(WorldPresence.idFor(entry), CommonComponents.joinLines(fullName(), lastJoined));
+        badge.update(this);
         options.setTooltip(Tooltip.create(Component.translatable("mclink.saved.options", fullName())));
     }
 
@@ -111,7 +114,7 @@ final class WorldPostcard extends Button {
     protected MutableComponent createNarrationMessage() {
         Component name = selected ? Component.translatable("mclink.saved.selected", fullName())
                 : Component.translatable("mclink.saved.select", fullName());
-        return CommonComponents.joinForNarration(name, lastJoined);
+        return CommonComponents.joinForNarration(name, lastJoined, badge == null ? Component.empty() : badge.label());
     }
 
     @Override
@@ -137,6 +140,8 @@ final class WorldPostcard extends Button {
             graphics.renderOutline(x + 1, y + 1, width - 2, bottom - y - 2, FieldGuide.GREEN);
         }
         drawArt(graphics, x + 4, y + 4, width - 8, getHeight() - 32);
+        badge.update(this);
+        if (getHeight() >= 51) badge.draw(graphics, font, getRight() - 7, y + 7, width - 14);
         FieldGuide.text(graphics, font, getMessage(), x + 4, getBottom() - 22, width - 8, FieldGuide.INK);
         FieldGuide.text(graphics, font, date, x + 4, getBottom() - 10, width - 8, FieldGuide.MUTED);
     }

@@ -7,15 +7,15 @@ import java.io.IOException;
 import java.util.Set;
 
 public record HelperEvent(String type, String mode, String invite, String address, String code, String message,
-                          ConnectionStatus status, UdpEvent udp) {
-    private static final Set<String> TYPES = Set.of("ready", "error", "stopped", "status", "udp");
+                          ConnectionStatus status, UdpEvent udp, ProbeEvent probe) {
+    private static final Set<String> TYPES = Set.of("ready", "error", "stopped", "status", "udp", "probe");
     private static final Set<String> MODES = Set.of("host", "join", "reset");
     private static final Set<String> FIELDS = Set.of("type", "mode", "invite", "address", "code", "message",
-            "path", "relay", "latency_ms", "peers", "ports", "busy", "voice");
+            "path", "relay", "latency_ms", "peers", "ports", "busy", "voice", "id", "state");
 
-    /** An event with neither connection status nor UDP ports, which is every type but {@code status} and {@code udp}. */
+    /** An event without a structured payload. */
     public HelperEvent(String type, String mode, String invite, String address, String code, String message) {
-        this(type, mode, invite, address, code, message, null, null);
+        this(type, mode, invite, address, code, message, null, null, null);
     }
 
     /**
@@ -37,7 +37,8 @@ public record HelperEvent(String type, String mode, String invite, String addres
             HelperEvent e = new HelperEvent(type, optional(o, "mode"), optional(o, "invite"),
                     optional(o, "address"), optional(o, "code"), optional(o, "message"),
                     type.equals("status") ? ConnectionStatus.parse(o) : null,
-                    type.equals("udp") ? UdpEvent.parse(o) : null);
+                    type.equals("udp") ? UdpEvent.parse(o) : null,
+                    type.equals("probe") ? ProbeEvent.parse(o) : null);
             if (type.equals("ready") && (e.mode == null || !MODES.contains(e.mode))) {
                 throw new IOException("invalid ready mode");
             }

@@ -3,7 +3,6 @@ package com.tailscale.mclink;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
@@ -88,10 +87,11 @@ record JoinPage(int x, int y, int width, int height) {
     }
 
     /** Each entire row is a vanilla focusable button. Keep the full name for narration and hover. */
-    Button recent(Font font, String name, int index, Button.OnPress join) {
+    Button recent(Font font, String name, String id, int index, Button.OnPress join) {
         int start = top() + 42;
         int rowHeight = (connectY() + 20 - start) / 2;
-        int room = railWidth() - 45;
+        int room = railWidth() - 53;
+        PresenceBadge badge = new PresenceBadge(id, Component.literal(name));
         Component label = Component.literal(name);
         boolean clipped = font.width(label) > room;
         if (clipped) {
@@ -99,7 +99,7 @@ record JoinPage(int x, int y, int width, int height) {
                     .append(CommonComponents.ELLIPSIS);
         }
         Button row = new Button(x, start + index * rowHeight, railWidth(), rowHeight, label, join,
-                narration -> Component.translatable("gui.narrate.button", name)) {
+                narration -> CommonComponents.joinForNarration(Component.translatable("gui.narrate.button", name), badge.label())) {
             @Override
             protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float delta) {
                 if (active && isHoveredOrFocused()) g.fill(getX(), getY(), getRight(), getBottom(), FieldGuide.INSET);
@@ -107,6 +107,8 @@ record JoinPage(int x, int y, int width, int height) {
                 if (index == 1) FieldGuide.rule(g, getX(), getY(), getWidth());
                 int mid = getY() + getHeight() / 2;
                 FieldGuide.art(g, name, getX() + 3, mid - 10, 25, 20);
+                badge.update(this);
+                badge.dot(g, getRight() - 16, mid - 2);
                 FieldGuide.text(g, font, getMessage(), getX() + 33, mid - 4, room, active ? FieldGuide.INK : FieldGuide.MUTED);
                 for (int i = -2; i <= 2; i++) {
                     int px = getRight() - 5 - Math.abs(i);
@@ -114,7 +116,7 @@ record JoinPage(int x, int y, int width, int height) {
                 }
             }
         };
-        if (clipped) row.setTooltip(Tooltip.create(Component.literal(name)));
+        badge.update(row);
         return row;
     }
 }

@@ -1,6 +1,7 @@
 package com.tailscale.mclink;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
@@ -14,7 +15,7 @@ import org.lwjgl.glfw.GLFW;
 import java.io.IOException;
 import java.util.List;
 
-/** A page of saved worlds. Only names and visit dates are shown or narrated. */
+/** A page of saved worlds. Invitations never reach the renderer or narrator. */
 public final class SavedWorldsScreen extends Screen {
     private static final int PER_PAGE = 3;
     private static final int PADDING = 14;
@@ -31,6 +32,8 @@ public final class SavedWorldsScreen extends Screen {
     private SavedWorlds.Entry selected;
     private int page;
     private Button previous;
+    private Button refresh;
+    private long refreshAfter;
     private Button next;
     private GuideButton update;
     private Button rename;
@@ -92,6 +95,15 @@ public final class SavedWorldsScreen extends Screen {
             addRenderableWidget(card.join);
             addRenderableWidget(card.options);
         }
+        Component label = Component.translatable("mclink.presence.refresh");
+        int refreshRight = lastPage() > 0 ? right - PAGER_WIDTH - GAP : right;
+        int buttonWidth = Math.min(font.width(label) + 20, refreshRight - left - 72);
+        refresh = addRenderableWidget(FieldGuide.button(label, b -> {
+            b.active = false;
+            refreshAfter = Util.getMillis() + 3000;
+            McLinkClient.presence().refresh(visibleWorlds());
+        }, refreshRight - buttonWidth, top + 11, buttonWidth, 20, FieldGuide.Tone.SECONDARY));
+        if (buttonWidth < font.width(label) + 20) refresh.setTooltip(Tooltip.create(label));
         previous = addRenderableWidget(FieldGuide.button(Component.translatable("mclink.saved.previous"),
                 b -> turn(-1), right - PAGER_WIDTH, top + 11, 20, 20, FieldGuide.Tone.SECONDARY));
         previous.setTooltip(Tooltip.create(Component.translatable("mclink.saved.previous_hint")));
@@ -127,9 +139,14 @@ public final class SavedWorldsScreen extends Screen {
         return Math.max(0, entries.size() - 1) / PER_PAGE;
     }
 
+    private List<SavedWorlds.Entry> visibleWorlds() {
+        return entries.subList(page * PER_PAGE, Math.min(entries.size(), (page + 1) * PER_PAGE));
+    }
+
     private void displayPage() {
         if (textures != null) textures.close();
         textures = new PostcardTextures(minecraft.getTextureManager());
+        if (!joining) McLinkClient.presence().show(visibleWorlds());
         for (int i = 0; i < PER_PAGE; i++) {
             int index = page * PER_PAGE + i;
             cards[i].display(index < entries.size() ? entries.get(index) : null, textures);
@@ -203,13 +220,20 @@ public final class SavedWorldsScreen extends Screen {
     }
 
     @Override
+    public void tick() {
+        refresh.active = refresh.visible && !joining && Util.getMillis() >= refreshAfter;
+    }
+
+    @Override
     public void removed() {
+        McLinkClient.presence().stop();
         if (textures != null) textures.close();
         super.removed();
     }
 
     @Override
     public void onClose() {
+        McLinkClient.presence().stop();
         McLinkClient.state().stop();
         minecraft.setScreen(parent);
     }
@@ -228,10 +252,12 @@ public final class SavedWorldsScreen extends Screen {
         super.renderBackground(graphics, mouseX, mouseY, delta);
         FieldGuide.panel(graphics, left - PADDING, top - PADDING, contentWidth + 2 * PADDING,
                 footer + 20 - top + 2 * PADDING);
-        FieldGuide.heading(graphics, font, FieldGuide.brand(), title, left, top, contentWidth - PAGER_WIDTH - 4);
         Component count = Component.translatable("mclink.saved.count", entries.size());
         int right = left + contentWidth;
-        graphics.drawString(font, count, right - font.width(count), top + (lastPage() > 0 ? 0 : 17), FieldGuide.MUTED, false);
+        int countWidth = Math.min(font.width(count), contentWidth - 72);
+        int headingRight = Math.min(refresh.getX(), right - countWidth);
+        FieldGuide.heading(graphics, font, FieldGuide.brand(), title, left, top, headingRight - left - 4);
+        FieldGuide.text(graphics, font, count, right - countWidth, top, countWidth, FieldGuide.MUTED);
         if (lastPage() > 0) {
             Component position = Component.translatable("mclink.saved.page", page + 1, lastPage() + 1);
             graphics.drawString(font, position, right - (PAGER_WIDTH + font.width(position)) / 2,
@@ -261,6 +287,7 @@ public final class SavedWorldsScreen extends Screen {
 
     private void join(SavedWorlds.Entry entry) {
         if (entry == null || joining) return;
+        McLinkClient.presence().stop();
         // The world is joined with the code it is given here. It is selected as the list has it.
         selected = entry(entry.id());
         joining = true;
@@ -324,6 +351,8 @@ public final class SavedWorldsScreen extends Screen {
     }
 
     private void updateActions() {
+        refresh.visible = !entries.isEmpty();
+        refresh.active = refresh.visible && !joining && Util.getMillis() >= refreshAfter;
         previous.visible = next.visible = lastPage() > 0;
         previous.active = page > 0 && !joining;
         next.active = page < lastPage() && !joining;

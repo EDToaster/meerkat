@@ -46,7 +46,7 @@ func sharedArgs(data []byte) []string {
 			return nil
 		}
 	}
-	if args[0] == "join" && len(args) != 1 {
+	if (args[0] == "join" || args[0] == "probe") && len(args) != 1 {
 		return nil
 	}
 	return args
