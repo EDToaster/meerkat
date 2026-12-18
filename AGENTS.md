@@ -76,7 +76,11 @@ If Gradle fails with `PKIX path building failed`, the Java trust store is empty.
 ```sh
 cd /etc/ssl/certs && (for f in /usr/share/ca-certificates/mozilla/*.crt; do echo "+$f"; done) \
   | sudo java -Xmx64m -jar /usr/share/ca-certificates-java/ca-certificates-java.jar -storepass changeit
+sudo chmod 644 /etc/ssl/certs/java/cacerts
 ```
+
+The `chmod` matters: the rebuilt store can end up readable by root only, and Gradle then
+fails with `trustAnchors parameter must be non-empty`.
 
 ## How the pieces talk
 
