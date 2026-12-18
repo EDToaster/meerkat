@@ -39,17 +39,18 @@ final class FieldGuideSmoke {
                 // Save out of order so the test distinguishes last visit from insertion order.
                 worlds.save(WORLDS.get(1), InviteSmoke.REFUSED_BY_HELPER, now - Duration.ofHours(2).toMillis());
                 worlds.save(WORLDS.get(3), "qa-X7sK32pT9", 0);
-                worlds.save(WORLDS.get(0), InviteSmoke.SAMPLE, now - Duration.ofMinutes(5).toMillis());
+                worlds.save(WORLDS.get(0), "qa-V4wD83pM1", now - Duration.ofMinutes(5).toMillis());
                 worlds.save(WORLDS.get(2), "qa-B2vH91dS7", now - Duration.ofDays(1).toMillis());
             } catch (IOException e) {
                 throw new AssertionError("could not prepare the saved worlds", e);
             }
-            InviteSmoke.setClipboard(client, InviteSmoke.NOT_AN_INVITATION);
+            InviteSmoke.setClipboard(client, InviteSmoke.SAMPLE);
             client.getToasts().clear();
             // The center postcard's hover tooltip would cover its neighbors in the screenshot.
             GLFW.glfwSetCursorPos(client.getWindow().getWindow(), 1, 1);
             click(client.screen, I18n.get("mclink.join"));
             check(client.screen instanceof JoinRemoteScreen, "Connect opens");
+            InviteSmoke.isPrefilledWith(client, InviteSmoke.SAMPLE);
             check(button(client.screen, WORLDS.get(0)).getBottom() <= button(client.screen, WORLDS.get(1)).getY(),
                     "the last visit appears first");
             checkWorlds(client, WORLDS.subList(0, 2));
@@ -57,7 +58,6 @@ final class FieldGuideSmoke {
         });
         test.screenshot(client, "join-recent");
         test.step("All Saved Worlds opens three postcards at a time", () -> {
-            only(client.screen, EditBox.class).setValue(InviteSmoke.SAMPLE);
             click(client.screen, allWorlds());
             check(client.screen instanceof SavedWorldsScreen saved && saved.names().equals(WORLDS), "the full library is available");
             checkPage(client, 0);

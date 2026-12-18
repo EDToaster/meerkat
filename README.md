@@ -629,7 +629,7 @@ this bypass for real remote sharing.
 
 The Field Guide headings use a Latin subset of Fraunces (weight 680) from
 `@fontsource-variable/fraunces`, distributed under the
-[SIL Open Font License](common/src/main/resources/assets/mclink/font/OFL.txt).
+[SIL Open Font License](common/src/main/resources/assets/mclink/font/ofl.txt).
 Other glyphs fall back to Minecraft's font.
 
 ## Release checklist

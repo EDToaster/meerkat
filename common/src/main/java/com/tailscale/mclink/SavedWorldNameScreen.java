@@ -50,7 +50,7 @@ public final class SavedWorldNameScreen extends Screen {
         contentWidth = Math.min(244, width - 2 * PAD - 16);
         left = (width - contentWidth) / 2;
         top = (height - CONTENT_HEIGHT) / 2;
-        name = new EditBox(font, left + 1, top + 57, contentWidth - 2, 22, Component.translatable("mclink.saved.name"));
+        name = new GuideEditBox(font, left + 1, top + 57, contentWidth - 2, 22, Component.translatable("mclink.saved.name"));
         name.setMaxLength(SavedWorlds.MAX_NAME_LENGTH);
         name.setValue(typed);
         addRenderableWidget(name);
