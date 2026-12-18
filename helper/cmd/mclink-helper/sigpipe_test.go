@@ -6,18 +6,23 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tailscale/mclink/helper/internal/derptest"
 	"github.com/tailscale/mclink/helper/internal/invite"
 	"github.com/tailscale/tailcat"
-	"tailscale.com/types/key"
 )
 
-// offlineInvitation returns an invitation that decodes and leads nowhere. A guest's helper
-// started with it becomes ready without using the network, as long as nothing connects to
-// it.
-func offlineInvitation(t *testing.T) string {
+// loopbackInvitation runs a host on a relay on loopback and returns an invitation to it. A
+// guest's helper becomes ready only once its host has answered, and this host answers
+// without the network. The invitation is of the old kind, which carries the relay's address,
+// because a helper process would look a region up in the public relay map.
+func loopbackInvitation(t *testing.T) string {
 	t.Helper()
-	nowhere := tailcat.ConnInfo{ServerPublic: tailcat.NodePublic{NodePublic: key.NewNode().Public()}, RegionID: 1}
-	encoded, err := invite.NewLegacy(string(nowhere.Addr())).Encode()
+	server := &tailcat.Server{Logf: silent, Region: derptest.Start(t)}
+	if err := server.StartContext(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { server.Close() })
+	encoded, err := invite.NewLegacy(string(server.TailcatAddr())).Encode()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +34,7 @@ func offlineInvitation(t *testing.T) string {
 // writer that only returns an error.
 
 func TestHelperWhoseEventReaderIsGoneStillStopsCleanly(t *testing.T) {
-	join := startHelperProcess(t, nil, "join", "--invite", offlineInvitation(t))
+	join := startHelperProcess(t, nil, "join", "--invite", loopbackInvitation(t))
 	readReady(t, join)
 	exited := join.exited()
 	// The mod's end of stdout goes away; stdin stays open.

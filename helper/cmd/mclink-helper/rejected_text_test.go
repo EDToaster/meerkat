@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tailscale/mclink/helper/internal/derptest"
 	"github.com/tailscale/mclink/helper/internal/invite"
 	"github.com/tailscale/tailcat"
 	"tailscale.com/tailcfg"
@@ -26,6 +27,7 @@ func TestMain(m *testing.M) {
 		main()
 		return
 	}
+	derptest.Setup()
 	os.Exit(m.Run())
 }
 

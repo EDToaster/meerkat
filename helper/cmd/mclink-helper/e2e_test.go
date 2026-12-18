@@ -56,6 +56,8 @@ type udpHelper struct {
 	stdin  io.WriteCloser
 	events chan event
 	exited chan struct{}
+	// kill ends the process at once, without letting it say anything to its guests.
+	kill func()
 }
 
 // startUDPHelper starts a helper process. With a relay map URL the helper uses that map,
@@ -80,6 +82,7 @@ func startUDPHelper(t *testing.T, relayMap string, args ...string) *udpHelper {
 		t.Fatal(err)
 	}
 	p := &udpHelper{t: t, stdin: stdin, events: make(chan event, 256), exited: make(chan struct{})}
+	p.kill = func() { cmd.Process.Kill(); <-p.exited }
 	go func() {
 		defer close(p.exited)
 		defer close(p.events)
@@ -251,13 +254,23 @@ func TestClosingStdinStopsTheHelper(t *testing.T) {
 		invitation := host.await("the host to be ready", isReady).Invite
 		startUDPHelper(t, relays, "join", "--invite", invitation).stopWithin(limit)
 	})
-	t.Run("guest of a host that is gone", func(t *testing.T) {
+	t.Run("guest waiting for a host that is gone", func(t *testing.T) {
 		host := startUDPHelper(t, relays, hostArgs...)
 		invitation := host.await("the host to be ready", isReady).Invite
 		host.stopWithin(limit)
-		// The guest keeps trying to reach the host's control port, and stops anyway.
+		// The guest is not ready until the host answers, which this one never does.
+		guest := startUDPHelper(t, relays, "join", "--invite", invitation)
+		time.Sleep(500 * time.Millisecond)
+		guest.stopWithin(limit)
+	})
+	t.Run("guest of a host that is gone", func(t *testing.T) {
+		host := startUDPHelper(t, relays, hostArgs...)
+		invitation := host.await("the host to be ready", isReady).Invite
 		guest := startUDPHelper(t, relays, "join", "--invite", invitation)
 		guest.await("the guest to be ready", isReady)
+		// The host goes without saying so. The guest keeps to the host's control port,
+		// and stops anyway.
+		host.kill()
 		time.Sleep(500 * time.Millisecond)
 		guest.stopWithin(limit)
 	})
