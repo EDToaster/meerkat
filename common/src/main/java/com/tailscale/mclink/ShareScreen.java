@@ -43,6 +43,7 @@ public final class ShareScreen extends Screen {
             McLinkClient.state().stop();
             onClose();
         }).bounds(width / 2 + 2, height / 2 + 34, 100, 20).build());
+        addRenderableWidget(GuestListWidget.below(this));
         if (!started) {
             started = true;
             // A world that is already shared, or being shared, is shown as it is rather than

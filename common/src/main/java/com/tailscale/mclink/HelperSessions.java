@@ -39,6 +39,7 @@ public final class HelperSessions implements AutoCloseable {
     private final Launcher launcher;
     private final Duration startupTimeout;
     private final Queue<Ended> ended = new ConcurrentLinkedQueue<>();
+    private final ConnectionMonitor connections = new ConnectionMonitor();
     private Attempt current;
 
     public HelperSessions(Launcher launcher, Duration startupTimeout) {
@@ -49,6 +50,7 @@ public final class HelperSessions implements AutoCloseable {
     /** Stops the current attempt, if any, and starts a new one. */
     public synchronized Attempt start(List<String> arguments) throws IOException {
         stop();
+        connections.clear();
         Attempt attempt = new Attempt();
         current = attempt;
         try {
@@ -83,6 +85,12 @@ public final class HelperSessions implements AutoCloseable {
 
     public synchronized Attempt current() { return current; }
 
+    /**
+     * What the current attempt's helper last reported about its connections. It is empty from
+     * the moment that attempt is stopped, fails or is replaced.
+     */
+    public ConnectionMonitor connections() { return connections; }
+
     /** Whether {@code attempt} is the one running now, rather than stopped, failed or replaced. */
     public synchronized boolean isCurrent(Attempt attempt) {
         return attempt != null && current == attempt;
@@ -103,11 +111,18 @@ public final class HelperSessions implements AutoCloseable {
 
     private void end(Attempt attempt) {
         current = null;
+        connections.clear();
         attempt.process.close();
     }
 
     private void onEvent(Attempt attempt, HelperEvent event) {
         if (!event.type().equals("error")) {
+            synchronized (this) {
+                // Like a failure, a report from an attempt that is no longer running is dropped.
+                if (current == attempt) {
+                    connections.accept(event);
+                }
+            }
             return;
         }
         synchronized (this) {

@@ -1,6 +1,7 @@
 package com.tailscale.mclink;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -27,12 +28,15 @@ public final class McLinkClient {
 
     public static ScreenState state() { return state; }
 
-    /** Call after a screen has been initialized. {@code addButton} must register the button with that screen. */
-    public static void afterScreenInit(Minecraft client, Screen screen, Consumer<Button> addButton) {
+    /** Call after a screen has been initialized. {@code addButton} must register the widget with that screen. */
+    public static void afterScreenInit(Minecraft client, Screen screen, Consumer<AbstractWidget> addButton) {
         if (screen instanceof PauseScreen && client.hasSingleplayerServer()) {
             addShareButton(client, screen, addButton);
         } else if (screen instanceof JoinMultiplayerScreen) {
             addConnectButton(client, screen, addButton);
+        }
+        if (screen instanceof PauseScreen) {
+            ConnectionLabel.addBelowButtons(screen, state.connections()::view, addButton);
         }
     }
 
@@ -44,7 +48,7 @@ public final class McLinkClient {
         state.close();
     }
 
-    private static void addShareButton(Minecraft client, Screen screen, Consumer<Button> addButton) {
+    private static void addShareButton(Minecraft client, Screen screen, Consumer<? super Button> addButton) {
         List<Button> buttons = buttons(screen);
         // Once the world is published the pause menu shows Player Reporting in the Open to LAN slot.
         Button openToLan = findButton(buttons, "menu.shareToLan");
@@ -61,7 +65,7 @@ public final class McLinkClient {
                 .bounds(left, newY, lan.getRight() - left, lan.getHeight()).build());
     }
 
-    private static void addConnectButton(Minecraft client, Screen screen, Consumer<Button> addButton) {
+    private static void addConnectButton(Minecraft client, Screen screen, Consumer<? super Button> addButton) {
         List<Button> buttons = buttons(screen);
         Button direct = findButton(buttons, "selectServer.direct");
         if (direct == null) return;
