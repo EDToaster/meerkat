@@ -70,7 +70,18 @@ public final class HelperProcess implements AutoCloseable {
         try (BufferedReader reader = process.inputReader(StandardCharsets.UTF_8)) {
             String line;
             while ((line = reader.readLine()) != null) {
-                HelperEvent event = HelperEvent.parse(line);
+                HelperEvent event;
+                try {
+                    event = HelperEvent.parse(line);
+                } catch (IOException e) {
+                    if (!wasReady()) {
+                        throw e;
+                    }
+                    // A newer helper may send events this version does not know. One of those
+                    // must not end a session that is working.
+                    LOG.warn("Skipping helper output this version cannot read: {}", abbreviate(line));
+                    continue;
+                }
                 if (event.type().equals("ready")) {
                     ready.complete(event);
                 } else if (event.type().equals("error")) {
@@ -80,13 +91,19 @@ public final class HelperProcess implements AutoCloseable {
                 events.accept(event);
             }
         } catch (Exception e) {
-            // Output that cannot be read fails the start, or ends a session that had started.
-            if (!closing.get() && !ready.completeExceptionally(e)) {
-                reportedError = true;
-                events.accept(new HelperEvent("error", null, null, null, ErrorMessages.HELPER_FAILED,
-                        "unreadable helper output: " + e));
+            if (!closing.get()) {
+                ready.completeExceptionally(e);
             }
         }
+    }
+
+    /**
+     * The start of a line of helper output, printable and short enough for the log. A line
+     * may carry an invitation, which is a secret, so most of it stays out.
+     */
+    private static String abbreviate(String line) {
+        String printable = line.replaceAll("\\p{Cntrl}", " ");
+        return printable.length() <= 40 ? printable : printable.substring(0, 40) + "...";
     }
 
     private void drainStderr() {

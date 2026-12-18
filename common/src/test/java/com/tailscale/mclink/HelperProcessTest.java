@@ -147,19 +147,22 @@ class HelperProcessTest {
         }
     }
 
-    @Test void unreadableOutputAfterReadyIsReportedAsAFailure() throws Exception {
+    @Test void unreadableOutputAfterReadyIsSkipped() throws Exception {
         Path script = script("""
                 echo '{"type":"ready","mode":"join","address":"127.0.0.1:4000"}'
                 echo 'panic: not json'
+                echo '{"type":"status","peers":2}'
+                echo '{"type":"error","code":"host_unreachable","message":"later"}'
                 cat >/dev/null
                 """);
         List<HelperEvent> events = new CopyOnWriteArrayList<>();
         try (HelperProcess process = HelperProcess.start(script, List.of(), events::add)) {
             process.ready(TIMEOUT).get();
             awaitAtLeast(events, 2);
-            assertEquals("error", events.get(1).type());
-            assertEquals(ErrorMessages.HELPER_FAILED, events.get(1).code());
-            assertTrue(process.wasReady());
+            assertEquals(List.of("ready", "error"), events.stream().map(HelperEvent::type).toList(),
+                    "lines this version cannot read are dropped and the ones after them still arrive");
+            assertEquals("host_unreachable", events.get(1).code());
+            assertTrue(process.isAlive(), "a line that cannot be read does not end the helper");
         }
     }
 
