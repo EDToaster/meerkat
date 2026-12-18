@@ -40,56 +40,84 @@ func legacyAddressWithRegion(cbor []byte) string {
 	return "tc" + base64.RawURLEncoding.EncodeToString(b)
 }
 
+// runHelper runs this binary as the helper for one join and returns what it wrote.
+func runHelper(t *testing.T, code string) (events, stderr string) {
+	t.Helper()
+	helper := exec.Command(os.Args[0], "join", "--invite", code)
+	helper.Env = append(os.Environ(), runAsHelper+"=1")
+	var out, errs bytes.Buffer
+	helper.Stdout, helper.Stderr = &out, &errs
+	// An open stdin is what tells the helper that the mod still wants it.
+	stdin, err := helper.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stdin.Close()
+	if err := helper.Run(); err != nil {
+		t.Fatalf("run the helper: %v", err)
+	}
+	return out.String(), errs.String()
+}
+
 // What a rejected invitation held must not reach the mod's log, which players post when
-// they ask for help. Both the helper's error event and its stderr end up there.
-func TestRejectedLegacyAddressIsNotRepeated(t *testing.T) {
+// they ask for help. Both the helper's error event and its stderr end up there. Each case
+// puts a value into an invitation where a parser would be tempted to quote it.
+func TestRejectedInvitationIsNotRepeated(t *testing.T) {
 	wide := bytes.Repeat([]byte{0xc7}, 20)
 	narrow := []byte{0xfe, 0xdc, 0xba, 0x98, 0x76, 0x54, 0x32, 0x10}
+	const literal = "123456789012345678901234567890"
+	address := string(hostInfoAddr())
 	cases := []struct {
-		name   string
-		region []byte
-		value  string
+		name     string
+		code     string
+		want     string
+		sentinel []string
 	}{
-		{"64-bit region ID", append([]byte{0x1b}, narrow...), new(big.Int).SetBytes(narrow).String()},
-		{"multiprecision region ID", append([]byte{0xc2, 0x40 | byte(len(wide))}, wide...), new(big.Int).SetBytes(wide).String()},
+		{"unknown member name", encodeInvite(t, `{"version":1,"tailcat":"`+address+`","SENTINELFIELD":1}`), "invalid_invite",
+			[]string{"SENTINELFIELD"}},
+		{"version too large for an integer", encodeInvite(t, `{"version":`+literal+`,"tailcat":"`+address+`"}`), "unsupported_invite",
+			[]string{literal}},
+		{"number in place of the address", encodeInvite(t, `{"version":1,"tailcat":`+literal+`}`), "invalid_invite",
+			[]string{literal}},
+		// The helper writes this character nowhere of its own accord.
+		{"character that breaks the syntax", encodeInvite(t, `{"version":1,~"tailcat":"`+address+`"}`), "invalid_invite",
+			[]string{"~"}},
+		{"address with a 64-bit region ID", legacyCode(t, legacyAddressWithRegion(append([]byte{0x1b}, narrow...))), "invalid_invite",
+			[]string{new(big.Int).SetBytes(narrow).String()}},
+		{"address with a multiprecision region ID", legacyCode(t, legacyAddressWithRegion(append([]byte{0xc2, 0x40 | byte(len(wide))}, wide...))), "invalid_invite",
+			[]string{new(big.Int).SetBytes(wide).String()}},
 	}
 	for _, c := range cases {
-		address := legacyAddressWithRegion(c.region)
-		code, err := invite.NewLegacy(address).Encode()
-		if err != nil {
-			t.Fatalf("%s: the address does not have the outline of one: %v", c.name, err)
+		failure, addr, refusal := guestAddr(context.Background(), c.code, builtInOnly)
+		if refusal == nil || failure != c.want || addr != "" {
+			t.Errorf("%s: got an address of %d characters, code %q, error %v; want %s", c.name, len(addr), failure, refusal, c.want)
+			continue
 		}
-		if _, err := tailcat.ParseAddr(tailcat.Addr(address)); err == nil {
-			t.Fatalf("%s: Tailcat reads the address, so nothing is rejected", c.name)
+		events, stderr := runHelper(t, c.code)
+		if !strings.Contains(events, `"code":"`+c.want+`"`) {
+			t.Errorf("%s: the helper wrote %d bytes without a %s event", c.name, len(events), c.want)
 		}
-		failure, addr, refusal := guestAddr(context.Background(), code, builtInOnly)
-		if refusal == nil || failure != "invalid_invite" || addr != "" {
-			t.Fatalf("%s: got an address of %d characters, code %q, error %v; want invalid_invite", c.name, len(addr), failure, refusal)
-		}
-
-		helper := exec.Command(os.Args[0], "join", "--invite", code)
-		helper.Env = append(os.Environ(), runAsHelper+"=1")
-		var stdout, stderr bytes.Buffer
-		helper.Stdout, helper.Stderr = &stdout, &stderr
-		// An open stdin is what tells the helper that the mod still wants it.
-		stdin, err := helper.StdinPipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := helper.Run(); err != nil {
-			t.Fatalf("%s: run the helper: %v", c.name, err)
-		}
-		stdin.Close()
-		if !strings.Contains(stdout.String(), `"code":"invalid_invite"`) {
-			t.Errorf("%s: the helper wrote %d bytes without an invalid_invite event", c.name, stdout.Len())
-		}
-		written := map[string]string{"the error": refusal.Error(), "the event stream": stdout.String(), "stderr": stderr.String()}
+		written := map[string]string{"the error": refusal.Error(), "the event stream": events, "stderr": stderr}
 		for where, text := range written {
-			if strings.Contains(text, c.value) || strings.Contains(text, address) || strings.Contains(text, code) {
-				t.Errorf("%s: %s repeats what the invitation held", c.name, where)
+			for _, held := range append(c.sentinel, c.code, strings.TrimPrefix(c.code, invite.LegacyPrefix)) {
+				if strings.Contains(text, held) {
+					t.Errorf("%s: %s repeats what the invitation held", c.name, where)
+				}
 			}
 		}
 	}
+}
+
+func legacyCode(t *testing.T, address string) string {
+	t.Helper()
+	code, err := invite.NewLegacy(address).Encode()
+	if err != nil {
+		t.Fatalf("the address does not have the outline of one: %v", err)
+	}
+	if _, err := tailcat.ParseAddr(tailcat.Addr(address)); err == nil {
+		t.Fatal("Tailcat reads the address, so nothing is rejected")
+	}
+	return code
 }
 
 // The relay region in a version 2 code is part of what was pasted, so a code that is
