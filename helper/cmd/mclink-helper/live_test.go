@@ -388,6 +388,51 @@ func TestLiveGuestIsToldWhenTheHostStops(t *testing.T) {
 	t.Logf("the game's connection ended within %v of the host stopping", time.Since(stopped).Round(time.Millisecond))
 }
 
+// A mod that hangs keeps the helper's stdout open and stops reading it. The helper cannot
+// say why it leaves then, but the player must not be left in a frozen world.
+func TestLiveGuestLeavesAStoppingHostAlthoughNobodyReadsItsEvents(t *testing.T) {
+	requireLive(t)
+	backend, _ := echoBackend(t)
+	host := startHelperProcess(t, nil, "host", "--target", backend)
+	join, stdout := startHelperOn(t, true, nil, "join", "--invite", readReady(t, host).Invite)
+	game := dialGame(t, readReady(t, join).Address)
+	echoFor(t, game, time.Second)
+	// The host measures latency over the stream that will carry its goodbye.
+	for {
+		if e := readEvent(t, host); e.Type == "status" && len(e.Peers) == 1 && e.Peers[0].LatencyMS != nil {
+			break
+		}
+	}
+	// From here on the guest's helper cannot write an event.
+	fillPipe(stdout)
+
+	stopped := time.Now()
+	host.stdin.Close()
+	game.SetReadDeadline(time.Now().Add(10 * time.Second))
+	if _, err := io.Copy(io.Discard, game); err != nil {
+		t.Errorf("the game's connection did not end: %T", err)
+	}
+	gameEnded := time.Since(stopped)
+	if gameEnded > 5*time.Second {
+		t.Errorf("the game's connection ended %v after the host stopped", gameEnded)
+	}
+	select {
+	case err := <-join.exited():
+		// A helper that had written its events would have exited normally, and then the
+		// pipe was not full and this test showed nothing.
+		if err == nil {
+			t.Error("the guest's helper exited as if its events had been written")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the guest's helper did not stop")
+	}
+	if took := time.Since(stopped); took > 2*finalWriteTimeout+farewellTimeout {
+		t.Errorf("the guest's helper took %v to stop", took)
+	}
+	t.Logf("the game's connection ended within %v and the guest's helper exited within %v of the host stopping",
+		gameEnded.Round(100*time.Microsecond), time.Since(stopped).Round(time.Millisecond))
+}
+
 // hostSawGuestLeave reports whether an empty guest list was written after a non-empty one.
 func hostSawGuestLeave(events []liveEvent) bool {
 	seen := false

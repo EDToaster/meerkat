@@ -48,11 +48,65 @@ func exitIfOutputStalls() {
 	time.AfterFunc(finalWriteTimeout, func() { os.Exit(1) })
 }
 
+// errStatusEnded is returned by sendStatus once endStatus has been called.
+var errStatusEnded = errors.New("the helper is writing its last events")
+
 // sendStatus writes one status event from the status package.
 func (w *eventWriter) sendStatus(v any) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.statusEnded.Load() {
+		return errStatusEnded
+	}
 	return w.enc.Encode(v)
+}
+
+// endStatus stops status events for good, so that none follows the helper's last events. A
+// status event that is being written is not interrupted, and endStatus does not wait for it.
+func (w *eventWriter) endStatus() { w.statusEnded.Store(true) }
+
+// hostDeparture ends a joiner's session when the host says that it is stopping. The player
+// must leave the world whether or not the mod is still reading the helper's events, so
+// nothing that ends the session waits for the event that gives the reason.
+type hostDeparture struct {
+	out *eventWriter
+	// stop ends the session: it closes the game's connections and the tunnel.
+	stop func()
+	// lastWrites bounds how long the helper may still take to write its events and exit.
+	lastWrites func()
+
+	once  sync.Once
+	begun chan struct{} // closed before the session is stopped
+	told  chan struct{} // closed when the reason has been written or could not be
+}
+
+func newHostDeparture(out *eventWriter, stop, lastWrites func()) *hostDeparture {
+	return &hostDeparture{out: out, stop: stop, lastWrites: lastWrites, begun: make(chan struct{}), told: make(chan struct{})}
+}
+
+// announce is called when the host said that it is stopping. It stops the session at once
+// and then tells the mod why. Writing the reason can block for as long as the mod does not
+// read, or while a status event is stuck in a write; lastWrites, started first, ends the
+// helper then.
+func (d *hostDeparture) announce() {
+	d.once.Do(func() {
+		close(d.begun)
+		d.out.endStatus()
+		d.stop()
+		d.lastWrites()
+		_ = d.out.send(hostStopped())
+		close(d.told)
+	})
+}
+
+// wait returns at once unless the host has left, and then when announce has written the
+// reason. The caller writes the stopped event after it, which keeps the two in order.
+func (d *hostDeparture) wait() {
+	select {
+	case <-d.begun:
+		<-d.told
+	default:
+	}
 }
 
 // hostStatus reports the host's connected guests. The stream handlers only touch the peer
@@ -177,6 +231,13 @@ func (h *hostStatus) watch(tunnel, backend net.Conn) (watched net.Conn, done fun
 // list in step with it. It returns at the latest a little after the first direction ended
 // or stalled.
 func (h *hostStatus) proxy(tunnel, backend net.Conn) {
+	// The Minecraft server may have taken a while to accept the connection. If the host
+	// began to stop meanwhile, the guest is not let in: it would not be told to leave.
+	if h.ctx.Err() != nil {
+		tunnel.Close()
+		backend.Close()
+		return
+	}
 	watched, done := h.watch(tunnel, backend)
 	defer done()
 	tailcat.ProxyConns(tunnel, watched)
@@ -603,14 +664,21 @@ func (j *joinStatus) setRelay(name string) {
 // a game stream has reached the host, so the tunnel is known to be up. Everything it starts
 // runs beside the game streams and stops with ctx.
 func (j *joinStatus) begin(ctx context.Context, client *tailcat.Client, out *eventWriter) {
+	j.beginWith(ctx, clientProbe(client), func(ctx context.Context) (net.Conn, error) {
+		ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+		defer cancel()
+		return client.DialTCPPort(ctx, statusPort)
+	}, out)
+}
+
+// beginWith is begin with the two things it needs of the tunnel: a probe of the path to
+// the host, and a way to open a latency stream.
+func (j *joinStatus) beginWith(ctx context.Context, probe func(context.Context) (status.Sample, error),
+	dial func(context.Context) (net.Conn, error), out *eventWriter) {
 	j.start.Do(func() {
-		go status.Prober{Probe: clientProbe(client), Report: j.setLink}.Run(ctx)
+		go status.Prober{Probe: probe, Report: j.setLink}.Run(ctx)
 		go func() {
-			err := status.Responder{Dial: func(ctx context.Context) (net.Conn, error) {
-				ctx, cancel := context.WithTimeout(ctx, probeTimeout)
-				defer cancel()
-				return client.DialTCPPort(ctx, statusPort)
-			}, Relay: j.setRelay}.Run(ctx)
+			err := status.Responder{Dial: dial, Relay: j.setRelay}.Run(ctx)
 			switch {
 			case errors.Is(err, status.ErrNoLatencyStream):
 				log.Printf("status: %v", err)

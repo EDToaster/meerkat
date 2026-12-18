@@ -1071,24 +1071,34 @@ func fullPipe(t *testing.T) (read, write *os.File) {
 		read.Close()
 		write.Close()
 	})
-	var written atomic.Int64
-	go func() {
-		chunk := make([]byte, 4096)
-		for {
-			n, err := write.Write(chunk)
-			written.Add(int64(n))
-			if err != nil {
-				return
+	fillPipe(write)
+	return read, write
+}
+
+// fillPipe writes to a pipe that nobody reads until it holds as much as it can. Whole pages
+// can leave room in the last one when something else wrote to the pipe meanwhile, so single
+// bytes follow them. The writers stay blocked until the pipe's read end is closed.
+func fillPipe(write *os.File) {
+	for _, size := range []int{4096, 1} {
+		var written atomic.Int64
+		go func() {
+			chunk := make([]byte, size)
+			for {
+				n, err := write.Write(chunk)
+				written.Add(int64(n))
+				if err != nil {
+					return
+				}
 			}
+		}()
+		for last := int64(-1); ; {
+			time.Sleep(200 * time.Millisecond)
+			now := written.Load()
+			if now == last {
+				break
+			}
+			last = now
 		}
-	}()
-	for last := int64(-1); ; {
-		time.Sleep(200 * time.Millisecond)
-		now := written.Load()
-		if now == last && now > 0 {
-			return read, write
-		}
-		last = now
 	}
 }
 
@@ -1272,5 +1282,122 @@ func TestStoppingHostDoesNotWaitOnAGuestThatNeverAnswers(t *testing.T) {
 	case <-served:
 	case <-time.After(10 * time.Second):
 		t.Fatal("the latency stream's handler never returned")
+	}
+}
+
+// The mod has stopped reading while the helper's stdout stays open and full: the guest's
+// first status event is stuck in a write and holds the output. The host's goodbye must end
+// the game all the same, and must bound what is left of the helper's life.
+func TestHostsGoodbyeEndsTheGameAlthoughNobodyReadsTheHelpersEvents(t *testing.T) {
+	_, stdout := fullPipe(t)
+	out := newEventWriter(stdout)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	bounded := make(chan struct{})
+	leaving := newHostDeparture(out, stop, func() { close(bounded) })
+	j := newJoinStatus(leaving.announce)
+
+	// The game's connection to the helper, which ends with the session as in runJoin.
+	game, local := loopbackPair(t)
+	defer context.AfterFunc(ctx, func() { local.Close() })()
+
+	host, guest := loopbackPair(t)
+	j.beginWith(ctx,
+		func(context.Context) (status.Sample, error) { return status.Sample{Direct: true}, nil },
+		func(context.Context) (net.Conn, error) { return guest, nil }, out)
+	eventually(t, "the first status event to be stuck in a write", func() bool {
+		if out.mu.TryLock() {
+			out.mu.Unlock()
+			return false
+		}
+		return true
+	})
+
+	if _, err := host.Write([]byte(`{"bye":true}` + "\n")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-bounded:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the helper's last writes were never bounded")
+	}
+	game.SetReadDeadline(time.Now().Add(10 * time.Second))
+	if _, err := io.Copy(io.Discard, game); err != nil {
+		t.Fatalf("the game's connection was not closed: %v", err)
+	}
+	if ctx.Err() == nil {
+		t.Error("the session was not stopped")
+	}
+	// The reason cannot be written, and the stopped event must not overtake it.
+	waited := make(chan struct{})
+	go func() {
+		leaving.wait()
+		close(waited)
+	}()
+	select {
+	case <-waited:
+		t.Error("the helper went on to its stopped event before the reason was written")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestNoStatusEventFollowsTheReasonForLeaving(t *testing.T) {
+	var written bytes.Buffer
+	out := newEventWriter(&written)
+	var order []string
+	leaving := newHostDeparture(out, func() { order = append(order, "stop") }, func() { order = append(order, "bound") })
+	// Nothing has happened yet, so there is nothing to wait for.
+	leaving.wait()
+	if err := out.sendStatus(status.NewJoinEvent(status.Link{Path: status.PathDirect})); err != nil {
+		t.Fatalf("a status event before the host left: %v", err)
+	}
+
+	leaving.announce()
+	leaving.announce()
+	if err := out.sendStatus(status.NewJoinEvent(status.Link{Path: status.PathUnknown})); err == nil {
+		t.Error("a status event was accepted after the host had left")
+	}
+	leaving.wait()
+	if err := out.send(event{Type: "stopped"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := strings.Join(order, ","), "stop,bound"; got != want {
+		t.Errorf("ending the session did %s, want %s", got, want)
+	}
+	var types []string
+	for _, line := range strings.Split(strings.TrimSpace(written.String()), "\n") {
+		var e event
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatalf("an event could not be read: %v", err)
+		}
+		types = append(types, e.Type+" "+e.Code)
+	}
+	if got, want := strings.Join(types, ","), "status ,error host_stopped,stopped "; got != want {
+		t.Errorf("the helper wrote %s, want %s", got, want)
+	}
+}
+
+// Between the moment a host begins to stop and the moment its tunnel closes it is saying
+// goodbye. A game stream that reaches the proxy then would get into Minecraft untold.
+func TestStoppingHostLetsNoNewGameStreamIn(t *testing.T) {
+	f := newHostFixture(t)
+	f.cancel()
+	s := f.proxyStream("alice")
+	select {
+	case <-s.done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the proxy kept a stream that arrived while the host was stopping")
+	}
+	s.server.SetReadDeadline(time.Now().Add(10 * time.Second))
+	if got, err := io.ReadAll(s.server); err != nil || len(got) != 0 {
+		t.Errorf("the Minecraft server got %d bytes and %v, want its connection closed unused", len(got), err)
+	}
+	s.guest.SetReadDeadline(time.Now().Add(10 * time.Second))
+	if _, err := io.Copy(io.Discard, s.guest); err != nil {
+		t.Errorf("the guest's stream was not closed: %v", err)
+	}
+	if keys := f.peers.Keys(); len(keys) != 0 {
+		t.Errorf("%d guests are tracked, want none", len(keys))
 	}
 }

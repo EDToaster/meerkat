@@ -26,9 +26,9 @@ func hostUnreachable(err error) event {
 	return event{Type: "error", Code: "host_unreachable", Message: "dial remote Minecraft port: " + err.Error()}
 }
 
-// hostStopped is sent by a joiner's helper when the host said that it is stopping, just
-// before the helper ends the game's connection and stops as well. The game would otherwise
-// show a frozen world until its own timeout.
+// hostStopped is sent by a joiner's helper when the host said that it is stopping, once the
+// helper has ended the game's connection and just before it stops as well. The game would
+// otherwise show a frozen world until its own timeout.
 func hostStopped() event {
 	return event{Type: "error", Code: "host_stopped", Message: "the host stopped sharing"}
 }

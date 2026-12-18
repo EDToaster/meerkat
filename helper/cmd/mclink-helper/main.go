@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -38,6 +39,8 @@ type event struct {
 type eventWriter struct {
 	mu  sync.Mutex
 	enc *json.Encoder
+	// statusEnded is set when the helper's last events begin; see endStatus.
+	statusEnded atomic.Bool
 }
 
 func newEventWriter(w io.Writer) *eventWriter { return &eventWriter{enc: json.NewEncoder(w)} }
@@ -69,6 +72,7 @@ func main() {
 	default:
 		code, err = "usage", fmt.Errorf("unknown command %q", os.Args[1])
 	}
+	out.endStatus()
 	exitIfOutputStalls()
 	if err != nil && !errors.Is(err, context.Canceled) {
 		_ = out.send(event{Type: "error", Code: code, Message: err.Error()})
@@ -111,6 +115,12 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 			return nil
 		}
 		return func(tunnel net.Conn) {
+			// A host that is stopping is saying goodbye on the latency streams, and a game
+			// stream that began now would reach Minecraft without having been told.
+			if ctx.Err() != nil {
+				tunnel.Close()
+				return
+			}
 			select {
 			case sem <- struct{}{}:
 				defer func() { <-sem }()
@@ -163,14 +173,11 @@ func runJoin(ctx context.Context, out *eventWriter, args []string) (string, erro
 	}
 	client := tailcat.NewClient(addr)
 	client.Logf = tailcatLogf()
-	// A host that says it is stopping ends this helper as if the mod had stopped it, after
-	// the mod has been told why.
+	// A host that says it is stopping ends this helper as if the mod had stopped it.
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	quality := newJoinStatus(func() {
-		_ = out.send(hostStopped())
-		stop()
-	})
+	leaving := newHostDeparture(out, stop, exitIfOutputStalls)
+	quality := newJoinStatus(leaving.announce)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		client.Close()
@@ -205,6 +212,7 @@ func runJoin(ctx context.Context, out *eventWriter, args []string) (string, erro
 		local, err := listener.Accept()
 		if err != nil {
 			if ctx.Err() != nil {
+				leaving.wait()
 				return "", ctx.Err()
 			}
 			return "helper_failed", err

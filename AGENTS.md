@@ -226,9 +226,13 @@ Where the numbers come from (`helper/internal/status`, glue in `cmd/mclink-helpe
 - A host that is stopping (stdin closed or a signal) sends `{"bye":true}` on every latency
   stream and waits up to one second for each guest to close it before the Tailcat server
   is closed (`hostStatus.farewell`). The wait is what delivers the line: Tailcat's TCP stack
-  lives in the process, and nothing reaches a guest once it is gone. A guest's helper that
-  reads the line reports `host_stopped`, closes the game's connection and exits, so the
-  player leaves the world at once with a toast. Without it (a host that is killed or
+  lives in the process, and nothing reaches a guest once it is gone. From the moment it
+  begins to stop, the host lets no new game stream in, because that guest would not be
+  told. A guest's helper that reads the line closes the game's connection first, then
+  reports `host_stopped` and exits, so the player leaves the world at once with a toast.
+  Ending the game does not wait for the event: if the mod is not reading, the helper exits
+  2 seconds later without having written it (`hostDeparture`). No `status` event follows
+  the helper's last events. Without the line (a host that is killed or
   loses its network, a guest with no latency stream open at that moment, or either side
   running a version before this) the guest's game runs into Minecraft's own 30 second
   read timeout. The helper deliberately does not end a session on missed pings.
@@ -240,8 +244,8 @@ Where the numbers come from (`helper/internal/status`, glue in `cmd/mclink-helpe
 `MCLINK_LIVE_TEST=1 scripts/tsgo.sh test -run Live -v ./cmd/mclink-helper` runs the helper's
 host and join code against the public relays, including against a host without port 25566
 and against guests that misuse either port or vanish, idle or while the server sends, a
-host whose stdout reader is gone, and a host that stops while a guest is connected. It is
-skipped without the variable. These tests
+host whose stdout reader is gone, and a host that stops while a guest is connected, with
+the guest's events read and unread. It is skipped without the variable. These tests
 print summaries of status events only. Keep it that way: a `ready` event holds the
 invitation, and Tailcat's log holds keys and endpoints, so neither may reach a test log,
 on success or on failure.
@@ -258,7 +262,7 @@ else; the raw `message` is logged once, by `Notices`, on a `Meerkat failed (<cod
 | `unsupported_invite` | helper | The text is an intact invitation of another format version. |
 | `derp_unreachable` | helper | Host: the Tailcat server could not start (relay list or relay choice failed). Joiner: the relay map has no usable relay for the host's region. |
 | `host_unreachable` | helper, joiner | A dial through the tunnel failed. Sent **after** `ready`. |
-| `host_stopped` | helper, joiner | The host said on the latency stream that it is stopping. Sent **after** `ready`; the helper then closes the game's connection and exits. |
+| `host_stopped` | helper, joiner | The host said on the latency stream that it is stopping. Sent **after** `ready`, once the helper has closed the game's connection; the helper then exits. |
 | `helper_failed` | helper, mod | Anything else, including an exception that has no code. |
 | `unexpected_exit` | mod | The helper process ended without being asked to. |
 | `startup_timeout` | mod | No `ready` within 20 seconds. |

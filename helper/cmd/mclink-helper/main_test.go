@@ -52,16 +52,35 @@ func (w lockedWriter) Write(b []byte) (int, error) {
 // caller reads stdout and ends the helper with stop.
 func startHelperProcess(t *testing.T, env []string, args ...string) *helperProcess {
 	t.Helper()
+	p, _ := startHelperOn(t, false, env, args...)
+	return p
+}
+
+// startHelperOn is startHelperProcess. With keepStdout the test keeps the write end of the
+// helper's stdout as well, so that it can fill the pipe and stop reading while the pipe
+// stays open, as a mod that hangs would.
+func startHelperOn(t *testing.T, keepStdout bool, env []string, args ...string) (p *helperProcess, stdout *os.File) {
+	t.Helper()
 	// TestMain, beside the test that defines runAsHelper, turns this test binary into the
 	// helper.
-	p := &helperProcess{cmd: exec.Command(os.Args[0], args...)}
+	p = &helperProcess{cmd: exec.Command(os.Args[0], args...)}
 	p.cmd.Env = append(append(os.Environ(), runAsHelper+"=1"), env...)
 	var err error
 	p.cmd.Stderr = lockedWriter{p}
 	if p.stdin, err = p.cmd.StdinPipe(); err != nil {
 		t.Fatal(err)
 	}
-	if p.stdout, err = p.cmd.StdoutPipe(); err != nil {
+	if keepStdout {
+		read, write, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			read.Close()
+			write.Close()
+		})
+		p.cmd.Stdout, p.stdout, stdout = write, read, write
+	} else if p.stdout, err = p.cmd.StdoutPipe(); err != nil {
 		t.Fatal(err)
 	}
 	p.events = bufio.NewReader(p.stdout)
@@ -73,7 +92,7 @@ func startHelperProcess(t *testing.T, env []string, args ...string) *helperProce
 		p.cmd.Process.Kill()
 		p.wait()
 	})
-	return p
+	return p, stdout
 }
 
 // logged returns what the helper has written to stderr so far.
