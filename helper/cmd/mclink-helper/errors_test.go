@@ -53,6 +53,8 @@ func TestRunJoinRejectsBadInvitations(t *testing.T) {
 		{"null", encodeInvite(t, `null`), "invalid_invite"},
 		{"version zero", encodeInvite(t, `{"version":0,"tailcat":"tc_x"}`), "invalid_invite"},
 		{"negative version", encodeInvite(t, `{"version":-1,"tailcat":"tc_x"}`), "invalid_invite"},
+		{"newer version without a token", encodeInvite(t, `{"version":2}`), "invalid_invite"},
+		{"newer version with a damaged token", encodeInvite(t, `{"version":2,"tailcat":"x"}`), "invalid_invite"},
 	}
 	for _, tt := range tests {
 		var out bytes.Buffer

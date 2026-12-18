@@ -29,15 +29,16 @@ func New(tailcat string) Invitation {
 }
 
 func (i Invitation) Validate() error {
+	// What every format shares is checked first, so that only an invitation that is intact
+	// can be reported as written in another format.
 	if i.Version < 1 {
-		// No version, or one that no build has written: damaged data, not another format.
 		return errors.New("invitation has no valid version")
-	}
-	if i.Version != CurrentVersion {
-		return fmt.Errorf("%w %d", ErrUnsupportedVersion, i.Version)
 	}
 	if !strings.HasPrefix(i.Tailcat, "tc") {
 		return errors.New("invalid Tailcat connection token")
+	}
+	if i.Version != CurrentVersion {
+		return fmt.Errorf("%w %d", ErrUnsupportedVersion, i.Version)
 	}
 	return nil
 }

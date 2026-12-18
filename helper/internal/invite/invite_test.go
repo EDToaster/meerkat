@@ -56,8 +56,8 @@ func TestUnsupportedVersionIsDistinguishable(t *testing.T) {
 	}
 }
 
-// An invitation without a usable version is damaged data, not one from another build.
-func TestMissingOrInvalidVersionIsMalformed(t *testing.T) {
+// An invitation without a usable version or token is damaged data, not one from another build.
+func TestMissingOrInvalidFieldsAreMalformed(t *testing.T) {
 	for _, payload := range []string{
 		`{}`,
 		`null`,
@@ -67,6 +67,9 @@ func TestMissingOrInvalidVersionIsMalformed(t *testing.T) {
 		`{"version":null,"tailcat":"tc_x"}`,
 		`{"version":"2","tailcat":"tc_x"}`,
 		`{"version":1.5,"tailcat":"tc_x"}`,
+		`{"version":2}`,
+		`{"version":2,"tailcat":""}`,
+		`{"version":2,"tailcat":"x"}`,
 	} {
 		_, err := Decode("mcl1_" + base64.RawURLEncoding.EncodeToString([]byte(payload)))
 		if err == nil || errors.Is(err, ErrUnsupportedVersion) {
