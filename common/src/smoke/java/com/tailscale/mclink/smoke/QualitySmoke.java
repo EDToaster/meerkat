@@ -13,19 +13,23 @@ import com.tailscale.mclink.JoinRemoteScreen;
 import com.tailscale.mclink.McLinkClient;
 import com.tailscale.mclink.Notices;
 import com.tailscale.mclink.ShareScreen;
+import io.netty.channel.Channel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -33,6 +37,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -60,6 +66,8 @@ final class QualitySmoke {
     private static final String HOST_IS_STOPPING = "host-is-stopping.txt";
     /** Written by the guest once it has left the world and been told why. */
     private static final String GUEST_WAS_TOLD = "guest-was-told.txt";
+    /** Set to 1, the guest does not arrange for the helper's reason to arrive before Minecraft leaves the world. */
+    private static final String LEAVE_ORDER_TO_CHANCE = "MCLINK_SMOKE_LEAVE_ORDER_TO_CHANCE";
 
     private final BiConsumer<String, BooleanSupplier> step;
     private final Consumer<String> screenshot;
@@ -287,6 +295,7 @@ final class QualitySmoke {
      * then expects to leave the world as soon as the host stops sharing, with the reason.
      */
     void planGuestIsToldWhenTheHostStops(Minecraft client, Supplier<String> invite, java.nio.file.Path directory) {
+        CountDownLatch[] held = {null};
         step.accept("the guest joins again with the same invitation", () -> {
             client.setScreen(new JoinRemoteScreen(new JoinMultiplayerScreen(new TitleScreen())));
             InviteSmoke.setClipboard(client, invite.get());
@@ -295,10 +304,13 @@ final class QualitySmoke {
         step.accept("the guest is in the host's world again", () -> {
             check(!(client.screen instanceof DisconnectedScreen), "connection is not refused or dropped");
             if (client.level == null || client.player == null || monitor().view().role() != Role.JOIN) return false;
+            if (!"1".equals(System.getenv(LEAVE_ORDER_TO_CHANCE))) held[0] = holdConnection(client);
             put(directory, GUEST_IS_BACK, invite.get());
             return true;
         });
         long[] told = {0};
+        // The ticks on which the helper's reason had reached the mod with the world still up.
+        int[] early = {0};
         step.accept("the guest leaves the world as soon as the host stops sharing", () -> {
             if (!holds(directory, HOST_IS_STOPPING, invite.get())) {
                 check(client.level != null, "still in the world while the host is sharing");
@@ -308,21 +320,65 @@ final class QualitySmoke {
             long waited = System.currentTimeMillis() - modified(directory.resolve(HOST_IS_STOPPING));
             // Minecraft gives up on a silent connection after 30 seconds; this must not be that.
             check(waited < 10_000, "the guest is told within 10 seconds, not left to time out");
-            if (client.level != null || !(client.screen instanceof DisconnectedScreen)) return false;
+            if (client.level != null) {
+                if (!McLinkClient.state().isRunning()) {
+                    // Minecraft clears its toasts on the way out of a world.
+                    check(!failureToastIsUp(client), "the reason is not shown in the world, where leaving would wipe it");
+                    if (++early[0] == 3 && held[0] != null) held[0].countDown();
+                }
+                return false;
+            }
+            if (!(client.screen instanceof DisconnectedScreen)) return false;
             Component toast = Notices.lastToast();
             if (toast == null || McLinkClient.state().isRunning()) return false;
             check(toast.getString().equals("The host stopped sharing this world."), "the toast gives the reason: " + toast.getString());
-            LOG.info("guest was out of the world and told why {} ms after the host pressed Stop Sharing", waited);
+            check(failureToastIsUp(client), "the toast is up on the screen that follows the world");
+            LOG.info("guest was out of the world and told why {} ms after the host pressed Stop Sharing; the helper's reason"
+                    + " arrived {}", waited, early[0] > 0 ? early[0] + " ticks before Minecraft left the world" : "after Minecraft left the world");
             told[0] = System.nanoTime();
             return true;
         });
         // A toast slides in from the edge of the window; the picture is of the whole of it.
-        step.accept("the toast has slid in", () -> System.nanoTime() - told[0] > 2_000_000_000L);
+        step.accept("the toast has slid in and is still up", () -> {
+            if (System.nanoTime() - told[0] <= 2_000_000_000L) return false;
+            check(failureToastIsUp(client), "the toast is still up two seconds later");
+            return true;
+        });
         screenshot.accept("host-stopped");
         step.accept("the host is told that the guest saw it", () -> {
             put(directory, GUEST_WAS_TOLD, invite.get());
             return true;
         });
+    }
+
+    /** Whether the mod's failure toast is showing or waiting its turn to. */
+    private static boolean failureToastIsUp(Minecraft client) {
+        return client.getToasts().getToast(SystemToast.class, Notices.FAILURE_TOAST) != null;
+    }
+
+    /**
+     * Keeps Minecraft from noticing that its connection to the host has closed, by keeping the
+     * thread that reads it busy until the returned latch is released. The helper's reason for
+     * the end of the session then reaches the mod while the player is still in the world,
+     * which left to chance happens in about one round in four. The thread is let go after 10
+     * seconds whatever happens: the host's server gives up on a client that is silent for 15.
+     */
+    private static CountDownLatch holdConnection(Minecraft client) {
+        CountDownLatch release = new CountDownLatch(1);
+        try {
+            Field channel = Connection.class.getDeclaredField("channel");
+            channel.setAccessible(true);
+            ((Channel) channel.get(client.getConnection().getConnection())).eventLoop().execute(() -> {
+                try {
+                    if (!release.await(10, TimeUnit.SECONDS)) LOG.warn("the game's connection was let go before the host stopped");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            throw new AssertionError("could not hold the game's connection", e);
+        }
+        return release;
     }
 
     /** Whether a file that one client leaves for the other is there and belongs to this session. */
