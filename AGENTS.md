@@ -203,7 +203,10 @@ starting the helper. Keep the two in agreement:
   members, a version of at least 1 and an address that starts with `tc`. Anything else is
   `malformed`.
 - A rejection never repeats what was rejected: not in an error, not in the log, and not in
-  the sentence on the join screen, which hides the text it is about.
+  the sentence on the join screen, which hides the text it is about. That covers decoded
+  fields such as the relay region, and errors from libraries that read invitation content:
+  Tailcat's address parser quotes numbers it decoded, so the helper reports its own fixed
+  sentence instead of wrapping that error.
 - Both sides refuse text longer than 8192 UTF-16 code units before normalising or parsing
   it. That is also the join field's limit, so what is checked is what the field holds.
 - The JSON inside an `mcl1_` code is read by a hand-written reader (`legacy.go`,

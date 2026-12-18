@@ -74,9 +74,10 @@ func guestAddr(ctx context.Context, code string, source relaySource) (string, ta
 	if inv.Version == invite.LegacyVersion {
 		addr := tailcat.Addr(inv.Tailcat)
 		// A client defers validation until its first dial. Reject a malformed address
-		// before the local listener is reported as ready to Minecraft.
+		// before the local listener is reported as ready to Minecraft. Tailcat's error
+		// quotes values it decoded from the address, so it is not passed on.
 		if _, err := tailcat.ParseAddr(addr); err != nil {
-			return "invalid_invite", "", fmt.Errorf("parse Tailcat address: %w", err)
+			return "invalid_invite", "", errors.New("the invitation does not hold a usable Tailcat address")
 		}
 		return "", addr, nil
 	}
@@ -93,12 +94,12 @@ func guestAddr(ctx context.Context, code string, source relaySource) (string, ta
 	case !listed && live:
 		// The current map is the authority on which regions exist, so the code is wrong
 		// or was made for a region that has since been removed.
-		return "invalid_invite", "", fmt.Errorf("the relay map has no region %d, which the invitation names", id)
+		return "invalid_invite", "", errors.New("the relay map does not list the relay region the invitation names")
 	case !listed:
 		// The built-in map may be older than the region the host chose.
-		return "derp_unreachable", "", fmt.Errorf("the relay map could not be downloaded, and the built-in copy lacks the host's relay region %d", id)
+		return "derp_unreachable", "", errors.New("the relay map could not be downloaded, and the built-in copy lacks the host's relay region")
 	case !usableRegion(id, region):
-		return "derp_unreachable", "", fmt.Errorf("the relay map lists no usable relay in the host's region %d", id)
+		return "derp_unreachable", "", errors.New("the relay map lists no usable relay in the host's region")
 	}
 	info := tailcat.ConnInfo{
 		ServerPublic:      tailcat.NodePublic{NodePublic: key.NodePublicFromRaw32(mem.B(inv.NodeKey[:]))},
@@ -110,7 +111,8 @@ func guestAddr(ctx context.Context, code string, source relaySource) (string, ta
 	// first two relays, so they have to be ones that can be used.
 	addr, err := info.Addr().Resolve(ctx, &tailcfg.DERPMap{Regions: map[tailcfg.DERPRegionID]*tailcfg.DERPRegion{id: withUsableNodes(region)}})
 	if err != nil {
-		return "helper_failed", "", fmt.Errorf("build the host's address: %w", err)
+		// Tailcat's error may name the region, which came from the invitation.
+		return "helper_failed", "", errors.New("the host's address could not be built from the relay map")
 	}
 	return "", addr, nil
 }
