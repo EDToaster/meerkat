@@ -21,13 +21,10 @@ public final class HelperSessions implements AutoCloseable {
 
     /** One run of the helper, from its start until it is stopped or fails. */
     public static final class Attempt {
-        private final Runnable onEnd;
         private HelperProcess process;
         private CompletableFuture<HelperEvent> ready;
 
-        private Attempt(Runnable onEnd) {
-            this.onEnd = onEnd;
-        }
+        private Attempt() {}
 
         /**
          * Completes with the helper's ready event. Fails with the reason the helper could not
@@ -49,20 +46,15 @@ public final class HelperSessions implements AutoCloseable {
         this.startupTimeout = startupTimeout;
     }
 
-    /**
-     * Stops the current attempt, if any, and starts a new one.
-     *
-     * @param onEnd runs exactly once, when the attempt stops being the current one for any reason
-     */
-    public synchronized Attempt start(List<String> arguments, Runnable onEnd) throws IOException {
+    /** Stops the current attempt, if any, and starts a new one. */
+    public synchronized Attempt start(List<String> arguments) throws IOException {
         stop();
-        Attempt attempt = new Attempt(onEnd);
+        Attempt attempt = new Attempt();
         current = attempt;
         try {
             attempt.process = launcher.start(arguments, event -> onEvent(attempt, event));
         } catch (IOException | RuntimeException e) {
             current = null;
-            onEnd.run();
             throw e;
         }
         attempt.ready = attempt.process.ready(startupTimeout).whenComplete((event, error) -> {
@@ -112,7 +104,6 @@ public final class HelperSessions implements AutoCloseable {
     private void end(Attempt attempt) {
         current = null;
         attempt.process.close();
-        attempt.onEnd.run();
     }
 
     private void onEvent(Attempt attempt, HelperEvent event) {

@@ -109,7 +109,15 @@ remembers what the current attempt is for and is called on the render thread onl
 
 `ScreenState.share` reuses the attempt that is sharing, or starting to share, the open
 world, so opening the share screen again never drops guests or changes the invitation. A
-new attempt starts only after `stop` or a failure.
+new attempt starts only after `stop` or a failure. A share that fails before any helper
+runs (no helper for the platform, a launch the OS refuses, a world that cannot be
+published) returns a future that has already failed, and is logged by the same callback as
+a failure that arrives later.
+
+With `MCLINK_DEV_OFFLINE_AUTH=1`, sharing switches the integrated server's authentication
+off. `ScreenState` remembers the earlier setting with the host attempt and puts it back on
+the render thread when it forgets that attempt, which it does before the next attempt
+reads the setting. The helper's threads never touch the server.
 
 ### Failures
 
@@ -141,10 +149,15 @@ dying) ends the attempt and is queued by `HelperSessions`; `ScreenState.tick` co
 A host gets a toast. For a joiner, `JoinWatch` decides: in a world, a toast; still
 connecting, Minecraft's disconnect screen is replaced by one with the translated message in
 place of vanilla's network error, with the same parent screen. Only a failure of that same
-attempt can replace the screen. Any other disconnect screen (a kick, a refused login)
-keeps Minecraft's reason, and the join helper is stopped 40 ticks after it appears. The
-helper keeps running after it reports `host_unreachable`; the mod stops it. Stopping an
-attempt on purpose cancels its future, and a cancellation is never shown.
+attempt can replace the screen, and only a screen whose reason is one of Minecraft's own
+network errors (`disconnect.endOfStream`, `disconnect.timeout`, `disconnect.genericReason`).
+Any other disconnect screen (a kick, a ban, a whitelist refusal) keeps the reason the
+server sent; a helper failure that arrives while it is up is a toast. The join helper is
+stopped 40 ticks after a disconnect screen appears. The helper keeps running after it
+reports `host_unreachable`; the mod stops it. Stopping an attempt on purpose cancels its
+future, and a cancellation is never shown. That includes a join that is stopped or replaced
+after its helper is ready and before Minecraft has begun to connect: `JoinWatch` cancels
+the future the join screen waits on, so nothing waits forever.
 
 To add a code: return or send it from the helper (or throw a `HelperFailure` with it in the
 mod), add the constant and its entry to `ErrorMessages`, add the text to `en_us.json`, and

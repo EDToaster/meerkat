@@ -41,35 +41,13 @@ public final class ScreenState implements AutoCloseable {
      */
     public CompletableFuture<String> share(Minecraft client) {
         IntegratedServer server = client.getSingleplayerServer();
-        if (server == null) {
-            return CompletableFuture.failedFuture(
-                    new HelperFailure(ErrorMessages.PUBLISH_FAILED, "No integrated server is running"));
-        }
         if (hosting != null && hosting.server == server && sessions.isCurrent(hosting.attempt)) {
             return hosting.invite;
         }
-        boolean previousOnlineMode = server.usesAuthentication();
-        enableDevelopmentOfflineAuth(server);
-        int port = ((IntegratedServerAccessor) server).mclink$getLanPort();
-        if (port <= 0) {
-            port = HttpUtil.getAvailablePort();
-            if (!server.publishServer(server.getDefaultGameType(), false, port)) {
-                server.setUsesAuthentication(previousOnlineMode);
-                return CompletableFuture.failedFuture(
-                        new HelperFailure(ErrorMessages.PUBLISH_FAILED, "Minecraft could not publish this world"));
-            }
-        }
-        HelperSessions.Attempt attempt;
-        try {
-            attempt = sessions.start(List.of("host", "--target", "127.0.0.1:" + port),
-                    () -> server.setUsesAuthentication(previousOnlineMode));
-        } catch (IOException | RuntimeException e) {
-            return CompletableFuture.failedFuture(e);
-        }
-        CompletableFuture<String> invite = attempt.ready().thenApply(HelperEvent::invite);
-        hosting = new Hosting(attempt, server, invite);
+        CompletableFuture<String> invite = startSharing(server);
         // Every open share screen shows the failure itself. This reports it once, to the log
-        // and to a player who has closed the screen while sharing was still starting.
+        // and to a player who has closed the screen while sharing was still starting. A start
+        // that failed at once is reported the same way, before this method returns.
         invite.whenComplete((value, error) -> client.execute(() -> {
             if (error != null) {
                 Notices.failure(error).ifPresent(message -> {
@@ -80,15 +58,53 @@ public final class ScreenState implements AutoCloseable {
         return invite;
     }
 
-    /**
-     * Starts a helper for {@code invitation} and connects Minecraft through it. The result
-     * completes once Minecraft has begun connecting, and fails with the reason when the helper
-     * does not get that far.
-     */
-    public CompletableFuture<Void> join(Minecraft client, Screen parent, String invitation) {
+    /** Starts a host attempt. The result has already failed when no helper could be started. */
+    private CompletableFuture<String> startSharing(IntegratedServer server) {
+        if (server == null) {
+            return CompletableFuture.failedFuture(
+                    new HelperFailure(ErrorMessages.PUBLISH_FAILED, "No integrated server is running"));
+        }
+        // An attempt that is being replaced gives back the authentication setting before it is read here.
+        forgetHosting();
+        boolean onlineMode = server.usesAuthentication();
+        boolean overridden = enableDevelopmentOfflineAuth(server);
+        int port = ((IntegratedServerAccessor) server).mclink$getLanPort();
+        if (port <= 0) {
+            port = HttpUtil.getAvailablePort();
+            if (!server.publishServer(server.getDefaultGameType(), false, port)) {
+                if (overridden) server.setUsesAuthentication(onlineMode);
+                return CompletableFuture.failedFuture(
+                        new HelperFailure(ErrorMessages.PUBLISH_FAILED, "Minecraft could not publish this world"));
+            }
+        }
         HelperSessions.Attempt attempt;
         try {
-            attempt = sessions.start(List.of("join", "--invite", invitation.trim()), () -> {});
+            attempt = sessions.start(List.of("host", "--target", "127.0.0.1:" + port));
+        } catch (IOException | RuntimeException e) {
+            if (overridden) server.setUsesAuthentication(onlineMode);
+            return CompletableFuture.failedFuture(e);
+        }
+        CompletableFuture<String> invite = attempt.ready().thenApply(HelperEvent::invite);
+        hosting = new Hosting(attempt, server, invite, overridden ? onlineMode : null);
+        return invite;
+    }
+
+    /**
+     * Starts a helper for {@code invitation} and connects Minecraft through it. The result
+     * completes once Minecraft has begun connecting, fails with the reason when the helper
+     * does not get that far, and is cancelled when the attempt is stopped first.
+     */
+    public CompletableFuture<Void> join(Minecraft client, Screen parent, String invitation) {
+        if (joining != null) {
+            // The join this one replaces is settled first, so that nobody is left waiting on it.
+            deliverFailures(client);
+            sessions.stop(joining.attempt());
+            joining.abandon(client);
+            joining = null;
+        }
+        HelperSessions.Attempt attempt;
+        try {
+            attempt = sessions.start(List.of("join", "--invite", invitation.trim()));
         } catch (IOException | RuntimeException e) {
             return CompletableFuture.failedFuture(e);
         }
@@ -104,29 +120,23 @@ public final class ScreenState implements AutoCloseable {
                 watch.connecting(client.screen);
                 connecting.complete(null);
             }
-            // Otherwise the attempt was cancelled or failed just after its helper became ready.
-            // Minecraft must not connect through it, and the watch reports a failure.
+            // Otherwise the attempt was stopped or failed just after its helper became ready.
+            // Minecraft must not connect through it, and the watch ends the wait.
         }));
         return connecting;
     }
 
     public void tick(Minecraft client) {
         if (hosting != null && !sessions.isCurrent(hosting.attempt)) {
-            hosting = null;
+            forgetHosting();
         } else if (hosting != null && (!client.hasSingleplayerServer()
                 || client.getSingleplayerServer() != hosting.server || !hosting.server.isRunning())) {
             sessions.stop(hosting.attempt);
-            hosting = null;
+            forgetHosting();
         }
         // Read before the failures are taken: an attempt that fails queues its failure first.
         boolean joinEnded = joining != null && !sessions.isCurrent(joining.attempt());
-        for (HelperSessions.Ended ended = sessions.takeEnded(); ended != null; ended = sessions.takeEnded()) {
-            if (joining != null && ended.attempt() == joining.attempt()) {
-                joining.failed(ended.failure());
-            } else {
-                Notices.toast(client, Notices.failure(ended.failure()));
-            }
-        }
+        deliverFailures(client);
         if (joining != null && joining.tick(client, sessions, joinEnded)) {
             joining = null;
         }
@@ -134,6 +144,7 @@ public final class ScreenState implements AutoCloseable {
 
     public void stop() {
         sessions.stop();
+        forgetHosting();
     }
 
     /** Whether a helper is sharing this world or carrying a joined one. */
@@ -144,14 +155,43 @@ public final class ScreenState implements AutoCloseable {
     @Override
     public void close() {
         sessions.close();
+        forgetHosting();
     }
 
-    private void enableDevelopmentOfflineAuth(IntegratedServer server) {
-        if (platform.isDevelopmentEnvironment()
-                && "1".equals(System.getenv("MCLINK_DEV_OFFLINE_AUTH"))) {
-            server.setUsesAuthentication(false);
+    /** Hands each failure of a working attempt to the join it belongs to, or shows it as a toast. */
+    private void deliverFailures(Minecraft client) {
+        for (HelperSessions.Ended ended = sessions.takeEnded(); ended != null; ended = sessions.takeEnded()) {
+            if (joining != null && ended.attempt() == joining.attempt()) {
+                joining.failed(ended.failure());
+            } else {
+                Notices.toast(client, Notices.failure(ended.failure()));
+            }
         }
     }
 
-    private record Hosting(HelperSessions.Attempt attempt, IntegratedServer server, CompletableFuture<String> invite) {}
+    /**
+     * Forgets the host attempt. If sharing switched the server's authentication off, the
+     * setting it had is put back here, on the thread that read it, and not by the helper's
+     * threads, so that the next attempt reads the real setting.
+     */
+    private void forgetHosting() {
+        if (hosting != null && hosting.onlineModeBefore != null) {
+            hosting.server.setUsesAuthentication(hosting.onlineModeBefore);
+        }
+        hosting = null;
+    }
+
+    /** Switches authentication off for a development run that asks for it, and says whether it did. */
+    private boolean enableDevelopmentOfflineAuth(IntegratedServer server) {
+        if (platform.isDevelopmentEnvironment()
+                && "1".equals(System.getenv("MCLINK_DEV_OFFLINE_AUTH"))) {
+            server.setUsesAuthentication(false);
+            return true;
+        }
+        return false;
+    }
+
+    /** @param onlineModeBefore the server's authentication setting before sharing switched it off, or null if it did not */
+    private record Hosting(HelperSessions.Attempt attempt, IntegratedServer server, CompletableFuture<String> invite,
+                           Boolean onlineModeBefore) {}
 }

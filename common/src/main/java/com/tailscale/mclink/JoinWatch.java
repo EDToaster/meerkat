@@ -1,11 +1,14 @@
 package com.tailscale.mclink;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -14,14 +17,18 @@ import java.util.concurrent.CompletableFuture;
  *
  * <p>Minecraft reports a connection the helper could not carry as a raw network error on its
  * disconnect screen. When this attempt's helper reports why within a short time of that
- * screen, the screen is replaced by one that gives the helper's reason. Every other
- * disconnect screen, such as a kick or a refused login, is left as Minecraft made it.
+ * screen, the screen is replaced by one that gives the helper's reason. A disconnect screen
+ * with any other reason, such as a kick, a ban or a whitelist refusal that the server sent,
+ * is left as Minecraft made it, whatever happens to the helper afterwards.
  */
 final class JoinWatch {
     /** How long the helper is kept after Minecraft's disconnect screen, in case it explains the disconnect. */
     static final int DISCONNECT_GRACE_TICKS = 40;
     /** How long a failure waits for Minecraft's disconnect screen before it is shown as a toast. */
     static final int FAILURE_WAIT_TICKS = 60;
+    /** The reasons Minecraft gives when the connection itself broke and the server said nothing. */
+    private static final Set<String> NETWORK_ERRORS =
+            Set.of("disconnect.endOfStream", "disconnect.timeout", "disconnect.genericReason");
 
     private final HelperSessions.Attempt attempt;
     private final Screen parent;
@@ -55,6 +62,18 @@ final class JoinWatch {
     }
 
     /**
+     * Settles an attempt that was stopped to make way for another. Whoever waits for it to
+     * start is told, and a failure that has not been shown yet is not lost.
+     */
+    void abandon(Minecraft client) {
+        if (failure == null) {
+            started.cancel(false);
+        } else if (!started.completeExceptionally(failure)) {
+            Notices.toast(client, Notices.failure(failure));
+        }
+    }
+
+    /**
      * Call once per client tick.
      *
      * @param ended whether the attempt had stopped being the current one before this tick's failures were collected
@@ -69,7 +88,17 @@ final class JoinWatch {
             return showFailure(client, disconnected);
         }
         if (ended) {
-            // Stopped on purpose, or failed to start, which the join screen shows.
+            // Stopped on purpose, or failed to start. The join screen learns of a start that
+            // failed or was cancelled from the ready future. An attempt stopped after its
+            // helper was ready and before Minecraft began connecting has nobody else to end
+            // the wait, so it is cancelled here.
+            CompletableFuture<HelperEvent> ready = attempt.ready();
+            if (!ready.isDone()) {
+                return false;
+            }
+            if (!ready.isCompletedExceptionally()) {
+                started.cancel(false);
+            }
             return true;
         }
         if (client.level != null) {
@@ -92,7 +121,7 @@ final class JoinWatch {
             started.completeExceptionally(failure);
             return true;
         }
-        if (!enteredWorld && disconnected) {
+        if (!enteredWorld && disconnected && showsNetworkError(client.screen)) {
             Component message = Notices.failure(failure);
             client.setScreen(new DisconnectedScreen(parent, CommonComponents.CONNECT_FAILED, message));
             return true;
@@ -103,5 +132,12 @@ final class JoinWatch {
         }
         Notices.toast(client, Notices.failure(failure));
         return true;
+    }
+
+    /** Whether a disconnect screen gives one of Minecraft's own network errors as its reason. */
+    private static boolean showsNetworkError(Screen screen) {
+        return screen.children().stream().anyMatch(child -> child instanceof AbstractWidget widget
+                && widget.getMessage().getContents() instanceof TranslatableContents reason
+                && NETWORK_ERRORS.contains(reason.getKey()));
     }
 }
