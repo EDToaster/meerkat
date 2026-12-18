@@ -16,45 +16,25 @@ encryption.
 
 ## How a connection works
 
-The host helper picks a relay from the [Tailcat DERP map](https://tailcat.dev/derpmap.json).
-The host shares an invitation code out of band. It names the relay region, and
-the guest's helper looks that region's servers up in the same map. Both helpers
-carry a copy of the map from when they were built and fall back to it if the
-download fails, so neither side needs the map server to be up. Treat the
-invitation as a secret: it also contains the secret that the session's WireGuard
-pre-shared key is derived from, and it stays valid until the host
-[resets it](#permanent-codes).
+![The host sends the guest a private invitation. Each Minecraft instance talks to a local helper. The helpers connect through DERP, then switch to direct UDP when possible.](docs/connection.svg)
 
-```mermaid
-sequenceDiagram
-    participant W as Host world
-    participant H as Host helper
-    participant R as Tailscale DERP
-    participant G as Guest helper
-    participant C as Guest Minecraft
-    H->>R: Connect to the selected region
-    H-->>G: Player shares the invitation code
-    C->>G: Connect to the local TCP listener
-    G->>R: MEOW
-    R->>H: Introduce guest
-    H->>R: MEOWED
-    R->>G: Acknowledge guest
-    Note over H,G: WireGuard starts via DERP while peers probe UDP paths
-    G->>H: Open virtual TCP port 25565 inside the tunnel
-    H->>W: Connect to the world's local LAN port
-    alt Direct UDP works
-        G<<->>H: Encrypted game traffic over UDP
-        Note over H,G: DERP stays available for fallback
-    else No usable direct path
-        G<<->>R: Encrypted game traffic
-        R<<->>H: Forward encrypted packets
-    end
-```
+1. **Invite.** The host helper picks a relay from the [Tailcat DERP map](https://tailcat.dev/derpmap.json).
+   The host shares the invitation code privately. It names the relay region
+   and contains the secret used to derive the WireGuard pre-shared key.
+   The code stays valid until the host [resets it](#permanent-codes).
+2. **Connect.** The guest helper looks up the region in the same map. Both
+   helpers have a built-in copy if the download fails. The guest sends a
+   `MEOW` through the relay and waits for the host's `MEOWED` reply before
+   opening a local TCP listener for Minecraft.
+3. **Play.** When Minecraft connects to that listener, the guest helper opens
+   a stream to virtual TCP port `25565` inside the WireGuard tunnel. The host
+   helper forwards it to the world's local LAN port. The helpers switch to
+   direct UDP when possible and fall back to DERP when needed. Both paths
+   carry encrypted traffic.
 
-New peers need DERP for the initial handshake. An established direct path
-can keep carrying game traffic during a relay outage, but a relayed path
-cannot. Routes can change during play. A helper's `ready` event means local
-setup succeeded, not that a peer has connected. See the
+During a relay outage, an established direct connection can keep working,
+but relayed connections and new handshakes need DERP. A helper's `ready`
+event doesn't mean a player has joined the world. See the
 [Tailcat v0.8.0 connection flow](https://github.com/tailscale/tailcat/blob/v0.8.0/README.md#connection-flow).
 
 ## Demo

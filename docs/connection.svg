@@ -1,0 +1,209 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1080" height="640" viewBox="0 0 1080 640" role="img" aria-labelledby="title desc">
+  <title id="title">How Meerkat connects a Minecraft world and a guest</title>
+  <desc id="desc">The host privately shares an invitation code with the guest. Each game talks to
+    a local Go helper. The helpers meet through a DERP relay and move their WireGuard tunnel
+    to direct UDP when possible. The relay remains available as a fallback.</desc>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#151d38"/>
+      <stop offset=".29" stop-color="#223456"/>
+      <stop offset=".49" stop-color="#101c31"/>
+      <stop offset="1" stop-color="#0c1425"/>
+    </linearGradient>
+    <radialGradient id="firelight">
+      <stop stop-color="#ffa54c" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#ff7e30" stop-opacity="0"/>
+    </radialGradient>
+    <g id="star" fill="#b6d6fa">
+      <path d="M-1.5-6h3v4.5H6v3h-4.5V6h-3V1.5H-6v-3h4.5z"/>
+    </g>
+    <g id="cloud" fill="#40577a">
+      <path d="M0 0h5v-2h4v-2h9v2h4v1h6v2H0z"/>
+      <path fill="#2e4468" d="M0 1h28v1H0z"/>
+    </g>
+    <!-- Scenery is drawn on a four-pixel grid. -->
+    <g id="island">
+      <path fill="#29334b" d="M-37 0h74v5h-3v3h-5v3h-5v2h-7v3h-5v2H5v3h-8v-2h-9v-3h-7v-2h-5v-4h-7V7h-4V4h-2z"/>
+      <path fill="#48546b" d="M-32 5h58v4h-4v2h-8v3H7v2H2v3h-5v-2h-8v-3h-8v-2h-4V9h-6V7h-3z"/>
+      <path fill="#647185" d="M-24 8h5v2h-5zm8 1h3v3h-3zm7 4h5v2h-5zm10-3h5v4H1zm12-1h3v2h-3zm-16 7h2v2h-2z"/>
+      <path fill="#343b53" d="M-20 7h3v2h-3zm10 1h5v3h-5zm9 5h2v3h-2zm10-2h4v3H9zM5 7h7v2H5zm14 0h4v4h-4z"/>
+      <path fill="#704c45" d="M-36 1h72v4h-4v2h-7v2h-8V7h-5v2H7V6H1v4h-6V8h-7V7h-7v2h-7V7h-6V5h-4z"/>
+      <path fill="#996346" d="M-33 3h8v3h-8zm12 1h6v2h-6zm10-1h10v4h-10zm14 0h7v2H3zm12 1h10v2H15zm13-1h5v2h-5z"/>
+      <path fill="#bc8050" d="M-30 3h4v1h-4zm7 3h3v2h-3zm14-2h4v2h-4zM3 3h2v2H3zm15 3h3v2h-3zm10-3h2v1h-2z"/>
+      <path fill="#2a774c" d="M-37 0h74v3h-5v1h-6V3h-5v1h-4V3h-4v2h-3V3H1v1h-5V3h-9v2h-3V3h-8v1h-5V3h-5v1h-3z"/>
+      <path fill="#65af50" d="M-37 0h74v2H27V1h-5v1H6v1H2V2h-9V1h-3v1h-9v1h-4V2h-14z"/>
+      <path fill="#aed75d" d="M-37-1h74v2h-7V0h-6v1H11V0H8v1H-5V0h-7v1h-15V0h-5v1h-5z"/>
+      <path fill="#418958" d="M-31 3h1v6h-1zm2 2h1v2h-1zm50-2h1v7h-1zm2 3h1v2h-1z"/>
+      <path fill="#71b768" d="M-32 6h2v1h-2zm52 1h2v1h-2zm1 3h1v2h-1z"/>
+    </g>
+    <g id="grass">
+      <path fill="#6dac54" d="M-2 0v-2h1v1h1v-3h1v3h1v-1h1v2z"/>
+    </g>
+    <g id="pine">
+      <path fill="#744841" d="M-2 0v-19h4V0z"/>
+      <path fill="#a96b43" d="M-1 0v-7h1v7z"/>
+      <path fill="#125053" d="M-1-29h2v4h2v3h2v3H3v2h3v3h2v2H5v2h3v2h2v3H4v1h-8v-1h-6v-3h2v-2h3v-2h-3v-2h2v-3h3v-2h-2v-3h2v-3h2z"/>
+      <path fill="#21806a" d="M-1-29h2v5h2v3h2v1H0v2h3v2h2v2h2v1H0v2h4v2h3v2h2v1H0v1h-4v-1h-6v-2h2v-2h3v-2h-3v-2h2v-3h3v-2h-2v-3h2v-3h2z"/>
+      <path fill="#52b379" d="M-1-29h2v3h-2zm-2 4h3v3h-3zm-2 3h3v2h-3zm2 4h3v2h-3zm-3 2h3v2h-3zm-2 2h2v1h-2zm4 3h3v2h-3zm-4 2h4v2h-4zm-2 2h2v1h-2z"/>
+    </g>
+    <g id="window">
+      <path fill="#542f2c" d="M0 0h7v7H0z"/>
+      <path fill="#ffb83c" d="M1 1h5v5H1z"/>
+      <path fill="#fff29c" d="M1 1h5v3H1z"/>
+      <path fill="#ae5530" d="M3 1h1v5H3zM1 3h5v1H1z"/>
+      <path fill="#ffc271" d="M-1 7h9v1h-9z"/>
+    </g>
+    <g id="cottage">
+      <path fill="#795254" d="M6-18v-11h5v11z"/>
+      <path fill="#b77b63" d="M5-30h7v2H5zm1 3h3v2H6zm3 2h2v2H9z"/>
+      <path fill="#afcadc" opacity=".55" d="M7-32h3v-2H7zm2-4h5v-2H9z"/>
+      <path fill="#88462e" d="M-16 0v-14h32V0z"/>
+      <path fill="#ce8043" d="M-14-13h28v12h-28z"/>
+      <path fill="#ac5a34" d="M-14-10h28v1h-28zm0 4h28v1h-28zm0 4h28v1h-28z"/>
+      <path fill="#603536" d="M-16-13h2V0h-2zm30 0h2V0h-2zM-5-12H5V0H-5z"/>
+      <path fill="#ad5b2d" d="M-3-10h6V0h-6z"/>
+      <path fill="#ef9140" d="M-2-9h4v4h-4z"/>
+      <path fill="#ffe27c" d="M-2-9h4v3h-4zm3 6h1v1H1z"/>
+      <use xlink:href="#window" x="-13" y="-11"/>
+      <use xlink:href="#window" x="6" y="-11"/>
+      <path fill="#5b3440" d="M-19-12v-3h3v-3h3v-3h3v-3h3v-3H7v3h3v3h3v3h3v3h3v3z"/>
+      <path fill="#ad4235" d="M-19-14v-2h3v-3h3v-3h3v-3h3v-3H7v3h3v3h3v3h3v3h3v2z"/>
+      <path fill="#e06339" d="M-19-16h35v1h-35zm3-3h29v1h-29zm3-3h23v1h-23zm3-3H7v1h-17zm3-3H7v2H-7z"/>
+      <path fill="#ff9951" d="M-19-16h3v2h-3zm3-3h3v3h-3zm3-3h3v3h-3zm3-3h3v3h-3zm3-3h8v2h-8z"/>
+      <path fill="#ffc16a" d="M-4-15v-5h2v-2h4v2h2v5z"/>
+      <path fill="#61343b" d="M-3-15v-4h2v-2h2v2h2v4z"/>
+      <path fill="#ffeb81" d="M-1-18h2v3h-2z"/>
+      <path fill="#b89778" d="M-5-1H5v2H-5z"/>
+    </g>
+    <g id="camp">
+      <path fill="#a35638" d="M-16 0v-3h2v-3h2v-3h2v-3h2v-3h2v-3h2v-3h13v3h2v3h2v3h2v3h2v3h2v3h2v3z"/>
+      <path fill="#dc8740" d="M-4-21H9v3h2v3h2v3h2v3h2v3h2v3h2v2H8v-2H6v-3H4v-3H2v-3H0v-3h-2v-3h-2z"/>
+      <path fill="#ffbf59" d="M-16 0v-3h2v-3h2v-3h2v-3h2v-3h2v-3h2v-3h2v3h2v3h2v3h2v3h2v3h2v3h2v3z"/>
+      <path fill="#402d3b" d="M-11 0v-3h2v-3h2v-3h2v-3h2v-3h1v3h2v3h2v3h2v3h2v3z"/>
+      <path fill="#ffdf76" d="M-16-3h2v3h-2zm2-3h2v3h-2zm2-3h2v3h-2zm2-3h2v3h-2zm2-3h2v3h-2zm2-3h2v3h-2zm2-3H9v1H-4z"/>
+      <path fill="#763f2f" d="M-6-22h2v3h-2zm4 0h2v3h-2zM10-2h11v2H10z"/>
+      <path fill="#cd5840" d="M-9-2h9v2h-9z"/>
+      <path fill="#ffe4b7" d="M0-2h3v2H0z"/>
+    </g>
+    <g id="chip" fill="#95caff">
+      <path d="M6 0h4v5h4V0h4v5h4V0h4v5h2v2h5v4h-5v4h5v4h-5v4h5v4h-5v2h-2v5h-4v-5h-4v5h-4v-5h-4v5H6v-5H4v-2h-5v-4h5v-4h-5v-4h5v-4h-5V7h5V5h2z"/>
+      <path fill="#274973" d="M7 8h18v18H7z"/>
+      <path d="M11 12h10v10H11z"/>
+    </g>
+  </defs>
+
+  <rect width="1080" height="640" rx="20" fill="url(#sky)"/>
+  <g shape-rendering="crispEdges">
+    <g fill="#8daacf">
+      <path d="M45 48h4v4h-4zm108-22h3v3h-3zm152 25h4v4h-4zm77-19h3v3h-3zm73 29h3v3h-3zm142-33h4v4h-4zm78 19h3v3h-3zm115-16h3v3h-3zm109 39h4v4h-4zm121-18h3v3h-3z"/>
+      <path d="M52 119h3v3h-3zm292 33h4v4h-4zm82 52h3v3h-3zm145-25h3v3h-3zm163-42h4v4h-4zm283-18h4v4h-4z"/>
+    </g>
+    <use xlink:href="#star" x="102" y="52"/>
+    <use xlink:href="#star" x="338" y="81"/>
+    <use xlink:href="#star" x="504" y="36"/>
+    <use xlink:href="#star" x="744" y="55"/>
+    <use xlink:href="#star" x="911" y="34"/>
+    <g transform="scale(4)">
+      <use xlink:href="#cloud" x="4" y="24" opacity=".62"/>
+      <use xlink:href="#cloud" x="67" y="30" opacity=".5"/>
+      <use xlink:href="#cloud" x="110" y="53" opacity=".32"/>
+      <use xlink:href="#cloud" x="159" y="46" opacity=".5"/>
+      <use xlink:href="#cloud" x="198" y="22" opacity=".48"/>
+      <use xlink:href="#cloud" x="239" y="25" opacity=".7"/>
+      <g transform="translate(46 41)">
+        <use xlink:href="#island"/>
+        <use xlink:href="#pine" transform="translate(-26 -1) scale(.86)"/>
+        <use xlink:href="#cottage" x="1" y="-1"/>
+        <use xlink:href="#grass" x="-33" y="-1"/>
+        <use xlink:href="#grass" x="-19" y="-1"/>
+        <use xlink:href="#grass" x="20" y="-1"/>
+        <path fill="#9b623f" d="M23-7h2v6h-2zm8 0h2v6h-2zM21-6h14v2H21z"/>
+        <path fill="#f8b562" d="M21-6h14v1H21z"/>
+        <path fill="#65af50" d="M-23-4h1v3h-1zm44-1h1v4h-1z"/>
+        <path fill="#ff7884" d="M-24-5h3v2h-3zm44-1h3v2h-3z"/>
+      </g>
+      <g transform="translate(224 41)">
+        <use xlink:href="#island" transform="scale(-1 1)"/>
+        <use xlink:href="#pine" transform="translate(27 -1) scale(.74)"/>
+        <use xlink:href="#pine" transform="translate(16 -1) scale(1.15)"/>
+        <use xlink:href="#camp" x="-5" y="-1"/>
+        <use xlink:href="#grass" x="22" y="-1"/>
+        <use xlink:href="#grass" x="32" y="-1"/>
+        <use xlink:href="#grass" x="-35" y="-1"/>
+        <g transform="translate(-27 -1)">
+          <circle cy="-5" r="14" fill="url(#firelight)"/>
+          <path fill="#693832" d="M-5-2H5v2H-5z"/>
+          <path fill="#e59245" d="M-5-2h2v2h-2zm8 0h2v2H3z"/>
+          <path fill="#ff672b" d="M-4-2v-5h2v-4h2v3h2v2h1v-2h1v6z"/>
+          <path fill="#ffdc47" d="M-3-2v-3h2v-3h1v3h2v3zM2-11h1v1H2zm-5-4h1v2h-1zm3-3h1v1H0z"/>
+          <path fill="#fff8b5" d="M-1-2v-3h1v1h1v2z"/>
+        </g>
+      </g>
+    </g>
+  </g>
+
+  <!-- The invitation travels outside the tunnel. -->
+  <g fill="#ffd082">
+    <path stroke="#ffd082" stroke-width="3" stroke-dasharray="6 8" d="M369 92H493M587 92H715"/>
+    <path d="M711 83l15 9-15 9z"/>
+    <path d="M512 72h56v40h-56z"/>
+    <path fill="#ffecb9" d="M516 76h48v32h-48z"/>
+    <path fill="#c77b40" d="M516 80h6v4h6v4h6v4h12v-4h6v-4h6v-4h6v6h-6v4h-6v4h-6v4h-12v-4h-6v-4h-6v-4h-6z"/>
+  </g>
+  <g font-family="Arial, Liberation Sans, sans-serif" text-anchor="middle" fill="#f4f8ff">
+    <text x="540" y="152" font-size="26" font-weight="bold" fill="#ffdb99">Invitation code</text>
+    <g font-size="34" font-weight="bold">
+      <text x="184" y="292">Host world</text>
+      <text x="896" y="292">Guest client</text>
+    </g>
+    <g stroke="#91a7c5" stroke-width="3">
+      <path d="M184 312v70m712-70v70"/>
+      <path fill="#91a7c5" stroke="none" d="M176 320l8-12 8 12zm0 50h16l-8 12zm712-50 8-12 8 12zm0 50h16l-8 12z"/>
+    </g>
+    <g font-size="22" fill="#c7d7ed">
+      <text x="204" y="352" text-anchor="start">Local LAN port</text>
+      <text x="876" y="352" text-anchor="end">Local TCP listener</text>
+    </g>
+
+    <!-- Both routes carry the same encrypted game stream. -->
+    <g fill="#74ebbc">
+      <path stroke="#74ebbc" stroke-width="5" d="M344 428h160m72 0h160"/>
+      <path d="M349 417l-17 11 17 11zm382 0 17 11-17 11z"/>
+      <path d="M525 424v-12h5v-5h20v5h5v12h5v25h-40v-25zm6 0h18v-11h-18z" fill-rule="evenodd"/>
+      <path fill="#155648" d="M536 430h8v7h-2v6h-4v-6h-2z"/>
+      <text x="540" y="388" font-weight="bold" font-size="28">Direct UDP</text>
+    </g>
+    <g fill="#a9b7ff">
+      <path d="M184 484v62q0 20 20 20h145m547-82v62q0 20-20 20H731"
+            fill="none" stroke="#a9b7ff" stroke-width="4" stroke-dasharray="10 8"/>
+      <path d="M175 491l9-15 9 15zm712 0 9-15 9 15zM343 556l16 10-16 10zm394 0-16 10 16 10z"/>
+    </g>
+    <g fill="#182e49" stroke="#466789" stroke-width="2">
+      <rect x="40" y="382" width="288" height="92" rx="14"/>
+      <rect x="752" y="382" width="288" height="92" rx="14"/>
+    </g>
+    <use xlink:href="#chip" x="68" y="411"/>
+    <use xlink:href="#chip" x="780" y="411"/>
+    <g text-anchor="start">
+      <g font-weight="bold" font-size="27">
+        <text x="124" y="423">Host helper</text>
+        <text x="836" y="423">Guest helper</text>
+      </g>
+      <g font-size="21" fill="#bdd5f1">
+        <text x="124" y="452">Tailcat server</text>
+        <text x="836" y="452">Tailcat client</text>
+      </g>
+    </g>
+    <rect x="362" y="520" width="356" height="92" rx="14" fill="#202947" stroke="#6978ac" stroke-width="2"/>
+    <g transform="translate(390 545)">
+      <path fill="#b5c0ff" d="M0 0h44v18H0zm0 24h44v18H0z"/>
+      <path fill="#3c4873" d="M5 5h21v8H5zm0 24h21v8H5z"/>
+      <path fill="#35538a" d="M33 6h6v6h-6zm0 24h6v6h-6z"/>
+    </g>
+    <g text-anchor="start">
+      <text x="454" y="561" font-size="27" font-weight="bold">DERP relay</text>
+      <text x="454" y="590" font-size="21" fill="#ced5ff">Handshake + fallback</text>
+    </g>
+  </g>
+</svg>
