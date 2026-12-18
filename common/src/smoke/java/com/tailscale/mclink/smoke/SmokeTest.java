@@ -1,5 +1,6 @@
 package com.tailscale.mclink.smoke;
 
+import com.tailscale.mclink.HelperFailure;
 import com.tailscale.mclink.JoinRemoteScreen;
 import com.tailscale.mclink.McLinkClient;
 import com.tailscale.mclink.Notices;
@@ -42,6 +43,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 
@@ -53,7 +55,10 @@ import java.util.stream.Stream;
  * <ul>
  *   <li>{@code ui} (default): check both added buttons, create a world, share it and stop sharing,
  *       check that reopening the share screen keeps the session, and check what the player is
- *       told when an invitation is refused, when the helper dies and when the host is gone.</li>
+ *       told when an invitation is refused, when the helper dies and when the host is gone.
+ *       Except on Windows it then swaps in scripts for the helper ({@link FakeHelpers}) to check
+ *       a helper that cannot be launched, a join cancelled just as its helper becomes ready,
+ *       and a login the host's server refuses.</li>
  *   <li>{@code host}: share a world, publish the invitation to {@code $MCLINK_SMOKE_DIR/invite.txt},
  *       wait for a second player and then kick them.</li>
  *   <li>{@code join}: read that invitation, join through the Connect with Meerkat screen, and
@@ -61,6 +66,10 @@ import java.util.stream.Stream;
  *   <li>{@code serve}: share a world, publish the invitation the same way and keep the world up
  *       for real clients until {@code $MCLINK_SMOKE_DIR/stop} appears.</li>
  * </ul>
+ *
+ * <p>The shared directory can be used again without being emptied. A joining client removes
+ * the invitation and its own files when it starts, and a host or server that is running writes
+ * its invitation again, so the invitation a client reads is always that of a world that is up.
  */
 public final class SmokeTest {
     private static final Logger LOG = LoggerFactory.getLogger("mclink/smoke");
@@ -79,6 +88,11 @@ public final class SmokeTest {
     private long ticks;
     private boolean finished;
     private String invite;
+    /** The integrated server's authentication setting before the world was first shared. */
+    private boolean onlineMode;
+    private final FailureLog failures = new FailureLog();
+    private FakeHelpers fakes;
+    private RefusingServer refusing;
 
     private record Step(String name, Duration timeout, BooleanSupplier body) {}
 
@@ -88,6 +102,14 @@ public final class SmokeTest {
         this.role = requested == null || requested.isBlank() ? "ui" : requested;
         String shared = System.getenv("MCLINK_SMOKE_DIR");
         this.directory = Path.of(shared == null || shared.isBlank() ? "smoke" : shared).toAbsolutePath();
+        if (role.equals("join")) {
+            // What an earlier pair of runs left in the shared directory is not taken for this
+            // pair's. The host reads this client's files only once this client is in its
+            // world, and a host that is running puts its invitation back.
+            delete("invite.txt");
+            delete("join.ok");
+            delete("join.kicked");
+        }
     }
 
     /** Call at the end of every client tick. */
@@ -193,6 +215,7 @@ public final class SmokeTest {
                     checkMessage(Notices.lastToast(), "mclink.error.unexpected_exit", "Meerkat stopped unexpectedly. Try again.");
                     checkToastIsQueued(client);
                     check(!McLinkClient.state().isRunning(), "the session has ended");
+                    checkAuthentication(client, false);
                     return true;
                 });
                 pause(30);
@@ -211,10 +234,14 @@ public final class SmokeTest {
                     check(helperPids().isEmpty(), "no helper is left from the session that failed");
                     previous[0] = invite;
                     button(client.screen, "Share with Meerkat").onPress();
-                    check(((ShareScreen) client.screen).invite() == null, "the new session is still starting");
                     helper[0] = helperPid();
+                    // The helper becomes ready whenever it does, possibly between these lines.
+                    // Reopening keeps the attempt whether or not it has an invitation yet.
+                    String shown = ((ShareScreen) client.screen).invite();
                     reopenShareScreen(client);
-                    check(((ShareScreen) client.screen).invite() == null, "the reopened screen is waiting for the same start");
+                    String reopened = ((ShareScreen) client.screen).invite();
+                    check(shown == null || shown.equals(reopened), "an invitation that was already shown is shown again");
+                    check(reopened == null || !reopened.equals(previous[0]), "the session that failed is not shown again");
                     check(helperPid() == helper[0], "reopening did not start another helper");
                     return true;
                 });
@@ -233,6 +260,7 @@ public final class SmokeTest {
                     check(client.screen instanceof PauseScreen, "back on the pause screen");
                     check(!McLinkClient.state().isRunning(), "the helper has been stopped");
                     check(helperPids().isEmpty(), "the helper process is gone");
+                    checkAuthentication(client, false);
                     return true;
                 });
                 step("sharing after Stop Sharing starts a new session", () -> {
@@ -251,6 +279,7 @@ public final class SmokeTest {
                     check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "the helper has been stopped");
                     return true;
                 });
+                planHostFailures(client);
                 step("the world is left", () -> {
                     button(client.screen, "Save and Quit to Title").onPress();
                     return true;
@@ -290,6 +319,7 @@ public final class SmokeTest {
                     check(client.screen == serverList[0], "the same server list is open again");
                     return true;
                 });
+                planJoinFailures(client);
             }
             case "host" -> {
                 planShare(client);
@@ -301,6 +331,7 @@ public final class SmokeTest {
                 step("a second player joins", PEER_TIMEOUT, () -> {
                     IntegratedServer server = client.getSingleplayerServer();
                     check(server != null && server.isRunning(), "integrated server is still running");
+                    republishInvitation();
                     return server.getPlayerCount() >= 2;
                 });
                 screenshot(client, "host-with-guest");
@@ -332,6 +363,7 @@ public final class SmokeTest {
                 step("world stays shared until the stop file appears", Duration.ofDays(365), () -> {
                     IntegratedServer server = client.getSingleplayerServer();
                     check(server != null && server.isRunning() && server.isPublished(), "world is still shared");
+                    republishInvitation();
                     if (server.getPlayerCount() != players[0]) {
                         players[0] = server.getPlayerCount();
                         LOG.info("[{}/{}] {} players online: {}", loader, role, players[0],
@@ -439,6 +471,7 @@ public final class SmokeTest {
         screenshot(client, "pause-menu");
         step("Share with Meerkat opens the share screen", () -> {
             check(!client.getSingleplayerServer().isPublished(), "world is not published yet");
+            onlineMode = client.getSingleplayerServer().usesAuthentication();
             button(client.screen, "Share with Meerkat").onPress();
             check(client.screen instanceof ShareScreen, "share screen is open");
             return true;
@@ -455,6 +488,7 @@ public final class SmokeTest {
             int port = ((IntegratedServerAccessor) server).mclink$getLanPort();
             check(port > 0 && port == server.getPort(), "mixin accessor reads the published port (" + port + ")");
             check(button(client.screen, "Copy Invitation").active, "Copy Invitation is enabled");
+            checkAuthentication(client, true);
             if (System.getenv("MCLINK_HELPER") == null) {
                 try (Stream<Path> files = Files.walk(client.gameDirectory.toPath().resolve("meerkat"))) {
                     check(files.anyMatch(path -> path.getFileName().toString().startsWith("mclink-helper")
@@ -466,6 +500,231 @@ public final class SmokeTest {
             return true;
         });
         screenshot(client, "share-screen");
+    }
+
+    /**
+     * In the world, on the pause screen, with nothing shared: what happens when the host's
+     * helper cannot be launched, and when it dies and sharing starts again before the mod's
+     * next tick has dealt with that.
+     */
+    private void planHostFailures(Minecraft client) {
+        if (!fakeHelpers()) return;
+        Component[] toast = {null};
+        int[] logged = {0};
+        step("a helper that cannot be launched is explained on the share screen and logged once", () -> {
+            // The system refuses to start a script whose interpreter does not exist.
+            useFake("unlaunchable", "#!/nonexistent/interpreter\n");
+            // The toast of the earlier failure would still be up in the picture of this one.
+            client.getToasts().clear();
+            toast[0] = Notices.lastToast();
+            logged[0] = failures.count();
+            button(client.screen, "Share with Meerkat").onPress();
+            ShareScreen screen = (ShareScreen) client.screen;
+            checkMessage(screen.status(), "mclink.error.start_failed", "Meerkat could not start its helper program. "
+                    + "Check that antivirus or security software is not blocking it, then try again.");
+            check(screen.invite() == null && !button(screen, "Copy Invitation").active, "there is no invitation to copy");
+            check(failures.since(logged[0]).equals(List.of("start_failed")),
+                    "the failure is in the log once, with its cause: " + failures.since(logged[0]));
+            check(Notices.lastToast() == toast[0], "a failure shown on the share screen is not repeated as a toast");
+            check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "nothing was started");
+            checkAuthentication(client, false);
+            return true;
+        });
+        screenshot(client, "share-start-failed");
+        step("a helper that can be launched shares the world", () -> {
+            button(client.screen, "Stop Sharing").onPress();
+            useFake("host", "#!/bin/sh\necho '{\"type\":\"ready\",\"mode\":\"host\",\"invite\":\"mcl1_smoke\"}'\n"
+                    + FakeHelpers.untilStopped());
+            button(client.screen, "Share with Meerkat").onPress();
+            return true;
+        });
+        step("the helper dies and the world is shared again before the mod's next tick", () -> {
+            if (((ShareScreen) client.screen).invite() == null) return false;
+            checkAuthentication(client, true);
+            logged[0] = failures.count();
+            killHelper();
+            // Holding up this thread holds up the mod's tick, so the death is noticed only by the helper's own threads.
+            await("the helper's death is noticed", () -> !McLinkClient.state().isRunning());
+            checkAuthentication(client, true);
+            reopenShareScreen(client);
+            return true;
+        });
+        step("the new session reads the real authentication setting, and the death is reported once", () -> {
+            if (((ShareScreen) client.screen).invite() == null || failures.count() == logged[0]) return false;
+            check(failures.since(logged[0]).equals(List.of("unexpected_exit")), "the death is in the log once: " + failures.since(logged[0]));
+            checkMessage(Notices.lastToast(), "mclink.error.unexpected_exit", "Meerkat stopped unexpectedly. Try again.");
+            check(McLinkClient.state().isRunning() && helperPids().size() == 1, "the new session is running");
+            checkAuthentication(client, true);
+            button(client.screen, "Stop Sharing").onPress();
+            // The setting the new session puts back is the one from before the first, not the one the first had set.
+            checkAuthentication(client, false);
+            check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "the helper has been stopped");
+            fakes.usePackaged();
+            return true;
+        });
+    }
+
+    /**
+     * On the server list: a join that is replaced or cancelled between its helper becoming
+     * ready and Minecraft starting to connect, and a login that the host's server refuses.
+     */
+    private void planJoinFailures(Minecraft client) {
+        if (!fakeHelpers()) return;
+        List<CompletableFuture<Void>> joins = new ArrayList<>();
+        Component[] toast = {null};
+        int[] logged = {0};
+        Screen[] list = {null};
+        step("a join is replaced, and the next one cancelled, when the helper is ready and Minecraft has not begun to connect", () -> {
+            list[0] = client.screen;
+            toast[0] = Notices.lastToast();
+            logged[0] = failures.count();
+            refusing = open(() -> new RefusingServer("multiplayer.disconnect.not_whitelisted"));
+            joins.add(joinUntilReady(client, "first"));
+            joins.add(joinUntilReady(client, "second"));
+            check(HelperFailure.isCancellation(outcome(joins.get(0))), "the join that was replaced is cancelled, not left waiting");
+            McLinkClient.state().stop(); // what Cancel on the join screen does
+            return true;
+        });
+        step("the cancelled join ends without Minecraft connecting", Duration.ofSeconds(20), () -> {
+            if (!joins.get(1).isDone()) return false;
+            check(HelperFailure.isCancellation(outcome(joins.get(1))), "the join ended as a cancellation");
+            check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "both helpers have been stopped");
+            return true;
+        });
+        pause(5);
+        step("an invitation is submitted to a host whose server refuses the login", () -> {
+            check(client.screen == list[0] && refusing.connections() == 0, "Minecraft never connected through a cancelled join");
+            check(Notices.lastToast() == toast[0] && failures.count() == logged[0], "a cancelled join is not reported as a failure");
+            useFake("refused", "#!/bin/sh\n" + readyToJoin() + FakeHelpers.waitFor(fakes.file("refused.exit")) + "exit 3\n");
+            button(client.screen, "Connect with Meerkat").onPress();
+            only(client.screen, EditBox.class).setValue("mcl1_refused");
+            button(client.screen, "Connect").onPress();
+            return true;
+        });
+        Screen[] refused = {null};
+        step("Minecraft shows the server's reason, and then the helper exits", () -> {
+            if (!(client.screen instanceof DisconnectedScreen)) return false;
+            refused[0] = client.screen;
+            check(texts(client.screen).stream().anyMatch(text -> shows(text, "multiplayer.disconnect.not_whitelisted")),
+                    "the server's reason is on the disconnect screen: " + texts(client.screen));
+            check(McLinkClient.state().isRunning(), "the helper is kept for a moment in case it explains the disconnect");
+            touch(fakes.file("refused.exit"));
+            return true;
+        });
+        step("the server's reason stays, and the helper's exit is a toast", Duration.ofSeconds(30), () -> {
+            // The mod has dealt with the exit once it has shown a toast or changed the screen.
+            if (McLinkClient.state().isRunning() || (Notices.lastToast() == toast[0] && client.screen == refused[0])) return false;
+            check(client.screen == refused[0], "Minecraft's disconnect screen is left as it was");
+            check(texts(client.screen).stream().anyMatch(text -> shows(text, "multiplayer.disconnect.not_whitelisted")),
+                    "the server's reason is still shown: " + texts(client.screen));
+            checkMessage(Notices.lastToast(), "mclink.error.unexpected_exit", "Meerkat stopped unexpectedly. Try again.");
+            check(failures.since(logged[0]).equals(List.of("unexpected_exit")), "the exit is in the log once: " + failures.since(logged[0]));
+            check(refusing.connections() == 1 && helperPids().isEmpty(), "one connection was made and no helper is left");
+            return true;
+        });
+        pause(20);
+        screenshot(client, "refused-by-server");
+        step("Back to Server List returns from the server's refusal", () -> {
+            button(client.screen, "Back to Server List").onPress();
+            check(client.screen == list[0], "the same server list is open again");
+            fakes.usePackaged();
+            open(() -> {
+                refusing.close();
+                return refusing;
+            });
+            return true;
+        });
+    }
+
+    /** Whether this system can run the scripts that stand in for the helper; sets them up on first use. */
+    private boolean fakeHelpers() {
+        if (!FakeHelpers.supported()) {
+            LOG.info("[{}/{}] steps that replace the helper with a shell script are skipped on this system", loader, role);
+            return false;
+        }
+        if (fakes == null) fakes = open(() -> FakeHelpers.in(directory.resolve("fake-helpers-" + loader)));
+        return true;
+    }
+
+    private void useFake(String name, String script) {
+        open(() -> {
+            fakes.use(name, script);
+            return fakes;
+        });
+    }
+
+    /** The line a fake helper prints to say that Minecraft can connect, which here leads to the refusing server. */
+    private String readyToJoin() {
+        return "echo '{\"type\":\"ready\",\"mode\":\"join\",\"address\":\"" + refusing.address() + "\"}'\n";
+    }
+
+    /**
+     * Starts a join and returns when its helper has reported ready. Minecraft has not begun
+     * to connect by then: the mod does that on this thread, which the caller still holds.
+     */
+    private CompletableFuture<Void> joinUntilReady(Minecraft client, String name) {
+        Path cue = fakes.file(name + ".cue");
+        Path ready = fakes.file(name + ".ready");
+        useFake("join-" + name, "#!/bin/sh\n" + FakeHelpers.waitFor(cue) + readyToJoin()
+                + ": > '" + ready + "'\n" + FakeHelpers.untilStopped());
+        CompletableFuture<Void> started = McLinkClient.state().join(client, client.screen, "mcl1_" + name);
+        touch(cue);
+        await("the helper reports ready", () -> Files.exists(ready));
+        // The script makes its file right after printing the line; this is ample for the mod to have read it.
+        sleep(300);
+        check(!started.isDone(), "Minecraft has not begun to connect");
+        return started;
+    }
+
+    /** How a join ended: null if Minecraft began to connect, otherwise why it did not. */
+    private static Throwable outcome(CompletableFuture<Void> join) {
+        check(join.isDone(), "the join has ended");
+        return join.handle((value, error) -> error).join();
+    }
+
+    /**
+     * Sharing switches the server's authentication off in a development run that sets
+     * MCLINK_DEV_OFFLINE_AUTH, and at no other time. When nothing is shared the setting is
+     * the one the server had before.
+     */
+    private void checkAuthentication(Minecraft client, boolean shared) {
+        boolean expected = shared && "1".equals(System.getenv("MCLINK_DEV_OFFLINE_AUTH")) ? false : onlineMode;
+        check(client.getSingleplayerServer().usesAuthentication() == expected,
+                "the server " + (expected ? "checks" : "does not check") + " accounts while the world is "
+                        + (shared ? "shared" : "not shared"));
+    }
+
+    /** Waits on this thread, for what another thread or process does without the game ticking. */
+    private static void await(String what, BooleanSupplier condition) {
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (!condition.getAsBoolean()) {
+            check(System.nanoTime() < deadline, what + " within 10 seconds");
+            sleep(10);
+        }
+    }
+
+    private static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            throw new AssertionError("interrupted", e);
+        }
+    }
+
+    private static void touch(Path file) {
+        open(() -> Files.createFile(file));
+    }
+
+    private interface Opening<T> {
+        T open() throws IOException;
+    }
+
+    private static <T> T open(Opening<T> opening) {
+        try {
+            return opening.open();
+        } catch (IOException e) {
+            throw new AssertionError("the smoke test could not set up a file or socket", e);
+        }
     }
 
     private long enteredWorld = -1;
@@ -539,10 +798,14 @@ public final class SmokeTest {
         ProcessHandle.of(helperPid()).ifPresent(ProcessHandle::destroyForcibly);
     }
 
-    /** The helper processes this game has started and that are still running. */
+    /**
+     * The helper processes this game has started and that are still running. A script that
+     * stands in for the helper is found by its own name on the command line of its shell.
+     */
     private static List<Long> helperPids() {
         return ProcessHandle.current().children().filter(ProcessHandle::isAlive)
-                .filter(child -> child.info().command().map(command -> command.contains("mclink-helper")).orElse(false))
+                .filter(child -> Stream.of(child.info().command(), child.info().commandLine())
+                        .anyMatch(text -> text.map(command -> command.contains("mclink-helper")).orElse(false)))
                 .map(ProcessHandle::pid).toList();
     }
 
@@ -609,6 +872,11 @@ public final class SmokeTest {
         } catch (IOException e) {
             throw new AssertionError("could not write " + name, e);
         }
+    }
+
+    /** Writes the invitation again if a joining client that has just started removed it. */
+    private void republishInvitation() {
+        if (!Files.exists(directory.resolve("invite.txt"))) write("invite.txt", invite);
     }
 
     private void delete(String name) {

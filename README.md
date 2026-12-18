@@ -115,7 +115,10 @@ overlapping the vanilla ones, creates a world, shares it with the packaged
 helper, and stops sharing. It checks that reopening the share screen keeps the
 session and its invitation, and what the player is told when an invitation is
 refused, when the helper dies while sharing, and when the host behind an
-invitation is gone. The process exits non-zero on the first failed step,
+invitation is gone. On Linux and macOS it also runs small shell scripts in
+place of the helper to check a helper that cannot be started, a join cancelled
+just as it becomes ready, and a login that the host's server refuses. The
+process exits non-zero on the first failed step,
 and screenshots are saved under `<loader>/run-smoke-ui/screenshots/`:
 
 ```sh
@@ -139,7 +142,9 @@ MCLINK_SMOKE=join ./gradlew :neoforge:runSmoke
 The host waits for the second player and the joiner checks that it is in the
 host's world over the helper's loopback listener. The host then kicks the
 joiner, which checks that Minecraft shows the host's reason and that its helper
-stops by itself. This needs network access to a Tailcat DERP relay.
+stops by itself. This needs network access to a Tailcat DERP relay. The scratch
+directory can be used again as it is: a joiner removes what an earlier run left
+there, and a host that is running writes its invitation again.
 
 To keep a shared world up for real clients, use the `serve` role. It writes the
 invitation to `$MCLINK_SMOKE_DIR/invite.txt` and runs until a file named `stop`

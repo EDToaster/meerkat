@@ -21,7 +21,20 @@ public final class NativeHelper {
     static final String DIRECTORY = "meerkat";
 
     public static Path extract(LoaderPlatform loader) throws IOException {
-        return extract(loader, System.getProperty("os.name"), System.getProperty("os.arch"), System.getenv("MCLINK_HELPER"));
+        return extract(loader, System.getProperty("os.name"), System.getProperty("os.arch"), override());
+    }
+
+    /** Names both the environment variable and the system property that replace the packaged helper. */
+    public static final String OVERRIDE = "MCLINK_HELPER";
+
+    /**
+     * A program to run in place of the packaged helper, which only a development environment
+     * accepts. The system property wins because the smoke test changes it while the game runs,
+     * which it cannot do to the environment.
+     */
+    private static String override() {
+        String property = System.getProperty(OVERRIDE);
+        return property != null && !property.isBlank() ? property : System.getenv(OVERRIDE);
     }
 
     /** Extracts the helper for the named system, reporting every failure as a {@link HelperFailure}. */

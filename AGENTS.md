@@ -34,7 +34,8 @@ faster on a large machine. For a quick loop on Go changes, build only your own p
 (`scripts/tsgo.sh build -o /tmp/mclink-helper ./cmd/mclink-helper`) and point the mod at it
 with `MCLINK_HELPER=/tmp/mclink-helper`. That override only works in a development
 environment, and `verifyJar` still checks the packaged helpers, so rebuild them before the
-final test run.
+final test run. A system property of the same name does the same and wins over the
+environment variable; the smoke test sets it to change helpers while the game runs.
 
 ### In-game tests
 
@@ -43,7 +44,7 @@ selects the role and each role has its own game directory, `<loader>/run-smoke-<
 
 | Role | What it does |
 | --- | --- |
-| `ui` (default) | Checks both buttons, creates a world, shares it, stops sharing, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and an unreachable host. Screenshots in `screenshots/`. |
+| `ui` (default) | Checks both buttons, creates a world, shares it, stops sharing, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and an unreachable host. Except on Windows it then runs shell scripts in place of the helper (`FakeHelpers`) for cases the real helper cannot be made to produce on cue: a helper that cannot be launched, a helper that dies just before sharing restarts, a join replaced or cancelled between `ready` and connecting, and a login refused by the server (`RefusingServer`). Screenshots in `screenshots/`. |
 | `host` | Shares a world, writes the invitation to `$MCLINK_SMOKE_DIR`, waits for a second player, then kicks them. |
 | `join` | Reads that invitation, joins, checks it is in the host's world, and checks that the kick is shown as Minecraft reports it and that the helper stops by itself. |
 | `serve` | Shares a world until `$MCLINK_SMOKE_DIR/stop` appears. |
@@ -57,6 +58,11 @@ export MCLINK_SMOKE_DIR=/tmp/mclink-smoke MCLINK_DEV_OFFLINE_AUTH=1 LIBGL_ALWAYS
 MCLINK_SMOKE=host xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon :fabric:runSmoke &
 MCLINK_SMOKE=join xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon :neoforge:runSmoke
 ```
+
+`$MCLINK_SMOKE_DIR` can be used again without being emptied, and the two clients can start
+in either order. A joiner deletes `invite.txt` and its own `join.ok` and `join.kicked` when
+it starts, and a `host` or `serve` run that is up writes its invitation again, so a joiner
+never reads the invitation of a world that is gone.
 
 Sharing needs outbound access to a Tailcat DERP relay. Do not start a second Gradle build in
 a checkout where a game is already running through Gradle; use a second worktree. The
