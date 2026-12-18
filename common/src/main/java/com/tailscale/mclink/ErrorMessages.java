@@ -97,6 +97,24 @@ public final class ErrorMessages {
         return describe(failure.code(), failure.detail());
     }
 
+    /**
+     * The translation key of the sentence for a reason the invitation decoders reject text
+     * with (see {@link InviteCode.Problem#reason()}). The join screen shows it before any
+     * helper runs. The two reasons the helper has codes for share those codes' sentences, and
+     * a reason this build does not know reads as an invitation that is not valid.
+     */
+    public static String forInviteProblem(String reason) {
+        return switch (reason) {
+            case "empty" -> "mclink.invite.empty";
+            case "invalid_character" -> "mclink.invite.invalid_character";
+            case "too_short" -> "mclink.invite.too_short";
+            case "too_long" -> "mclink.invite.too_long";
+            case "bad_checksum" -> "mclink.invite.bad_checksum";
+            case "unknown_version" -> forCode(UNSUPPORTED_INVITE).key();
+            default -> forCode(INVALID_INVITE).key();
+        };
+    }
+
     /** A code comes from another process, so only a plain identifier is echoed to the player. Null otherwise. */
     private static String printableCode(String code) {
         return code != null && PLAIN_CODE.matcher(code).matches() ? code : null;

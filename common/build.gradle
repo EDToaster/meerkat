@@ -33,6 +33,10 @@ test {
     // ErrorMessagesTest reads the error codes out of the helper's Go source.
     inputs.files(fileTree(rootProject.file('helper/cmd')) { include '**/*.go' })
             .withPropertyName('helperSources').withPathSensitivity(PathSensitivity.RELATIVE)
+    // The Go and the Java invitation decoders are checked against the same file.
+    def inviteVectors = rootProject.file('helper/internal/invite/testdata/vectors.json')
+    inputs.file(inviteVectors).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty 'mclink.inviteVectors', inviteVectors.absolutePath
 }
 
 // The unit tests check the packaged helpers and run the one for this machine.

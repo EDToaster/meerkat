@@ -1,0 +1,349 @@
+package com.tailscale.mclink.smoke;
+
+import com.tailscale.mclink.InviteCode;
+import com.tailscale.mclink.InviteFeedback;
+import com.tailscale.mclink.JoinRemoteScreen;
+import com.tailscale.mclink.ShareScreen;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.narration.NarratableEntry;
+import net.minecraft.client.gui.narration.ScreenNarrationCollector;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.util.FormattedCharSequence;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.List;
+
+import static com.tailscale.mclink.smoke.SmokeTest.button;
+import static com.tailscale.mclink.smoke.SmokeTest.check;
+import static com.tailscale.mclink.smoke.SmokeTest.only;
+
+/**
+ * The smoke test's checks of invitation codes: what the join screen says about the text in
+ * its field and on the clipboard, and what the share screen does when the code is copied.
+ * They use the real clipboard, which GLFW keeps inside the process when no other program
+ * takes it over, so they work under a bare Xvfb display.
+ */
+final class InviteSmoke {
+    /**
+     * The first code in helper/internal/invite/testdata/vectors.json. Its keys are made up,
+     * so the test never tries to connect with it.
+     */
+    static final String SAMPLE = "211KQ58PgMroJc4XhVmVStwdyyRjTF94AjjEK2t7RfUvPtrA79XrxZntAtK"
+            + "f6CqagD1vte9B4NtymZb3XvHHMPFWdEiYxwJR4di3nUz4Fj2DsEgkk3gaYG";
+    /**
+     * A version 1 code that passes the join screen, which looks only at the outline of the
+     * address inside, and that the helper refuses because the address cannot be parsed.
+     */
+    static final String REFUSED_BY_HELPER = legacy("tc" + base64(new byte[] {(byte) 0xa1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}));
+    /** Text that is on a player's clipboard when they have not copied an invitation. */
+    static final String NOT_AN_INVITATION = "play.example.com";
+
+    private static final String PASTE = "mclink.paste_connect";
+
+    private InviteSmoke() {}
+
+    private static String base64(byte[] bytes) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static String legacy(String address) {
+        return InviteCode.LEGACY_PREFIX + base64(("{\"version\":1,\"tailcat\":\"" + address + "\"}").getBytes(StandardCharsets.US_ASCII));
+    }
+
+    /** Puts a code the join screen accepts into its field and presses Connect. */
+    static void submit(Minecraft client, String code) {
+        JoinRemoteScreen screen = joinScreen(client);
+        field(screen).setValue(code);
+        Button connect = button(screen, I18n.get("mclink.connect"));
+        check(connect.active, "Connect is enabled for the " + code.length() + " characters in the field");
+        connect.onPress();
+    }
+
+    /** A code the way a chat application hands it back: in a code block, broken over lines. */
+    static String asPastedFromChat(String code) {
+        int half = code.length() / 2;
+        return "```\n" + code.substring(0, half) + "\n" + code.substring(half) + "\n```\n";
+    }
+
+    /** A clipboard with an invitation in it and more text than the field would ever hold. */
+    static String oversized() {
+        return asPastedFromChat(SAMPLE) + "\n".repeat(InviteCode.MAX_INPUT_LENGTH);
+    }
+
+    /** One character of the sample changed to another one from the alphabet. */
+    static String mistyped() {
+        char replacement = SAMPLE.charAt(60) == 'j' ? 'k' : 'j';
+        return SAMPLE.substring(0, 60) + replacement + SAMPLE.substring(61);
+    }
+
+    static void setClipboard(Minecraft client, String text) {
+        client.keyboardHandler.setClipboard(text);
+        check(text.equals(client.keyboardHandler.getClipboard()), "the clipboard holds what was just copied");
+    }
+
+    /** The invitation a host shows must be a current code that chat applications leave alone. */
+    static void checkHostInvitation(String invite) {
+        InviteCode.Check checked = InviteCode.check(invite);
+        check(checked.valid(), "the helper's invitation passes the join screen's validation, not " + checked.problem());
+        check(checked.version() == 2 && invite.equals(checked.canonical()), "the invitation is a bare version 2 code");
+        check(invite.length() == InviteCode.LENGTH, "the invitation has " + InviteCode.LENGTH + " characters");
+        check(invite.chars().allMatch(c -> c < 0x80 && Character.isLetterOrDigit(c)), "the invitation is letters and digits only");
+    }
+
+    static boolean startsEmpty(Minecraft client) {
+        JoinRemoteScreen screen = joinScreen(client);
+        check(field(screen).getValue().isEmpty(), "the field is not filled from a clipboard without an invitation");
+        check(!button(screen, I18n.get("mclink.connect")).active, "Connect starts disabled");
+        expectTyped(screen, "", InviteCode.Problem.EMPTY);
+        SmokeTest.checkLayout(screen);
+        return true;
+    }
+
+    /** Paste and Connect with nothing usable on the clipboard explains why and connects nothing. */
+    static boolean pasteIsRejected(Minecraft client) {
+        JoinRemoteScreen screen = joinScreen(client);
+        // Minecraft never copies an empty string, so blank text stands in for an empty clipboard.
+        List<String> clipboards = List.of(" \n", SAMPLE.substring(0, 70), mistyped(), "3" + SAMPLE.substring(1),
+                SAMPLE.substring(0, 50) + "0" + SAMPLE.substring(51), SAMPLE + SAMPLE, "mcl1_example", NOT_AN_INVITATION,
+                oversized());
+        for (String clipboard : clipboards) {
+            setClipboard(client, clipboard);
+            button(screen, I18n.get(PASTE)).onPress();
+            InviteCode.Check expected = InviteCode.check(clipboard);
+            check(!expected.valid(), "the test clipboard text is not an invitation");
+            String reason = I18n.get(expected.problem().translationKey(), expected.arguments().toArray());
+            String message = expected.problem() == InviteCode.Problem.EMPTY
+                    ? I18n.get("mclink.paste.empty") : I18n.get("mclink.paste.invalid", reason);
+            expectFeedback(screen, message);
+            check(field(screen).getValue().isEmpty(), "a rejected clipboard is not put into the field");
+            check(field(screen).canConsumeInput(), "the field stays editable after a rejected clipboard");
+            check(button(screen, I18n.get(PASTE)).active, "Paste and Connect can be pressed again");
+        }
+        return true;
+    }
+
+    static boolean reportsAnIncompleteCode(Minecraft client) {
+        JoinRemoteScreen screen = joinScreen(client);
+        expectTyped(screen, "not an invitation", InviteCode.Problem.MALFORMED);
+        expectTyped(screen, "3" + SAMPLE.substring(1), InviteCode.Problem.UNKNOWN_VERSION);
+        expectTyped(screen, SAMPLE + "2", InviteCode.Problem.TOO_LONG);
+        expectTyped(screen, SAMPLE.substring(0, 50) + "0" + SAMPLE.substring(51), InviteCode.Problem.INVALID_CHARACTER);
+        expectTyped(screen, "mcl1_example", InviteCode.Problem.MALFORMED);
+        expectTyped(screen, SAMPLE.substring(0, 70), InviteCode.Problem.TOO_SHORT);
+        return true;
+    }
+
+    static boolean reportsAMistypedCode(Minecraft client) {
+        expectTyped(joinScreen(client), mistyped(), InviteCode.Problem.BAD_CHECKSUM);
+        return true;
+    }
+
+    static boolean acceptsAValidCode(Minecraft client) {
+        JoinRemoteScreen screen = joinScreen(client);
+        expectTyped(screen, "  \"" + SAMPLE + "\"  ", null);
+        expectTyped(screen, SAMPLE, null);
+        // Typing leaves the cursor, and so the view, at the end of the code.
+        expectHidden(client, screen, SAMPLE, false);
+        return true;
+    }
+
+    /** With an invitation on the clipboard, the screen opens with the code already in the field. */
+    static boolean isPrefilledWith(Minecraft client, String code) {
+        JoinRemoteScreen screen = joinScreen(client);
+        check(field(screen).getValue().equals(code), "the field holds the invitation from the clipboard, without its wrapping");
+        check(button(screen, I18n.get("mclink.connect")).active, "Connect is enabled for the prefilled invitation");
+        expectFeedback(screen, I18n.get("mclink.invite.prefilled"));
+        expectHidden(client, screen, code, true);
+        return true;
+    }
+
+    /**
+     * A clipboard too long to be an invitation is neither put into the field when the screen
+     * opens nor accepted by Paste and Connect, even though an invitation is somewhere in it.
+     */
+    static boolean refusesAnOversizedClipboard(Minecraft client) {
+        setClipboard(client, oversized());
+        button(client.screen, I18n.get("mclink.join")).onPress();
+        JoinRemoteScreen screen = joinScreen(client);
+        check(field(screen).getValue().isEmpty(), "the field is not filled from an oversized clipboard");
+        expectFeedback(screen, I18n.get(InviteCode.Problem.EMPTY.translationKey()));
+        Button paste = button(screen, I18n.get(PASTE));
+        paste.onPress();
+        InviteCode.Check expected = InviteCode.check(oversized());
+        check(expected.problem() == InviteCode.Problem.TOO_LONG, "the oversized clipboard is judged too long, not " + expected.problem());
+        expectFeedback(screen, I18n.get("mclink.paste.invalid", I18n.get(expected.problem().translationKey(), expected.arguments().toArray())));
+        check(field(screen).getValue().isEmpty() && field(screen).canConsumeInput() && paste.active,
+                "nothing was put into the field and nothing started");
+        check(!button(screen, I18n.get("mclink.connect")).active, "Connect stays disabled");
+        button(screen, I18n.get("gui.cancel")).onPress();
+        check(client.screen instanceof JoinMultiplayerScreen, "back on the server list");
+        return true;
+    }
+
+    /** One click on Paste and Connect takes the code from the clipboard and starts connecting. */
+    static boolean pasteAndConnect(Minecraft client, String code) {
+        JoinRemoteScreen screen = joinScreen(client);
+        // Empty the prefilled field so that only the clipboard can supply the code.
+        field(screen).setValue("");
+        Button paste = button(screen, I18n.get(PASTE));
+        paste.onPress();
+        check(field(screen).getValue().equals(code), "Paste and Connect put the clipboard's invitation into the field");
+        check(!paste.active && !button(screen, I18n.get("mclink.connect")).active && !field(screen).canConsumeInput(),
+                "the screen is busy connecting");
+        return true;
+    }
+
+    /**
+     * The share screen draws the start of the code and nothing of its end, where the session
+     * secret is: a screenshot or a stream of this screen must not be enough to join.
+     */
+    static boolean sharesOnlyThePreview(Minecraft client, String invite) {
+        check(client.screen instanceof ShareScreen, "the share screen is open");
+        String preview = ((ShareScreen) client.screen).preview();
+        // A failure here must not put the code into the log, so the messages give lengths only.
+        check(preview.equals(InviteCode.preview(invite)) && preview.length() < 16,
+                "the screen shows a short preview, not " + preview.length() + " characters");
+        String drawn = drawnText(client);
+        check(drawn.contains(preview) && drawn.contains(I18n.get("mclink.copy")),
+                "the recorded frame of " + drawn.length() + " characters holds the preview and the button labels");
+        check(!showsHiddenPart(drawn, invite), "nothing drawn on the share screen comes from the end of the invitation");
+        check(!holdsPartOf(narration(client), invite), "nothing narrated on the share screen comes from the invitation");
+        return true;
+    }
+
+    /** Whether text holds any six characters in a row from the part of the code that is never to be drawn. */
+    static boolean showsHiddenPart(String text, String code) {
+        return holdsPartOf(text, code.substring(InviteCode.preview(code).length() - 1));
+    }
+
+    /** Whether text holds any six characters in a row from secret. */
+    private static boolean holdsPartOf(String text, String secret) {
+        for (int i = 0; i + 6 <= secret.length(); i++) {
+            if (text.contains(secret.substring(i, i + 6))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * What the narrator would be given for each widget of the open screen, one per line. The
+     * game narrates one widget at a time, the focused or hovered one.
+     */
+    static String narration(Minecraft client) {
+        StringBuilder spoken = new StringBuilder();
+        for (GuiEventListener child : client.screen.children()) {
+            if (child instanceof NarratableEntry entry) {
+                ScreenNarrationCollector collector = new ScreenNarrationCollector();
+                collector.update(entry::updateNarration);
+                spoken.append(collector.collectNarrationText(true)).append('\n');
+            }
+        }
+        return spoken.toString();
+    }
+
+    /** Renders the open screen once and returns every piece of text it drew, one per line. */
+    static String drawnText(Minecraft client) {
+        StringBuilder drawn = new StringBuilder();
+        GuiGraphics recorder = new GuiGraphics(client, client.renderBuffers().bufferSource()) {
+            @Override
+            public int drawString(Font font, String text, int x, int y, int colour, boolean shadow) {
+                if (text != null) {
+                    drawn.append(text).append('\n');
+                }
+                return x;
+            }
+
+            @Override
+            public int drawString(Font font, FormattedCharSequence text, int x, int y, int colour, boolean shadow) {
+                text.accept((index, style, codePoint) -> {
+                    drawn.appendCodePoint(codePoint);
+                    return true;
+                });
+                drawn.append('\n');
+                return x;
+            }
+        };
+        client.screen.render(recorder, 0, 0, 0);
+        recorder.flush();
+        return drawn.toString();
+    }
+
+    /** Copy Invitation puts the code on the clipboard and the button says so. */
+    static boolean copyIsConfirmed(Minecraft client, String invite) {
+        setClipboard(client, NOT_AN_INVITATION);
+        Button copy = button(client.screen, I18n.get("mclink.copy"));
+        copy.onPress();
+        check(invite.equals(client.keyboardHandler.getClipboard()), "the clipboard holds the invitation");
+        check(copy.getMessage().getString().equals(I18n.get("mclink.copied")), "the button confirms the copy");
+        check(!I18n.get("mclink.copied").equals(I18n.get("mclink.copy")) && I18n.exists("mclink.copied_hint"),
+                "the confirmation has its own text");
+        return true;
+    }
+
+    /** The confirmation is temporary: the button offers to copy again a few seconds later. */
+    static boolean copyConfirmationEnds(Minecraft client) {
+        return client.screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                .anyMatch(candidate -> candidate.getMessage().getString().equals(I18n.get("mclink.copy")));
+    }
+
+    private static JoinRemoteScreen joinScreen(Minecraft client) {
+        check(client.screen instanceof JoinRemoteScreen, "the join screen is open");
+        return (JoinRemoteScreen) client.screen;
+    }
+
+    private static EditBox field(JoinRemoteScreen screen) {
+        return only(screen, EditBox.class);
+    }
+
+    /** Types text into the field and checks the feedback and the Connect button; problem is null for a usable code. */
+    private static void expectTyped(JoinRemoteScreen screen, String text, InviteCode.Problem problem) {
+        field(screen).setValue(text);
+        InviteCode.Check checked = InviteCode.check(text);
+        check(checked.problem() == problem, "the " + text.length() + " typed characters are judged " + problem + ", not " + checked.problem());
+        check(button(screen, I18n.get("mclink.connect")).active == (problem == null),
+                "Connect is enabled exactly when the field holds an invitation (" + problem + ")");
+        expectFeedback(screen, problem == null ? I18n.get("mclink.invite.valid")
+                : I18n.get(problem.translationKey(), checked.arguments().toArray()));
+    }
+
+    /**
+     * The field holds the whole code but draws only its start. atStart says whether the view
+     * is at the start of the code, as after a paste, rather than at its end, as after typing.
+     */
+    private static void expectHidden(Minecraft client, JoinRemoteScreen screen, String code, boolean atStart) {
+        check(field(screen).getValue().equals(code), "the field holds the whole invitation");
+        String preview = InviteCode.preview(code);
+        String start = preview.substring(0, preview.length() - 1);
+        String shown = screen.shownInvite();
+        // A failure here must not put the code into the log, so the messages give lengths only.
+        check(shown.equals(start + "*".repeat(code.length() - start.length())),
+                "the field masks all but the start of the code in its " + shown.length() + " drawn characters");
+        String drawn = drawnText(client);
+        check(drawn.contains(atStart ? start + "***" : "******"),
+                "the recorded frame of " + drawn.length() + " characters holds the masked field");
+        check(!showsHiddenPart(drawn, code), "nothing drawn on the join screen comes from the end of the invitation");
+        // The narrator reads the focused field out when the screen opens and when its text
+        // changes. It is told the label and the length, and no part of the code.
+        String spoken = narration(client);
+        check(!holdsPartOf(spoken, code), "nothing narrated on the join screen comes from the invitation");
+        check(spoken.contains(I18n.get("mclink.invite")) && spoken.contains(I18n.get("mclink.invite.narration.hidden", code.length())),
+                "the narration of " + spoken.length() + " characters names the field and how much it holds");
+    }
+
+    private static void expectFeedback(JoinRemoteScreen screen, String message) {
+        String shown = screen.feedback().message().getString();
+        check(shown.equals(message), "the feedback reads \"" + message + "\", not \"" + shown + "\"");
+        check(!shown.isBlank() && !shown.contains("mclink."), "the feedback is translated text: " + shown);
+        check(screen.feedbackLines() <= InviteFeedback.MAX_LINES,
+                "\"" + shown + "\" fits in " + InviteFeedback.MAX_LINES + " lines, not " + screen.feedbackLines());
+    }
+}
