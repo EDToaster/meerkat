@@ -34,6 +34,7 @@ class HelperProcessTest {
             HelperEvent ready = process.ready(TIMEOUT).get();
             assertEquals("mcl1_host_--target_127.0.0.1:25565", ready.invite());
             assertTrue(process.isAlive());
+            awaitAtLeast(events, 1); // the listener is called just after ready() completes
             assertEquals(List.of(ready), events);
         }
     }
@@ -78,6 +79,10 @@ class HelperProcessTest {
             awaitStopped(events);
             assertEquals("error", events.get(0).type());
             assertEquals("bad invite", events.get(0).message());
+            // The helper explained itself, so its exit must not also be reported as unexpected.
+            while (process.isAlive()) Thread.sleep(10);
+            Thread.sleep(300);
+            assertTrue(events.stream().noneMatch(event -> "unexpected_exit".equals(event.code())), "saw " + events);
         }
     }
 

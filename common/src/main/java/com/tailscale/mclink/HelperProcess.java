@@ -21,18 +21,26 @@ public final class HelperProcess implements AutoCloseable {
     private final Process process;
     private final AtomicBoolean closing = new AtomicBoolean();
     private final CompletableFuture<HelperEvent> ready = new CompletableFuture<>();
+    private volatile boolean reportedError;
 
     private HelperProcess(Process process, Consumer<HelperEvent> events) {
         this.process = process;
-        Thread.ofVirtual().name("mclink-helper-stdout").start(() -> readStdout(events));
+        Thread stdout = Thread.ofVirtual().name("mclink-helper-stdout").start(() -> readStdout(events));
         Thread.ofVirtual().name("mclink-helper-stderr").start(this::drainStderr);
-        process.onExit().thenAccept(p -> {
-            if (!closing.get()) {
+        process.onExit().thenAcceptAsync(p -> {
+            // The helper often exits right after printing an error. Let the reader finish its
+            // output first, so the helper's own message wins over the generic one below.
+            try {
+                stdout.join(Duration.ofSeconds(2));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            if (!closing.get() && !reportedError) {
                 IOException failure = new IOException("helper exited unexpectedly (status " + p.exitValue() + ")");
                 ready.completeExceptionally(failure);
                 events.accept(new HelperEvent("error", null, null, null, "unexpected_exit", failure.getMessage()));
             }
-        });
+        }, task -> Thread.ofVirtual().name("mclink-helper-exit").start(task));
     }
 
     public static HelperProcess start(LoaderPlatform platform, List<String> arguments,
@@ -59,6 +67,7 @@ public final class HelperProcess implements AutoCloseable {
                 if (event.type().equals("ready")) {
                     ready.complete(event);
                 } else if (event.type().equals("error")) {
+                    reportedError = true;
                     ready.completeExceptionally(new IOException(event.code() + ": " + event.message()));
                 }
                 events.accept(event);
