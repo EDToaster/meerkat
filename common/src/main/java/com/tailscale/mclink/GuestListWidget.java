@@ -5,13 +5,10 @@ import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.navigation.FocusNavigationEvent;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.TextColor;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -27,12 +24,10 @@ import java.util.function.Supplier;
  * or, with the list focused, the arrow keys.
  */
 public final class GuestListWidget extends AbstractWidget {
-    private static final int LINE_HEIGHT = 10;
-    private static final int WIDTH = 300;
-    private static final int GAP_ABOVE = 6;
-    private static final int SCREEN_MARGIN = 4;
-    private static final int MAX_GUEST_LINES = 8;
+    private static final int LINE_HEIGHT = 14;
     private static final int COLUMN_GAP = 8;
+    private static final int NAME_OFFSET = 17;
+    private static final int RELAY = 0xff855215;
 
     /** One guest as drawn. {@code hint} is the tooltip for the line, or null. */
     public record Row(String name, Component quality, Component hint) {}
@@ -45,22 +40,6 @@ public final class GuestListWidget extends AbstractWidget {
     private final GuestNames players = new GuestNames();
     private Function<List<Integer>, String> names = players::name;
     private int scroll;
-
-    /** Creates the list under the lowest widget {@code screen} has so far, using the room left below it. */
-    public static GuestListWidget below(Screen screen) {
-        int top = SCREEN_MARGIN;
-        for (GuiEventListener child : screen.children()) {
-            if (child instanceof AbstractWidget widget && widget.visible) {
-                top = Math.max(top, widget.getBottom());
-            }
-        }
-        top += GAP_ABOVE;
-        int width = Math.min(WIDTH, screen.width - 2 * SCREEN_MARGIN);
-        int guestLines = (screen.height - SCREEN_MARGIN - top - LINE_HEIGHT) / LINE_HEIGHT;
-        guestLines = Math.max(0, Math.min(MAX_GUEST_LINES, guestLines));
-        return new GuestListWidget(Minecraft.getInstance().font, McLinkClient.state().connections()::view,
-                (screen.width - width) / 2, top, width, LINE_HEIGHT * (1 + guestLines));
-    }
 
     GuestListWidget(Font font, Supplier<ConnectionMonitor.View> view, int x, int y, int width, int height) {
         super(x, y, width, height, Component.translatable("mclink.guests.none"));
@@ -92,8 +71,15 @@ public final class GuestListWidget extends AbstractWidget {
         List<Row> rows = new ArrayList<>();
         for (ConnectionStatus.Peer peer : peers.subList(window.first(), window.first() + window.shown())) {
             String name = names.apply(peer.ports());
+            // The pause menu's bright path colours need darker counterparts on paper.
+            int color = switch (peer.link().path()) {
+                case DIRECT -> FieldGuide.GREEN;
+                case RELAYED -> RELAY;
+                case UNKNOWN -> FieldGuide.MUTED;
+            };
             rows.add(new Row(name != null ? name : Component.translatable("mclink.guests.unnamed").getString(),
-                    QualityText.of(peer.link()), QualityText.hint(peer.link())));
+                    QualityText.of(peer.link()).withStyle(style -> style.withColor(color & 0xffffff)),
+                    QualityText.hint(peer.link())));
         }
         return new Contents(Component.translatable("mclink.guests.title", Integer.toString(peers.size())), rows,
                 window.more() > 0 ? Component.translatable("mclink.guests.more", Integer.toString(window.more())) : null);
@@ -109,16 +95,15 @@ public final class GuestListWidget extends AbstractWidget {
         if (!contents.rows().isEmpty()) {
             players.refresh(client.getSingleplayerServer());
         }
-        int middle = getX() + width / 2;
-        graphics.drawCenteredString(font, contents.heading(), middle, getY(), contents.rows().isEmpty() ? 0xAAAAAA : 0xDDDDDD);
+        FieldGuide.text(graphics, font, contents.heading(), getX(), getY() + 2, width,
+                contents.rows().isEmpty() ? FieldGuide.MUTED : FieldGuide.INK);
         int y = getY() + LINE_HEIGHT;
         for (Row row : contents.rows()) {
-            String quality = font.plainSubstrByWidth(row.quality().getString(), width - COLUMN_GAP);
-            int qualityWidth = font.width(quality);
-            String name = font.plainSubstrByWidth(row.name(), width - COLUMN_GAP - qualityWidth);
-            graphics.drawString(font, name, getX(), y, 0xFFFFFF);
-            TextColor colour = row.quality().getStyle().getColor();
-            graphics.drawString(font, quality, getRight() - qualityWidth, y, colour == null ? 0xFFFFFF : colour.getValue());
+            int qualityWidth = Math.min(font.width(row.quality()), width - NAME_OFFSET - COLUMN_GAP - 44);
+            avatar(graphics, getX(), y, row.name());
+            FieldGuide.text(graphics, font, Component.literal(row.name()), getX() + NAME_OFFSET, y + 3,
+                    width - NAME_OFFSET - COLUMN_GAP - qualityWidth, FieldGuide.INK);
+            FieldGuide.text(graphics, font, row.quality(), getRight() - qualityWidth, y + 3, qualityWidth, FieldGuide.MUTED);
             if (row.hint() != null && client.screen != null && mouseX >= getX() && mouseX < getRight()
                     && mouseY >= y && mouseY < y + LINE_HEIGHT) {
                 client.screen.setTooltipForNextRenderPass(row.hint());
@@ -126,11 +111,19 @@ public final class GuestListWidget extends AbstractWidget {
             y += LINE_HEIGHT;
         }
         if (contents.more() != null) {
-            graphics.drawCenteredString(font, contents.more(), middle, y, 0xAAAAAA);
+            FieldGuide.text(graphics, font, contents.more(), getX() + NAME_OFFSET, y + 3,
+                    width - NAME_OFFSET, FieldGuide.MUTED);
         }
         if (isFocused()) {
-            graphics.renderOutline(getX() - 3, getY() - 3, width + 6, height + 5, 0x80FFFFFF);
+            graphics.renderOutline(getX() - 3, getY() - 3, width + 6, height + 5, FieldGuide.GREEN);
         }
+    }
+
+    private static void avatar(GuiGraphics graphics, int x, int y, String name) {
+        int color = (name.hashCode() & 1) == 0 ? 0xff865d44 : 0xff525d85;
+        graphics.fill(x, y, x + 12, y + 12, color);
+        graphics.fill(x + 4, y + 2, x + 8, y + 6, FieldGuide.PAPER);
+        graphics.fill(x + 3, y + 7, x + 9, y + 10, FieldGuide.PAPER);
     }
 
     @Override

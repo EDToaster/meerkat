@@ -221,9 +221,9 @@ not already published.
 
 The world stays shared after the share screen is closed. Clicking **Share with
 Meerkat** again shows the same invitation and leaves connected players alone.
-Sharing ends with **Stop Sharing** or when the world is closed, and sharing
-again after that issues a new invitation. Guests who are in the world then leave
-it at once and are told that the host stopped sharing. If the host's game or
+Sharing again uses the same invitation unless you chose **Reset Code**.
+Sharing ends with **Stop Sharing** or when the world is closed. Guests leave
+at once and are told that the host stopped sharing. If the host's game or
 computer goes away without stopping, guests see a frozen world until Minecraft
 times the connection out, about 30 seconds later.
 

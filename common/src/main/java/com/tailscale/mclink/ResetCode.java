@@ -2,11 +2,9 @@ package com.tailscale.mclink;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.AlertScreen;
-import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.server.IntegratedServer;
-import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,14 +28,7 @@ public final class ResetCode {
      * cancels; {@code shareParent} is where a new share screen returns to when it closes.
      */
     public static Screen confirm(Minecraft client, Screen shareScreen, Screen shareParent) {
-        return new ConfirmScreen(confirmed -> {
-            if (confirmed) {
-                reset(client, shareParent);
-            } else {
-                client.setScreen(shareScreen);
-            }
-        }, Component.translatable("mclink.reset_code.title"), Component.translatable("mclink.reset_code.message"),
-                Component.translatable("mclink.reset_code"), CommonComponents.GUI_CANCEL);
+        return new ResetCodeScreen(shareScreen, () -> reset(client, shareParent));
     }
 
     private static void reset(Minecraft client, Screen shareParent) {

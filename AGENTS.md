@@ -86,7 +86,7 @@ that nothing about voice chat shows, which is what CI runs. `MCLINK_SMOKE_UDP_PO
 
 The `ui` role shares its second session with two extra UDP ports set, so that the line
 about them is on the share screen while the guest list is checked with made-up guests: it
-checks that the line ends above the buttons and takes `share-udp-line` with the copy
+checks that the line ends above the guests and takes `share-udp-line` with the copy
 confirmation above it. It also checks a guest's toast against the game's own toast list
 (`GuestNoticeSmoke`). It plays the helper of a guest whose host changes its port on every
 tick, through `UdpMonitor.show`, so it needs no second player: the first toast is not
@@ -460,9 +460,8 @@ one toast: `forceHide` makes a toast slide out over 0.6 seconds if it is on scre
 makes one that is still waiting for room on screen go as soon as its turn comes. Keep both
 bounds when changing either side.
 
-On the share screen the line about voice chat and UDP ports is drawn above the buttons
-(`ShareScreen.udpLineY`), below the copy confirmation, so that the guest list keeps the
-room under the buttons.
+On the share screen the voice and UDP status starts at `ShareScreen.udpLineY` below
+the invitation. The guest list uses the space between the wrapped status and the footer.
 
 The mod writes commands to the helper's stdin, one JSON object per line. The only command
 is `{"type":"udp","ports":[...],"voice":P}`, which replaces the UDP ports a host carries;
