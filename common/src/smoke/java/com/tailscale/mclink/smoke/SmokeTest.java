@@ -49,6 +49,8 @@ import java.util.stream.Stream;
  *   <li>{@code host}: share a world, publish the invitation to {@code $MCLINK_SMOKE_DIR/invite.txt}
  *       and wait for a second player.</li>
  *   <li>{@code join}: read that invitation and join through the Connect with Tailcat screen.</li>
+ *   <li>{@code serve}: share a world, publish the invitation the same way and keep the world up
+ *       for real clients until {@code $MCLINK_SMOKE_DIR/stop} appears.</li>
  * </ul>
  */
 public final class SmokeTest {
@@ -149,6 +151,31 @@ public final class SmokeTest {
                 });
                 screenshot(client, "host-with-guest");
                 step("joining client reports success", PEER_TIMEOUT, () -> Files.exists(directory.resolve("join.ok")));
+            }
+            case "serve" -> {
+                step("previous serve files are cleared", () -> {
+                    delete("stop");
+                    delete("invite.txt");
+                    return true;
+                });
+                planShare(client);
+                step("invitation is published for anyone joining", () -> {
+                    write("invite.txt", invite);
+                    client.setScreen(null);
+                    LOG.info("[{}/{}] world is shared; create {} to stop", loader, role, directory.resolve("stop"));
+                    return true;
+                });
+                int[] players = {1};
+                step("world stays shared until the stop file appears", Duration.ofDays(365), () -> {
+                    IntegratedServer server = client.getSingleplayerServer();
+                    check(server != null && server.isRunning() && server.isPublished(), "world is still shared");
+                    if (server.getPlayerCount() != players[0]) {
+                        players[0] = server.getPlayerCount();
+                        LOG.info("[{}/{}] {} players online: {}", loader, role, players[0],
+                                String.join(", ", server.getPlayerNames()));
+                    }
+                    return Files.exists(directory.resolve("stop"));
+                });
             }
             case "join" -> {
                 step("invitation arrives from the host", PEER_TIMEOUT, () -> {
@@ -344,6 +371,14 @@ public final class SmokeTest {
             Files.move(temporary, directory.resolve(name), StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             throw new AssertionError("could not write " + name, e);
+        }
+    }
+
+    private void delete(String name) {
+        try {
+            Files.deleteIfExists(directory.resolve(name));
+        } catch (IOException e) {
+            throw new AssertionError("could not delete " + name, e);
         }
     }
 

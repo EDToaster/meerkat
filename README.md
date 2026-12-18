@@ -129,6 +129,19 @@ The host waits for the second player and the joiner checks that it is in the
 host's world over the helper's loopback listener. This needs network access to
 a Tailcat DERP relay.
 
+To keep a shared world up for real clients, use the `serve` role. It writes the
+invitation to `$MCLINK_SMOKE_DIR/invite.txt` and runs until a file named `stop`
+appears in that directory:
+
+```sh
+MCLINK_SMOKE=serve MCLINK_SMOKE_DIR=/tmp/mclink-serve ./gradlew :fabric:runSmoke
+```
+
+Every push to `main` and every pull request runs the build, the unit tests and
+the smoke test for both loaders in GitHub Actions. The two mod JARs are attached
+to each [Build run](https://github.com/EDToaster/meerkat/actions/workflows/build.yml)
+as artifacts.
+
 ## Use
 
 The host pauses a single-player game and clicks **Share with Tailcat**, then

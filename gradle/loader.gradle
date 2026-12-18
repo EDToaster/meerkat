@@ -126,7 +126,7 @@ tasks.named('check') { dependsOn 'verifyJar' }
 
 // ---- In-game smoke test -----------------------------------------------------------------
 
-// MCLINK_SMOKE=ui|host|join selects what the runSmoke run does; see SmokeTest.
+// MCLINK_SMOKE=ui|host|join|serve selects what the runSmoke run does; see SmokeTest.
 ext.smokeRole = System.getenv('MCLINK_SMOKE') ?: 'ui'
 ext.smokeDirectory = "run-smoke-${smokeRole}".toString()
 ext.smokeArguments = ['--username', "Smoke${smokeRole.capitalize()}".toString(), '--width', '854', '--height', '480']
