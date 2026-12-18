@@ -65,6 +65,11 @@ final class FakeHelpers {
         return "while [ ! -e '" + file + "' ]; do sleep 0.02; done\n";
     }
 
+    /** A script line that reports a failure with {@code code}, as the helper does before or after it is ready. */
+    static String error(String code) {
+        return "echo '{\"type\":\"error\",\"code\":\"" + code + "\",\"message\":\"from the smoke test\"}'\n";
+    }
+
     /** Script lines that keep the helper running until the mod closes its input, which is how the mod stops it. */
     static String untilStopped() {
         return "while read line; do :; done\n";

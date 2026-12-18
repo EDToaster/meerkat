@@ -44,7 +44,7 @@ selects the role and each role has its own game directory, `<loader>/run-smoke-<
 
 | Role | What it does |
 | --- | --- |
-| `ui` (default) | Checks both buttons, creates a world, shares it, stops sharing, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and an unreachable host. Except on Windows it then runs shell scripts in place of the helper (`FakeHelpers`) for cases the real helper cannot be made to produce on cue: a helper that cannot be launched, a helper that dies just before sharing restarts, a join replaced or cancelled between `ready` and connecting, and a login refused by the server (`RefusingServer`). Screenshots in `screenshots/`. |
+| `ui` (default) | Checks both buttons, creates a world, shares it, stops sharing, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and an unreachable host. Except on Windows it then runs shell scripts in place of the helper (`FakeHelpers`) for cases the real helper cannot be made to produce on cue: a helper that cannot be launched, a helper that dies just before sharing restarts, joins that are replaced, cancelled or abandoned between `ready` (or a failure) and connecting, and logins refused by the server (`RefusingServer`) while the helper fails. Screenshots in `screenshots/`. |
 | `host` | Shares a world, writes the invitation to `$MCLINK_SMOKE_DIR`, waits for a second player, then kicks them. |
 | `join` | Reads that invitation, joins, checks it is in the host's world, and checks that the kick is shown as Minecraft reports it and that the helper stops by itself. |
 | `serve` | Shares a world until `$MCLINK_SMOKE_DIR/stop` appears. |
@@ -155,15 +155,27 @@ dying) ends the attempt and is queued by `HelperSessions`; `ScreenState.tick` co
 A host gets a toast. For a joiner, `JoinWatch` decides: in a world, a toast; still
 connecting, Minecraft's disconnect screen is replaced by one with the translated message in
 place of vanilla's network error, with the same parent screen. Only a failure of that same
-attempt can replace the screen, and only a screen whose reason is one of Minecraft's own
-network errors (`disconnect.endOfStream`, `disconnect.timeout`, `disconnect.genericReason`).
+attempt can replace the screen, and only when nothing the server said is lost with it. The
+translation key of the reason does not say who wrote it, since a server can send any key, so
+the rule is: `disconnect.endOfStream` and `disconnect.timeout` have no text of their own and
+give way to any failure of the attempt's helper; `disconnect.genericReason` quotes an
+exception when Minecraft made it but can hold a server's words, and gives way only to
+`host_unreachable`, because a helper that never reached the host cannot have carried them.
 Any other disconnect screen (a kick, a ban, a whitelist refusal) keeps the reason the
-server sent; a helper failure that arrives while it is up is a toast. The join helper is
-stopped 40 ticks after a disconnect screen appears. The helper keeps running after it
-reports `host_unreachable`; the mod stops it. Stopping an attempt on purpose cancels its
-future, and a cancellation is never shown. That includes a join that is stopped or replaced
-after its helper is ready and before Minecraft has begun to connect: `JoinWatch` cancels
-the future the join screen waits on, so nothing waits forever.
+server sent. A helper failure that does not replace the screen is a toast. The join helper
+is stopped 40 ticks after a disconnect screen appears. The helper keeps running after it
+reports `host_unreachable`; the mod stops it.
+
+Every way a join ends goes through `ScreenState.endJoin`: Cancel, a join or a share that
+replaces it, the player leaving its screens, and shutdown. It stops the helper first,
+collects what the helper had reported, and then `JoinWatch.settle` decides the future the
+join screen waits on: the helper's failure if there was one, before or after `ready`, and a
+cancellation only otherwise. A cancellation is never shown. Nothing else fails or cancels
+that future, so a change to `ScreenState.join` must keep its call to `endJoin`.
+
+A line of helper output that cannot be read fails the start before `ready` and is skipped
+after it. Either way the line may hold an invitation, so neither the exception from
+`HelperEvent.parse` nor the note about a skipped line quotes any part of it.
 
 To add a code: return or send it from the helper (or throw a `HelperFailure` with it in the
 mod), add the constant and its entry to `ErrorMessages`, add the text to `en_us.json`, and

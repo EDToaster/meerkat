@@ -10,26 +10,36 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Stands in for a Minecraft server that refuses every login with one reason, the way a server
+ * Stands in for a Minecraft server that refuses every login with a reason, the way a server
  * does for a player who is banned or not on its whitelist. It speaks just enough of the
  * protocol for a real client to show that reason.
  */
 final class RefusingServer implements AutoCloseable {
     private final ServerSocket socket;
-    private final byte[] reason;
+    private volatile byte[] reason = {};
     private final AtomicInteger connections = new AtomicInteger();
 
-    /** @param reasonKey the translation key of the reason the client is given */
-    RefusingServer(String reasonKey) throws IOException {
+    RefusingServer() throws IOException {
         // The address is spelled out because the loopback address Java prefers can be the IPv6 one.
         socket = new ServerSocket(0, 16, InetAddress.getByAddress(new byte[] {127, 0, 0, 1}));
-        reason = ("{\"translate\":\"" + reasonKey + "\"}").getBytes(StandardCharsets.UTF_8);
-        if (reason.length > 120) {
-            throw new IllegalArgumentException("the reason must fit a one-byte length");
-        }
         Thread thread = new Thread(this::serve, "mclink-smoke-refusing-server");
         thread.setDaemon(true);
         thread.start();
+    }
+
+    /**
+     * Sets the reason given to clients from now on.
+     *
+     * @param key      the reason's translation key
+     * @param argument the text for the translation's placeholder, if it has one; plain letters and punctuation only
+     */
+    void refuseWith(String key, String... argument) {
+        String with = argument.length == 0 ? "" : ",\"with\":[\"" + argument[0] + "\"]";
+        byte[] json = ("{\"translate\":\"" + key + "\"" + with + "}").getBytes(StandardCharsets.UTF_8);
+        if (json.length > 120) {
+            throw new IllegalArgumentException("the reason must fit a one-byte length");
+        }
+        reason = json;
     }
 
     /** The address a helper's ready event gives for a join, which is where Minecraft connects. */
@@ -52,6 +62,7 @@ final class RefusingServer implements AutoCloseable {
                 skipPacket(in);
                 // A login disconnect: the packet's length, packet id 0, and the reason as a
                 // length-prefixed JSON string. Each length here fits one byte.
+                byte[] reason = this.reason;
                 OutputStream out = client.getOutputStream();
                 out.write(reason.length + 2);
                 out.write(0);

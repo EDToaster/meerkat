@@ -565,68 +565,87 @@ public final class SmokeTest {
     }
 
     /**
-     * On the server list: a join that is replaced or cancelled between its helper becoming
-     * ready and Minecraft starting to connect, and a login that the host's server refuses.
+     * On the server list: joins that end between their helper becoming ready, or failing, and
+     * the mod's next work on this thread, and logins that the host's server refuses.
      */
     private void planJoinFailures(Minecraft client) {
         if (!fakeHelpers()) return;
-        List<CompletableFuture<Void>> joins = new ArrayList<>();
         Component[] toast = {null};
         int[] logged = {0};
         Screen[] list = {null};
-        step("a join is replaced, and the next one cancelled, when the helper is ready and Minecraft has not begun to connect", () -> {
+        step("a join whose helper is ready ends at once when it is replaced, cancelled, or its screen is gone", () -> {
             list[0] = client.screen;
             toast[0] = Notices.lastToast();
             logged[0] = failures.count();
-            refusing = open(() -> new RefusingServer("multiplayer.disconnect.not_whitelisted"));
-            joins.add(joinUntilReady(client, "first"));
-            joins.add(joinUntilReady(client, "second"));
-            check(HelperFailure.isCancellation(outcome(joins.get(0))), "the join that was replaced is cancelled, not left waiting");
+            refusing = open(RefusingServer::new);
+            CompletableFuture<Void> replaced = joinUntilReady(client, "replaced", FakeHelpers.untilStopped());
+            CompletableFuture<Void> cancelled = joinUntilReady(client, "cancelled", FakeHelpers.untilStopped());
+            check(HelperFailure.isCancellation(outcome(replaced)), "the join that was replaced is cancelled, not left waiting");
             McLinkClient.state().stop(); // what Cancel on the join screen does
+            check(HelperFailure.isCancellation(outcome(cancelled)), "the join that was cancelled is not left waiting");
+            CompletableFuture<Void> left = joinUntilReady(client, "left", FakeHelpers.untilStopped());
+            // The mod's tick finds the server list open, where this join's own screens should be.
+            McLinkClient.state().tick(client);
+            check(HelperFailure.isCancellation(outcome(left)), "the join whose screens the player has left is cancelled, not left waiting");
+            check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "all three helpers have been stopped");
             return true;
         });
-        step("the cancelled join ends without Minecraft connecting", Duration.ofSeconds(20), () -> {
-            if (!joins.get(1).isDone()) return false;
-            check(HelperFailure.isCancellation(outcome(joins.get(1))), "the join ended as a cancellation");
-            check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "both helpers have been stopped");
+        step("a join whose helper has failed ends with that failure when it is then replaced or cancelled", () -> {
+            useFake("join-unstarted", "#!/bin/sh\n" + FakeHelpers.error("invalid_invite") + FakeHelpers.untilStopped());
+            CompletableFuture<Void> unstarted = McLinkClient.state().join(client, client.screen, "mcl1_unstarted");
+            await("the helper's failure to start is noticed", () -> !McLinkClient.state().isRunning());
+            Path lose = fakes.file("lost.lose");
+            CompletableFuture<Void> lost = joinUntilReady(client, "lost",
+                    FakeHelpers.waitFor(lose) + FakeHelpers.error("host_unreachable") + FakeHelpers.untilStopped());
+            await("the join that was replaced ends", unstarted::isDone);
+            check(code(unstarted).equals("invalid_invite"), "the join that was replaced ends with its helper's failure, not as a cancellation");
+            touch(lose);
+            await("the helper's failure is noticed", () -> !McLinkClient.state().isRunning());
+            McLinkClient.state().stop();
+            check(code(lost).equals("host_unreachable"), "the join that was cancelled ends with its helper's failure, not as a cancellation");
+            check(helperPids().isEmpty(), "both helpers have been stopped");
             return true;
         });
         pause(5);
-        step("an invitation is submitted to a host whose server refuses the login", () -> {
-            check(client.screen == list[0] && refusing.connections() == 0, "Minecraft never connected through a cancelled join");
-            check(Notices.lastToast() == toast[0] && failures.count() == logged[0], "a cancelled join is not reported as a failure");
-            useFake("refused", "#!/bin/sh\n" + readyToJoin() + FakeHelpers.waitFor(fakes.file("refused.exit")) + "exit 3\n");
-            button(client.screen, "Connect with Meerkat").onPress();
-            only(client.screen, EditBox.class).setValue("mcl1_refused");
-            button(client.screen, "Connect").onPress();
+        step("none of those joins connected, and none was reported behind the back of whoever started it", () -> {
+            check(client.screen == list[0] && refusing.connections() == 0, "Minecraft never connected through a join that had ended");
+            check(Notices.lastToast() == toast[0] && failures.count() == logged[0],
+                    "the outcome went to the join's own result and nowhere else");
             return true;
         });
+
         Screen[] refused = {null};
-        step("Minecraft shows the server's reason, and then the helper exits", () -> {
-            if (!(client.screen instanceof DisconnectedScreen)) return false;
-            refused[0] = client.screen;
-            check(texts(client.screen).stream().anyMatch(text -> shows(text, "multiplayer.disconnect.not_whitelisted")),
-                    "the server's reason is on the disconnect screen: " + texts(client.screen));
-            check(McLinkClient.state().isRunning(), "the helper is kept for a moment in case it explains the disconnect");
-            touch(fakes.file("refused.exit"));
-            return true;
-        });
-        step("the server's reason stays, and the helper's exit is a toast", Duration.ofSeconds(30), () -> {
-            // The mod has dealt with the exit once it has shown a toast or changed the screen.
-            if (McLinkClient.state().isRunning() || (Notices.lastToast() == toast[0] && client.screen == refused[0])) return false;
-            check(client.screen == refused[0], "Minecraft's disconnect screen is left as it was");
-            check(texts(client.screen).stream().anyMatch(text -> shows(text, "multiplayer.disconnect.not_whitelisted")),
-                    "the server's reason is still shown: " + texts(client.screen));
-            checkMessage(Notices.lastToast(), "mclink.error.unexpected_exit", "Meerkat stopped unexpectedly. Try again.");
-            check(failures.since(logged[0]).equals(List.of("unexpected_exit")), "the exit is in the log once: " + failures.since(logged[0]));
-            check(refusing.connections() == 1 && helperPids().isEmpty(), "one connection was made and no helper is left");
-            return true;
-        });
+        planRefusedLogin(client, "whitelist", "You are not white-listed on this server!", "exit 3\n", refused,
+                () -> refusing.refuseWith("multiplayer.disconnect.not_whitelisted"));
+        step("the server's reason stays, and the helper's exit is a toast", Duration.ofSeconds(30),
+                () -> reasonKept(client, refused[0], "You are not white-listed on this server!", toast, logged, 1));
         pause(20);
         screenshot(client, "refused-by-server");
-        step("Back to Server List returns from the server's refusal", () -> {
-            button(client.screen, "Back to Server List").onPress();
-            check(client.screen == list[0], "the same server list is open again");
+        backToServerList(client, list);
+
+        // The reason Minecraft gives for a broken connection, sent by the server with words of its own.
+        String words = "The host says: come back later";
+        planRefusedLogin(client, "words", words, "exit 3\n", refused,
+                () -> refusing.refuseWith("disconnect.genericReason", words));
+        step("the server's words stay although Minecraft uses the same reason for network errors", Duration.ofSeconds(30),
+                () -> reasonKept(client, refused[0], words, toast, logged, 2));
+        backToServerList(client, list);
+
+        planRefusedLogin(client, "undialled", words, FakeHelpers.error("host_unreachable") + FakeHelpers.untilStopped(), refused,
+                () -> refusing.refuseWith("disconnect.genericReason", words));
+        step("a helper that reports it never reached the host is believed over that reason", Duration.ofSeconds(30), () -> {
+            if (client.screen == refused[0]) return false;
+            check(client.screen instanceof DisconnectedScreen, "a disconnect screen is still open");
+            checkMessage(texts(client.screen).stream().filter(text -> shows(text, "mclink.error.host_unreachable")).findFirst().orElse(null),
+                    "mclink.error.host_unreachable",
+                    "Could not reach the host. Check that they are still sharing, or ask for a new invitation.");
+            check(Notices.lastToast() == toast[0], "a failure shown on the disconnect screen is not repeated as a toast");
+            check(failures.since(logged[0]).equals(List.of("host_unreachable")), "the failure is in the log once: " + failures.since(logged[0]));
+            check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "no helper is left");
+            return true;
+        });
+        backToServerList(client, list);
+        step("the scripted helpers and the refusing server are put away", () -> {
             fakes.usePackaged();
             open(() -> {
                 refusing.close();
@@ -634,6 +653,69 @@ public final class SmokeTest {
             });
             return true;
         });
+    }
+
+    /**
+     * Submits an invitation on the join screen to a host whose server refuses the login, waits
+     * for Minecraft to show the server's reason, and then lets the helper run {@code ending}.
+     *
+     * @param reason  what the player reads on the disconnect screen
+     * @param ending  the script lines with which the helper then fails
+     * @param refused receives the disconnect screen
+     * @param refuse  sets the reason the server gives
+     */
+    private void planRefusedLogin(Minecraft client, String name, String reason, String ending, Screen[] refused, Runnable refuse) {
+        Path cue = fakes.file(name + ".end");
+        step("an invitation is submitted to a host whose server refuses the login (" + name + ")", () -> {
+            refuse.run();
+            useFake("refused-" + name, "#!/bin/sh\n" + readyToJoin() + FakeHelpers.waitFor(cue) + ending);
+            button(client.screen, "Connect with Meerkat").onPress();
+            only(client.screen, EditBox.class).setValue("mcl1_" + name);
+            button(client.screen, "Connect").onPress();
+            return true;
+        });
+        step("Minecraft shows the server's reason, and then the helper fails (" + name + ")", () -> {
+            if (!(client.screen instanceof DisconnectedScreen)) return false;
+            refused[0] = client.screen;
+            check(reads(client.screen, reason), "the server's reason is on the disconnect screen: " + texts(client.screen));
+            check(McLinkClient.state().isRunning(), "the helper is kept for a moment in case it explains the disconnect");
+            touch(cue);
+            return true;
+        });
+    }
+
+    /**
+     * Whether the mod has dealt with the helper's exit, which it must do with a toast and a
+     * log entry that leave the server's reason on the screen.
+     *
+     * @param toast       the last toast before the first refused login
+     * @param logged      how many failures the log held then; the entries since must be one exit per login
+     * @param connections how many logins the server has refused so far
+     */
+    private boolean reasonKept(Minecraft client, Screen refused, String reason, Component[] toast, int[] logged, int connections) {
+        // The mod has dealt with the exit once it has shown a toast or changed the screen.
+        if (McLinkClient.state().isRunning() || (Notices.lastToast() == toast[0] && client.screen == refused)) return false;
+        check(client.screen == refused, "Minecraft's disconnect screen is left as it was");
+        check(reads(client.screen, reason), "the server's reason is still shown: " + texts(client.screen));
+        checkMessage(Notices.lastToast(), "mclink.error.unexpected_exit", "Meerkat stopped unexpectedly. Try again.");
+        toast[0] = Notices.lastToast();
+        check(failures.since(logged[0]).equals(List.of("unexpected_exit")), "the exit is in the log once: " + failures.since(logged[0]));
+        logged[0] = failures.count();
+        check(refusing.connections() == connections && helperPids().isEmpty(), "one connection was made and no helper is left");
+        return true;
+    }
+
+    private void backToServerList(Minecraft client, Screen[] list) {
+        step("Back to Server List returns from the refusal", () -> {
+            button(client.screen, "Back to Server List").onPress();
+            check(client.screen == list[0], "the same server list is open again");
+            return true;
+        });
+    }
+
+    /** Whether a screen shows exactly {@code english} as one of its texts. */
+    private static boolean reads(Screen screen, String english) {
+        return texts(screen).stream().anyMatch(text -> text.getString().equals(english));
     }
 
     /** Whether this system can run the scripts that stand in for the helper; sets them up on first use. */
@@ -659,19 +741,22 @@ public final class SmokeTest {
     }
 
     /**
-     * Starts a join and returns when its helper has reported ready. Minecraft has not begun
-     * to connect by then: the mod does that on this thread, which the caller still holds.
+     * Starts a join and returns when the mod has dealt with its helper's ready event.
+     * Minecraft has not begun to connect by then: the mod does that on this thread, which the
+     * caller still holds, so the work is waiting in this thread's queue.
+     *
+     * @param afterReady the script lines the helper runs once it has reported ready
      */
-    private CompletableFuture<Void> joinUntilReady(Minecraft client, String name) {
+    private CompletableFuture<Void> joinUntilReady(Minecraft client, String name, String afterReady) {
         Path cue = fakes.file(name + ".cue");
-        Path ready = fakes.file(name + ".ready");
+        // The mod reads the helper's output in order and notes in the log each line it cannot
+        // read after ready. That note therefore says that ready has been dealt with.
         useFake("join-" + name, "#!/bin/sh\n" + FakeHelpers.waitFor(cue) + readyToJoin()
-                + ": > '" + ready + "'\n" + FakeHelpers.untilStopped());
+                + "echo 'the line after ready'\n" + afterReady);
+        int skipped = failures.skippedLines();
         CompletableFuture<Void> started = McLinkClient.state().join(client, client.screen, "mcl1_" + name);
         touch(cue);
-        await("the helper reports ready", () -> Files.exists(ready));
-        // The script makes its file right after printing the line; this is ample for the mod to have read it.
-        sleep(300);
+        await("the mod reads the helper's ready event", () -> failures.skippedLines() > skipped);
         check(!started.isDone(), "Minecraft has not begun to connect");
         return started;
     }
@@ -680,6 +765,13 @@ public final class SmokeTest {
     private static Throwable outcome(CompletableFuture<Void> join) {
         check(join.isDone(), "the join has ended");
         return join.handle((value, error) -> error).join();
+    }
+
+    /** The code of the failure a join ended with. */
+    private static String code(CompletableFuture<Void> join) {
+        Throwable error = outcome(join);
+        check(error != null && !HelperFailure.isCancellation(error), "the join ended with a failure: " + error);
+        return HelperFailure.of(error).code();
     }
 
     /**
