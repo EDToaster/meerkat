@@ -44,6 +44,7 @@ public final class ScreenState implements AutoCloseable {
         if (hosting != null && hosting.server == server && sessions.isCurrent(hosting.attempt)) {
             return hosting.invite;
         }
+        endJoin(client);
         CompletableFuture<String> invite = startSharing(server);
         // Every open share screen shows the failure itself. This reports it once, to the log
         // and to a player who has closed the screen while sharing was still starting. A start
@@ -95,13 +96,7 @@ public final class ScreenState implements AutoCloseable {
      * does not get that far, and is cancelled when the attempt is stopped first.
      */
     public CompletableFuture<Void> join(Minecraft client, Screen parent, String invitation) {
-        if (joining != null) {
-            // The join this one replaces is settled first, so that nobody is left waiting on it.
-            deliverFailures(client);
-            sessions.stop(joining.attempt());
-            joining.abandon(client);
-            joining = null;
-        }
+        endJoin(client);
         HelperSessions.Attempt attempt;
         try {
             attempt = sessions.start(List.of("join", "--invite", invitation.trim()));
@@ -112,16 +107,15 @@ public final class ScreenState implements AutoCloseable {
         JoinWatch watch = new JoinWatch(attempt, parent, connecting);
         joining = watch;
         attempt.ready().whenComplete((event, error) -> client.execute(() -> {
-            if (error != null) {
-                connecting.completeExceptionally(error);
-            } else if (sessions.isCurrent(attempt)) {
+            if (error == null && sessions.isCurrent(attempt)) {
                 ServerData info = new ServerData(I18n.get("mclink.world_name"), event.address(), ServerData.Type.OTHER);
                 ConnectScreen.startConnecting(parent, client, ServerAddress.parseString(event.address()), info, false, null);
                 watch.connecting(client.screen);
                 connecting.complete(null);
             }
-            // Otherwise the attempt was stopped or failed just after its helper became ready.
-            // Minecraft must not connect through it, and the watch ends the wait.
+            // Otherwise the helper did not start, or the attempt was stopped or failed just
+            // after its helper became ready. Minecraft must not connect through it, and
+            // endJoin tells whoever waits on the result.
         }));
         return connecting;
     }
@@ -137,12 +131,13 @@ public final class ScreenState implements AutoCloseable {
         // Read before the failures are taken: an attempt that fails queues its failure first.
         boolean joinEnded = joining != null && !sessions.isCurrent(joining.attempt());
         deliverFailures(client);
-        if (joining != null && joining.tick(client, sessions, joinEnded)) {
-            joining = null;
+        if (joining != null && joining.tick(client, joinEnded)) {
+            endJoin(client);
         }
     }
 
     public void stop() {
+        endJoin(Minecraft.getInstance());
         sessions.stop();
         forgetHosting();
     }
@@ -154,8 +149,27 @@ public final class ScreenState implements AutoCloseable {
 
     @Override
     public void close() {
+        endJoin(Minecraft.getInstance());
         sessions.close();
         forgetHosting();
+    }
+
+    /**
+     * Ends the join in progress, if there is one. Every way a join ends comes through here:
+     * Cancel, another join or a share taking its place, the player leaving its screens, and
+     * shutdown. The helper is stopped first and what it had reported is collected after that,
+     * so a failure that arrives at the last moment is still the outcome and is not taken for
+     * a cancellation.
+     */
+    private void endJoin(Minecraft client) {
+        JoinWatch ended = joining;
+        if (ended == null) {
+            return;
+        }
+        sessions.stop(ended.attempt());
+        deliverFailures(client);
+        joining = null;
+        ended.settle(client);
     }
 
     /** Hands each failure of a working attempt to the join it belongs to, or shows it as a toast. */
