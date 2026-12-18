@@ -29,8 +29,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -61,6 +63,8 @@ final class QualitySmoke {
 
     private final BiConsumer<String, BooleanSupplier> step;
     private final Consumer<String> screenshot;
+    /** The helper's ids of the guests the host listed before the kick; a guest that returns gets a new one. */
+    private final Set<String> earlierGuests = new HashSet<>();
 
     QualitySmoke(BiConsumer<String, BooleanSupplier> step, Consumer<String> screenshot) {
         this.step = step;
@@ -209,6 +213,7 @@ final class QualitySmoke {
             if (!others.contains(row.name()) || !Pattern.matches(MEASURED, quality)) return false;
             LOG.info("host lists guest \"{}\" as \"{}\"", row.name(), quality);
             checkPlacement(client.screen, guestList(client));
+            monitor().view().status().peers().forEach(peer -> earlierGuests.add(peer.id()));
             return true;
         });
         screenshot.accept("guest-list");
@@ -247,8 +252,22 @@ final class QualitySmoke {
      * it is in the world and waits for it to say that it was told.
      */
     void planHostStopsWithAGuest(Minecraft client, Supplier<String> invite, java.nio.file.Path directory) {
-        step.accept("the guest is back in the world", () -> holds(directory, GUEST_IS_BACK, invite.get())
-                && client.getSingleplayerServer().getPlayerCount() >= 2);
+        // The host says that it is stopping on the guest's latency stream, which the guest's new
+        // helper opens some time after the game is in the world. The host has a round trip for
+        // a guest only while that stream is open, so it waits for one before it stops.
+        step.accept("the guest is back in the world, with a round trip measured since", () -> {
+            if (!holds(directory, GUEST_IS_BACK, invite.get()) || client.getSingleplayerServer().getPlayerCount() < 2) {
+                return false;
+            }
+            View view = monitor().view();
+            if (view.role() != Role.HOST || view.status() == null) return false;
+            for (Peer peer : view.status().peers()) {
+                if (earlierGuests.contains(peer.id()) || peer.link().latencyMs() == null) continue;
+                LOG.info("host measured {} ms to the guest that came back", peer.link().latencyMs());
+                return true;
+            }
+            return false;
+        });
         step.accept("Stop Sharing ends the session while the guest is in the world", () -> {
             client.setScreen(new PauseScreen(true));
             client.setScreen(new ShareScreen(client.screen));
