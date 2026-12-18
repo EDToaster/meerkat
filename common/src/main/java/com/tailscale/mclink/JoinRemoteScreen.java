@@ -22,6 +22,7 @@ public final class JoinRemoteScreen extends Screen {
     private EditBox invite;
     private Button connect;
     private Button paste;
+    private String entered = "";
     private InviteCode.Check checked = InviteCode.check("");
     private InviteFeedback feedback = InviteFeedback.typed(checked);
     private boolean opened;
@@ -46,7 +47,7 @@ public final class JoinRemoteScreen extends Screen {
         invite.setMaxLength(InviteCode.MAX_INPUT_LENGTH);
         invite.setHint(Component.translatable("mclink.invite.hint"));
         invite.setFormatter(MASK);
-        invite.setResponder(value -> validate());
+        invite.setResponder(this::entered);
         addRenderableWidget(invite);
         paste = addRenderableWidget(Button.builder(Component.translatable("mclink.paste_connect"), b -> pasteAndConnect())
                 .bounds(width / 2 - 150, height / 2 + 26, 148, 20).build());
@@ -82,6 +83,18 @@ public final class JoinRemoteScreen extends Screen {
     }
 
     private int feedbackWidth() { return Math.min(width - 20, 400); }
+
+    /** Called with the field's text whenever it is set, also when it is set to what it held. */
+    private void entered(String value) {
+        boolean changed = !value.equals(entered);
+        entered = value;
+        validate();
+        // What the last attempt reported was about other text. A resize sets the same text
+        // again and keeps the report.
+        if (changed && !connecting) {
+            status = Component.empty();
+        }
+    }
 
     private void validate() {
         checked = InviteCode.check(invite.getValue());

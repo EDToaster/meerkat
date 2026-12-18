@@ -177,6 +177,8 @@ public final class SmokeTest {
                     return true;
                 });
                 screenshot(client, "join-error");
+                step("a resize keeps the refusal on the join screen", () -> InviteSmoke.refusalSurvivesAResize(client, InviteSmoke.REFUSED_BY_HELPER));
+                step("another invitation in the field ends the refusal", () -> InviteSmoke.newCodeEndsTheRefusal(client, InviteSmoke.SAMPLE));
                 step("Cancel returns to the server list", () -> {
                     check(Notices.lastToast() == null, "a failure shown on the join screen is not repeated as a toast");
                     button(client.screen, "Cancel").onPress();

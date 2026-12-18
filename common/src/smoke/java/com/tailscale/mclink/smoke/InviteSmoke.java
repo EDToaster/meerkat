@@ -67,6 +67,31 @@ final class InviteSmoke {
         connect.onPress();
     }
 
+    /**
+     * After the helper refused the code in the field, building the widgets again for a new
+     * window size keeps what the screen says about that attempt.
+     */
+    static boolean refusalSurvivesAResize(Minecraft client, String code) {
+        JoinRemoteScreen screen = joinScreen(client);
+        String refusal = screen.status().getString();
+        check(!refusal.isBlank(), "the screen reports the refusal");
+        screen.resize(client, screen.width, screen.height);
+        check(field(screen).getValue().equals(code), "the field holds the same " + code.length() + " characters after a resize");
+        check(screen.status().getString().equals(refusal), "the refusal is still shown after a resize");
+        check(screen.feedback().message().getString().isEmpty(), "the line under the field is still empty after a resize");
+        return true;
+    }
+
+    /** Other text in the field ends what the screen says about the code that was refused. */
+    static boolean newCodeEndsTheRefusal(Minecraft client, String code) {
+        JoinRemoteScreen screen = joinScreen(client);
+        check(!screen.status().getString().isBlank(), "the screen reports the refusal");
+        field(screen).setValue(code);
+        check(screen.status().getString().isEmpty(), "the refusal of the previous code is gone");
+        expectFeedback(screen, I18n.get("mclink.invite.valid"));
+        return true;
+    }
+
     /** A code the way a chat application hands it back: in a code block, broken over lines. */
     static String asPastedFromChat(String code) {
         int half = code.length() / 2;
