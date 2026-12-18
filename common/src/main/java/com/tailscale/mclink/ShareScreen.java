@@ -9,6 +9,8 @@ public final class ShareScreen extends Screen {
     private final Screen parent;
     private String invite;
     private boolean started;
+    private Button copy;
+    private final CopyFeedback copied = new CopyFeedback();
     private Component status = Component.translatable("mclink.starting");
     public ShareScreen(Screen parent) {
         super(Component.translatable("mclink.share"));
@@ -21,13 +23,22 @@ public final class ShareScreen extends Screen {
     /** The line under the title: progress, success, or why sharing failed. */
     public Component status() { return status; }
 
+    /**
+     * What the screen draws of the invitation: only its start, which says nothing about the
+     * session secret. The whole code leaves this screen through the clipboard alone.
+     */
+    public String preview() { return invite == null ? "" : InviteCode.preview(invite); }
+
     @Override
     protected void init() {
-        addRenderableWidget(Button.builder(Component.translatable("mclink.copy"), b -> {
+        copy = addRenderableWidget(Button.builder(copied.buttonLabel(), b -> {
             if (invite != null) {
                 minecraft.keyboardHandler.setClipboard(invite);
+                copied.copied();
+                b.setMessage(copied.buttonLabel());
             }
-        }).bounds(width / 2 - 102, height / 2 + 34, 100, 20).build()).active = invite != null;
+        }).bounds(width / 2 - 102, height / 2 + 34, 100, 20).build());
+        copy.active = invite != null;
         addRenderableWidget(Button.builder(Component.translatable("mclink.stop"), b -> {
             McLinkClient.state().stop();
             onClose();
@@ -55,6 +66,8 @@ public final class ShareScreen extends Screen {
             status = Component.translatable("mclink.stopped");
             rebuildWidgets();
         }
+        // Puts the usual label back once the confirmation has been shown for long enough.
+        copy.setMessage(copied.buttonLabel());
     }
 
     @Override
@@ -69,12 +82,10 @@ public final class ShareScreen extends Screen {
         graphics.drawCenteredString(font, title, width / 2, height / 2 - 62, 0xffffff);
         Notices.drawCentered(graphics, font, status, width / 2, height / 2 - 34, width - 40, 0xdddddd);
         if (invite != null) {
-            graphics.drawCenteredString(font, Component.literal(shorten(invite)),
-                    width / 2, height / 2 - 8, 0xaaaaaa);
+            graphics.drawCenteredString(font, preview(), width / 2, height / 2 - 8, 0xaaaaaa);
         }
-    }
-
-    private static String shorten(String value) {
-        return value.length() <= 48 ? value : value.substring(0, 22) + "…" + value.substring(value.length() - 22);
+        if (copied.showing()) {
+            graphics.drawCenteredString(font, copied.hint(), width / 2, height / 2 + 12, 0x55ff55);
+        }
     }
 }

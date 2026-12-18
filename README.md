@@ -17,9 +17,12 @@ encryption.
 ## How a connection works
 
 The host helper picks a relay from the [Tailcat DERP map](https://tailcat.dev/derpmap.json).
-The host shares an invite out of band. It includes the relay details, so
-the guest can reach that relay without fetching the map. Treat the invite as
-a secret: it also contains the session's WireGuard pre-shared key.
+The host shares an invitation code out of band. It names the relay region, and
+the guest's helper looks that region's servers up in the same map. Both helpers
+carry a copy of the map from when they were built and fall back to it if the
+download fails, so neither side needs the map server to be up. Treat the
+invitation as a secret: it also contains the secret that the session's WireGuard
+pre-shared key is derived from.
 
 ```mermaid
 sequenceDiagram
@@ -29,7 +32,7 @@ sequenceDiagram
     participant G as Guest helper
     participant C as Guest Minecraft
     H->>R: Connect to the selected region
-    H-->>G: Player shares the mcl1_ invite
+    H-->>G: Player shares the invitation code
     C->>G: Connect to the local TCP listener
     G->>R: MEOW
     R->>H: Introduce guest
@@ -111,13 +114,17 @@ classes, the mixin configuration, and all six helpers matching
 
 `runSmoke` starts a real client with the built JAR installed in its `mods`
 folder and drives the mod's UI. It checks that both buttons appear without
-overlapping the vanilla ones, creates a world, shares it with the packaged
-helper, and stops sharing. It checks that reopening the share screen keeps the
+overlapping the vanilla ones, checks what the join screen says about a
+clipboard or a field that does not hold an invitation, creates a world, shares
+it with the packaged helper, checks that neither screen draws or narrates the
+hidden part of the invitation, and stops sharing. It checks that reopening the
+share screen keeps the
 session and its invitation, and what the player is told when an invitation is
 refused, when the helper dies while sharing, and when the host behind an
 invitation is gone. On Linux and macOS it also runs small shell scripts in
 place of the helper to check a helper that cannot be started, a join cancelled
-just as it becomes ready, and a login that the host's server refuses. The
+while it starts or just as it becomes ready, and a login that the host's server
+refuses. The
 process exits non-zero on the first failed step,
 and screenshots are saved under `<loader>/run-smoke-ui/screenshots/`:
 
@@ -163,24 +170,64 @@ as artifacts.
 ## Use
 
 The host pauses a single-player game and clicks **Share with Meerkat**, then
-copies the `mcl1_...` invitation with **Copy Invitation**. The other player
-opens Multiplayer, clicks **Connect with Meerkat**, pastes it, and clicks
-**Connect**. Opening remote sharing publishes the integrated server using
-Minecraft's normal LAN behavior if it is not already published.
+**Copy Invitation**; the button confirms the copy. The other player copies the
+invitation from wherever the host sent it, opens Multiplayer, clicks
+**Connect with Meerkat** and then **Paste and Connect**, which reads the
+clipboard and connects in one click. If the invitation is already on the
+clipboard when that screen opens, the field is filled in and **Connect** is
+enough. The screen says what is wrong with a code that is incomplete, mistyped
+or not an invitation, before anything is started. Opening remote sharing
+publishes the integrated server using Minecraft's normal LAN behavior if it is
+not already published.
 
 The world stays shared after the share screen is closed. Clicking **Share with
 Meerkat** again shows the same invitation and leaves connected players alone.
 Sharing ends with **Stop Sharing** or when the world is closed, and sharing
 again after that issues a new invitation.
 
-The versioned invitation wraps an ephemeral Tailcat connection token. Possession
-of that unguessable token authorizes access for the lifetime of the sharing
-session. The helper allows only virtual TCP port 25565, binds join listeners
-only to `127.0.0.1`, and caps concurrent streams.
+Neither screen draws a whole invitation. The share screen shows only its first
+12 characters, and the join screen shows those and masks the rest with `*`, so a
+screenshot or a stream of either screen is not enough to join. The narrator is
+told how many characters the field holds, not what they are. The clipboard
+still holds the whole code.
+
+Possession of the unguessable invitation authorizes access for the lifetime of
+the sharing session. The helper allows only virtual TCP port 25565, binds join
+listeners only to `127.0.0.1`, and caps concurrent streams.
+
+### Invitation codes
+
+An invitation is 118 letters and digits, for example
+`211KQ58PgMroJc4XhVmV...Egkk3gaYG`. It has no punctuation, so chat applications
+do not reformat it, and it leaves out `0`, `O`, `I` and `l`. Pasting is
+forgiving: spaces, line breaks, dashes, quotes, backticks and brackets around or
+inside a code are ignored. Text longer than 8192 characters is refused without
+being read.
+
+| Part | Size | Purpose |
+| --- | --- | --- |
+| Version mark `2` | 1 character | Tells formats apart |
+| Host's WireGuard public key | 32 bytes | Identifies the host |
+| Host's path discovery key | 32 bytes | Needed to find a direct path; cannot be derived from the public key |
+| Session secret | 16 bytes | 128 random bits; both sides expand them to the 256-bit WireGuard pre-shared key with HKDF-SHA256 |
+| Relay region | 2 bytes | The region's number in the Tailcat DERP map |
+| Checksum | 3 bytes | Catches a truncated or mistyped code before connecting |
+
+The 85 bytes are written in base 58, which gives the 117 characters after the
+version mark. The two public keys alone account for 88 of them and cannot be
+shortened or left out, so the code cannot get meaningfully shorter without a
+session secret that could be guessed.
+
+Codes from earlier versions start with `mcl1_` and are 345 characters long
+because they spell out the relay's host names and addresses. They are still
+accepted.
 
 ### When something goes wrong
 
-Meerkat says what happened and what to try, in the game's language. A failure
+Meerkat says what happened and what to try, in the game's language. The join
+screen checks an invitation as it is typed or pasted and says under the field
+what is wrong with it (too short, a mistyped character, not an invitation, made
+by another version), without repeating any of the text. A failure
 to start appears on the share or join screen. If the host cannot be reached,
 Minecraft's "Failed to connect to the server" screen gives Meerkat's reason
 instead of a network error. A kick, a refused login or any other reason that
@@ -196,9 +243,9 @@ so the invitation can be found again and sharing can be restarted after it stops
 
 | The player reads | Code | Cause |
 | --- | --- | --- |
-| This invitation is not valid. Ask the host for a new one. | `invalid_invite` | The pasted text is not a complete invitation. |
-| This invitation needs a different Meerkat version. Update the mod on both computers. | `unsupported_invite` | The invitation is well formed but uses another format version. |
-| Could not reach the relay. Check your internet connection and try again. | `derp_unreachable` | The host's helper could not fetch the relay list or pick a relay. |
+| This invitation is not valid. Ask the host for a new one. | `invalid_invite` | The text is not an invitation, or it is damaged in a way the join screen cannot see, or it names a relay region that no longer exists. |
+| This invitation needs a different Meerkat version. Update the mod on both computers. | `unsupported_invite` | The invitation is intact but uses another format version. |
+| Could not reach the relay. Check your internet connection and try again. | `derp_unreachable` | The host's helper could not pick a relay, or the guest's helper has no usable relay for the host's region. |
 | Could not reach the host. Check that they are still sharing, or ask for a new invitation. | `host_unreachable` | The host did not answer through the relay: sharing has stopped, the invitation is old, or one side is offline. |
 | Meerkat took too long to start. Check your internet connection and try again. | `startup_timeout` | The helper was not ready within 20 seconds. |
 | Meerkat stopped unexpectedly. Try again. | `unexpected_exit` | The helper process ended without being asked to. |

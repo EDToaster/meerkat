@@ -87,7 +87,12 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 		return "usage", err
 	}
 
-	server := &tailcat.Server{Logf: log.Printf}
+	region, err := pickRegion(ctx, relayMapFrom(relayMapURL, true))
+	if err != nil {
+		return "derp_unreachable", fmt.Errorf("choose a relay region: %w", err)
+	}
+	secret := invite.NewSecret()
+	server := &tailcat.Server{Logf: log.Printf, Region: region, PresharedKey: sessionKey(secret)}
 	sem := make(chan struct{}, maxConnections)
 	server.ServedTCPPorts = []filter.PortRange{{First: virtualPort, Last: virtualPort}}
 	server.OnTCP = func(port uint16) func(net.Conn) {
@@ -115,11 +120,15 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 		return "derp_unreachable", fmt.Errorf("start Tailcat server: %w", err)
 	}
 	defer server.Close()
-	// Use the complete address, including the ephemeral pre-shared key,
-	// discovery key and relay details generated at startup.
-	encoded, err := invite.New(string(server.TailcatAddr())).Encode()
+	// The invitation carries the ephemeral public keys generated at startup and the
+	// session secret, and names the relay region; see address.go.
+	encoded, err := hostInvitation(server.TailcatAddr(), region.RegionID, secret)
 	if err != nil {
 		return "helper_failed", err
+	}
+	// Once the mod has closed stdin it is no longer waiting for this session.
+	if err := ctx.Err(); err != nil {
+		return "", err
 	}
 	if err := out.send(event{Type: "ready", Mode: "host", Invite: encoded}); err != nil {
 		return "helper_failed", err
@@ -131,25 +140,26 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 func runJoin(ctx context.Context, out *eventWriter, args []string) (string, error) {
 	fs := flag.NewFlagSet("join", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	encoded := fs.String("invite", "", "mcl1 invitation")
+	encoded := fs.String("invite", "", "invitation code")
 	if err := fs.Parse(args); err != nil {
 		return "usage", err
 	}
-	inv, err := invite.Decode(*encoded)
+	failure, addr, err := guestAddr(ctx, *encoded, relayMapFrom(relayMapURL, false))
 	if err != nil {
-		return inviteErrorCode(err), err
-	}
-	addr := tailcat.Addr(inv.Tailcat)
-	// NewClient defers validation until the first dial. Reject malformed
-	// addresses before reporting the local listener as ready to Minecraft.
-	if _, err := tailcat.ParseAddr(addr); err != nil {
-		return "invalid_invite", fmt.Errorf("parse Tailcat address: %w", err)
+		return failure, err
 	}
 	client := tailcat.NewClient(addr)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		client.Close()
 		return "helper_failed", fmt.Errorf("listen on loopback: %w", err)
+	}
+	// Once the mod has closed stdin the player has gone back, and a ready event would
+	// make Minecraft connect to a listener that is about to close.
+	if err := ctx.Err(); err != nil {
+		listener.Close()
+		client.Close()
+		return "", err
 	}
 	if err := out.send(event{Type: "ready", Mode: "join", Address: listener.Addr().String()}); err != nil {
 		listener.Close()

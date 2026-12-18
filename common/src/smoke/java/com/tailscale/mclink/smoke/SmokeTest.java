@@ -53,16 +53,18 @@ import java.util.stream.Stream;
  *
  * <p>{@code MCLINK_SMOKE} picks the role:
  * <ul>
- *   <li>{@code ui} (default): check both added buttons, create a world, share it and stop sharing,
+ *   <li>{@code ui} (default): check both added buttons, check what the join screen says about
+ *       the text in its field and on the clipboard, create a world, share it and stop sharing,
  *       check that reopening the share screen keeps the session, and check what the player is
  *       told when an invitation is refused, when the helper dies and when the host is gone.
  *       Except on Windows it then swaps in scripts for the helper ({@link FakeHelpers}) to check
- *       a helper that cannot be launched, a join cancelled just as its helper becomes ready,
- *       and a login the host's server refuses.</li>
+ *       a helper that cannot be launched, a join cancelled while its helper starts or just as
+ *       it becomes ready, and a login the host's server refuses.</li>
  *   <li>{@code host}: share a world, publish the invitation to {@code $MCLINK_SMOKE_DIR/invite.txt},
  *       wait for a second player and then kick them.</li>
- *   <li>{@code join}: read that invitation, join through the Connect with Meerkat screen, and
- *       check that the host's kick is shown as Minecraft reports it.</li>
+ *   <li>{@code join}: read that invitation, put it on the clipboard, join with Paste and Connect
+ *       on the Connect with Meerkat screen, and check that the host's kick is shown as Minecraft
+ *       reports it.</li>
  *   <li>{@code serve}: share a world, publish the invitation the same way and keep the world up
  *       for real clients until {@code $MCLINK_SMOKE_DIR/stop} appears.</li>
  * </ul>
@@ -145,20 +147,23 @@ public final class SmokeTest {
         });
         switch (role) {
             case "ui" -> {
-                planMultiplayerButton(client);
-                step("invitation field gates the Connect button", () -> {
-                    EditBox field = only(client.screen, EditBox.class);
-                    Button connect = button(client.screen, "Connect");
-                    check(!connect.active, "Connect starts disabled");
-                    field.setValue("not an invitation");
-                    check(!connect.active, "Connect stays disabled for text that is not an invitation");
-                    field.setValue("mcl1_example");
-                    check(connect.active, "Connect is enabled for an mcl1_ invitation");
+                step("clipboard holds something other than an invitation", () -> {
+                    InviteSmoke.setClipboard(client, InviteSmoke.NOT_AN_INVITATION);
                     return true;
                 });
-                screenshot(client, "join-screen");
-                step("a malformed invitation is submitted", () -> {
-                    button(client.screen, "Connect").onPress();
+                planMultiplayerButton(client);
+                step("join screen starts empty", () -> InviteSmoke.startsEmpty(client));
+                screenshot(client, "join-empty");
+                step("Paste and Connect explains a clipboard without an invitation", () -> InviteSmoke.pasteIsRejected(client));
+                screenshot(client, "join-paste-rejected");
+                step("invitation field reports an incomplete code", () -> InviteSmoke.reportsAnIncompleteCode(client));
+                screenshot(client, "join-incomplete");
+                step("invitation field reports a mistyped code", () -> InviteSmoke.reportsAMistypedCode(client));
+                screenshot(client, "join-mistyped");
+                step("invitation field accepts a valid code", () -> InviteSmoke.acceptsAValidCode(client));
+                screenshot(client, "join-valid");
+                step("an invitation that only the helper can refuse is submitted", () -> {
+                    InviteSmoke.submit(client, InviteSmoke.REFUSED_BY_HELPER);
                     return true;
                 });
                 step("the join screen explains the refusal in plain words", () -> {
@@ -166,11 +171,14 @@ public final class SmokeTest {
                     if (shows(screen.status(), "mclink.starting")) return false;
                     checkMessage(screen.status(), "mclink.error.invalid_invite",
                             "This invitation is not valid. Ask the host for a new one.");
-                    check(button(screen, "Connect").active, "Connect can be pressed again");
-                    check(only(screen, EditBox.class).getValue().equals("mcl1_example"), "the invitation is still in the field");
+                    check(button(screen, "Connect").active && button(screen, "Paste and Connect").active, "Connect can be pressed again");
+                    check(only(screen, EditBox.class).getValue().equals(InviteSmoke.REFUSED_BY_HELPER), "the invitation is still in the field");
+                    check(screen.feedback().message().getString().isEmpty(), "the line under the field no longer calls the invitation right");
                     return true;
                 });
                 screenshot(client, "join-error");
+                step("a resize keeps the refusal on the join screen", () -> InviteSmoke.refusalSurvivesAResize(client, InviteSmoke.REFUSED_BY_HELPER));
+                step("another invitation in the field ends the refusal", () -> InviteSmoke.newCodeEndsTheRefusal(client, InviteSmoke.SAMPLE));
                 step("Cancel returns to the server list", () -> {
                     check(Notices.lastToast() == null, "a failure shown on the join screen is not repeated as a toast");
                     button(client.screen, "Cancel").onPress();
@@ -183,6 +191,18 @@ public final class SmokeTest {
                     client.options.joinedFirstServer = true;
                     return true;
                 });
+                step("join screen is prefilled from an invitation on the clipboard", () -> {
+                    InviteSmoke.setClipboard(client, InviteSmoke.asPastedFromChat(InviteSmoke.SAMPLE));
+                    button(client.screen, "Connect with Meerkat").onPress();
+                    return InviteSmoke.isPrefilledWith(client, InviteSmoke.SAMPLE);
+                });
+                screenshot(client, "join-prefilled");
+                step("Cancel returns to the server list again", () -> {
+                    button(client.screen, "Cancel").onPress();
+                    check(client.screen instanceof JoinMultiplayerScreen, "back on the server list");
+                    return true;
+                });
+                step("an oversized clipboard is refused", () -> InviteSmoke.refusesAnOversizedClipboard(client));
                 planShare(client);
                 long[] helper = {0};
                 step("reopening the share screen keeps the session", () -> {
@@ -377,16 +397,13 @@ public final class SmokeTest {
                     Path file = directory.resolve("invite.txt");
                     if (!Files.exists(file)) return false;
                     invite = read(file).trim();
+                    InviteSmoke.setClipboard(client, InviteSmoke.asPastedFromChat(invite));
                     return true;
                 });
                 planMultiplayerButton(client);
-                step("invitation is submitted", () -> {
-                    only(client.screen, EditBox.class).setValue(invite);
-                    Button connect = button(client.screen, "Connect");
-                    check(connect.active, "Connect is enabled for the host's invitation");
-                    connect.onPress();
-                    return true;
-                });
+                step("join screen is prefilled with the host's invitation", () -> InviteSmoke.isPrefilledWith(client, invite));
+                screenshot(client, "join-prefilled");
+                step("Paste and Connect submits the invitation", () -> InviteSmoke.pasteAndConnect(client, invite));
                 step("client joins the host's world", () -> {
                     check(!(client.screen instanceof DisconnectedScreen), "connection is not refused or dropped");
                     return client.level != null && client.player != null && client.getConnection() != null;
@@ -482,7 +499,7 @@ public final class SmokeTest {
             return invite != null;
         });
         step("world is published on the port the helper targets", () -> {
-            check(invite.startsWith("mcl1_"), "invitation has the mcl1_ prefix");
+            InviteSmoke.checkHostInvitation(invite);
             IntegratedServer server = client.getSingleplayerServer();
             check(server.isPublished(), "world is published");
             int port = ((IntegratedServerAccessor) server).mclink$getLanPort();
@@ -500,6 +517,10 @@ public final class SmokeTest {
             return true;
         });
         screenshot(client, "share-screen");
+        step("share screen shows only the start of the invitation", () -> InviteSmoke.sharesOnlyThePreview(client, invite));
+        step("Copy Invitation fills the clipboard and says so", () -> InviteSmoke.copyIsConfirmed(client, invite));
+        screenshot(client, "share-copied");
+        step("copy confirmation goes away", () -> InviteSmoke.copyConfirmationEnds(client));
     }
 
     /**
@@ -613,6 +634,8 @@ public final class SmokeTest {
                     "the outcome went to the join's own result and nowhere else");
             return true;
         });
+        planCancelledPaste(client, false, list, toast, logged);
+        planCancelledPaste(client, true, list, toast, logged);
 
         Screen[] refused = {null};
         planRefusedLogin(client, "whitelist", "You are not white-listed on this server!", "exit 3\n", refused,
@@ -656,6 +679,43 @@ public final class SmokeTest {
     }
 
     /**
+     * On the server list: Paste and Connect followed by Cancel, either while the helper is
+     * still starting or when its ready event has been dealt with and Minecraft has not begun
+     * to connect. The join must end there, without a connection and without a report.
+     */
+    private void planCancelledPaste(Minecraft client, boolean ready, Screen[] list, Component[] toast, int[] logged) {
+        String name = ready ? "pasted-ready" : "pasted-starting";
+        step("Paste and Connect is cancelled " + (ready ? "just as its helper becomes ready" : "while its helper starts"), () -> {
+            Path cue = fakes.file(name + ".cue");
+            // A helper that is still starting says nothing and ends when the mod closes its
+            // input. Only the one that becomes ready has a cue to wait for.
+            useFake(name, "#!/bin/sh\n" + (ready ? FakeHelpers.waitFor(cue) + readyToJoin() + "echo 'the line after ready'\n" : "")
+                    + FakeHelpers.untilStopped());
+            int skipped = failures.skippedLines();
+            InviteSmoke.setClipboard(client, InviteSmoke.asPastedFromChat(InviteSmoke.SAMPLE));
+            button(client.screen, "Connect with Meerkat").onPress();
+            InviteSmoke.pasteAndConnect(client, InviteSmoke.SAMPLE);
+            checkMessage(((JoinRemoteScreen) client.screen).status(), "mclink.starting", "Starting secure tunnel\u2026");
+            check(helperPids().size() == 1, "the helper was started");
+            if (ready) {
+                // As in joinUntilReady: the connection is now queued behind this step.
+                touch(cue);
+                await("the mod reads the helper's ready event", () -> failures.skippedLines() > skipped);
+            }
+            button(client.screen, "Cancel").onPress();
+            check(client.screen == list[0], "Cancel returns to the server list");
+            check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "the helper has been stopped");
+            return true;
+        });
+        pause(5);
+        step("the cancelled join did not connect and was not reported (" + name + ")", () -> {
+            check(client.screen == list[0] && refusing.connections() == 0, "Minecraft never connected through the cancelled join");
+            check(Notices.lastToast() == toast[0] && failures.count() == logged[0], "a cancelled join is not a failure");
+            return true;
+        });
+    }
+
+    /**
      * Submits an invitation on the join screen to a host whose server refuses the login, waits
      * for Minecraft to show the server's reason, and then lets the helper run {@code ending}.
      *
@@ -670,8 +730,7 @@ public final class SmokeTest {
             refuse.run();
             useFake("refused-" + name, "#!/bin/sh\n" + readyToJoin() + FakeHelpers.waitFor(cue) + ending);
             button(client.screen, "Connect with Meerkat").onPress();
-            only(client.screen, EditBox.class).setValue("mcl1_" + name);
-            button(client.screen, "Connect").onPress();
+            InviteSmoke.submit(client, InviteSmoke.SAMPLE);
             return true;
         });
         step("Minecraft shows the server's reason, and then the helper fails (" + name + ")", () -> {
@@ -854,7 +913,7 @@ public final class SmokeTest {
         });
     }
 
-    private static Button button(Screen screen, String label) {
+    static Button button(Screen screen, String label) {
         check(screen != null, "a screen is open");
         return screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                 .filter(candidate -> candidate.getMessage().getString().equals(label)).findFirst()
@@ -916,14 +975,14 @@ public final class SmokeTest {
         check(client.screen instanceof ShareScreen, "share screen is open again");
     }
 
-    private static <T> T only(Screen screen, Class<T> type) {
+    static <T> T only(Screen screen, Class<T> type) {
         List<T> found = screen.children().stream().filter(type::isInstance).map(type::cast).toList();
         check(found.size() == 1, "exactly one " + type.getSimpleName() + " on " + screen.getClass().getSimpleName());
         return found.get(0);
     }
 
     /** Every button must be on screen with a label that fits, and no two may overlap, including the ones the mod moved. */
-    private static void checkLayout(Screen screen) {
+    static void checkLayout(Screen screen) {
         List<Button> buttons = screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                 .filter(candidate -> candidate.visible).toList();
         for (Button a : buttons) {
@@ -941,7 +1000,7 @@ public final class SmokeTest {
         }
     }
 
-    private static void check(boolean condition, String expectation) {
+    static void check(boolean condition, String expectation) {
         if (!condition) throw new AssertionError("expected: " + expectation);
     }
 

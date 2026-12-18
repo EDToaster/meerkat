@@ -44,9 +44,9 @@ selects the role and each role has its own game directory, `<loader>/run-smoke-<
 
 | Role | What it does |
 | --- | --- |
-| `ui` (default) | Checks both buttons, creates a world, shares it, stops sharing, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and an unreachable host. Except on Windows it then runs shell scripts in place of the helper (`FakeHelpers`) for cases the real helper cannot be made to produce on cue: a helper that cannot be launched, a helper that dies just before sharing restarts, joins that are replaced, cancelled or abandoned between `ready` (or a failure) and connecting, and logins refused by the server (`RefusingServer`) while the helper fails. Screenshots in `screenshots/`. |
+| `ui` (default) | Checks both buttons and what the join screen says about the text in its field and on the clipboard, creates a world, shares it, checks that neither screen draws or narrates the hidden part of an invitation, stops sharing, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and an unreachable host. Except on Windows it then runs shell scripts in place of the helper (`FakeHelpers`) for cases the real helper cannot be made to produce on cue: a helper that cannot be launched, a helper that dies just before sharing restarts, joins that are replaced, cancelled or abandoned between `ready` (or a failure) and connecting, Paste and Connect followed by Cancel before and just after `ready`, and logins refused by the server (`RefusingServer`) while the helper fails. Screenshots in `screenshots/`. |
 | `host` | Shares a world, writes the invitation to `$MCLINK_SMOKE_DIR`, waits for a second player, then kicks them. |
-| `join` | Reads that invitation, joins, checks it is in the host's world, and checks that the kick is shown as Minecraft reports it and that the helper stops by itself. |
+| `join` | Reads that invitation, puts it on the clipboard, joins with Paste and Connect, checks it is in the host's world, and checks that the kick is shown as Minecraft reports it and that the helper stops by itself. |
 | `serve` | Shares a world until `$MCLINK_SMOKE_DIR/stop` appears. |
 
 ```sh
@@ -133,9 +133,9 @@ else; the raw `message` is logged once, by `Notices`, on a `Meerkat failed (<cod
 | Code | Raised by | Meaning |
 | --- | --- | --- |
 | `usage` | helper | Bad command line. A fault in the mod, shown as `helper_failed`. |
-| `invalid_invite` | helper | The invitation cannot be decoded. |
-| `unsupported_invite` | helper | The invitation decodes but has another format version. |
-| `derp_unreachable` | helper, host | The Tailcat server could not start (relay list or relay choice failed). |
+| `invalid_invite` | helper | The invitation cannot be decoded, or names a relay region that the current relay map does not have. |
+| `unsupported_invite` | helper | The text is an intact invitation of another format version. |
+| `derp_unreachable` | helper | Host: the Tailcat server could not start (relay list or relay choice failed). Joiner: the relay map has no usable relay for the host's region. |
 | `host_unreachable` | helper, joiner | A dial through the tunnel failed. Sent **after** `ready`. |
 | `helper_failed` | helper, mod | Anything else, including an exception that has no code. |
 | `unexpected_exit` | mod | The helper process ended without being asked to. |
@@ -182,6 +182,57 @@ mod), add the constant and its entry to `ErrorMessages`, add the text to `en_us.
 add a row here and in the README. `ErrorMessagesTest` reads the codes out of the Go source
 and fails if one has no message. A message says what happened and what the player can try,
 in one or two short sentences.
+
+## Invitation codes
+
+`helper/internal/invite` defines the format (see the package comment) and is the decoder
+that counts. `InviteCode.java` repeats the validation so the join screen can respond without
+starting the helper. Keep the two in agreement:
+
+- `helper/internal/invite/testdata/vectors.json` is checked by both the Go tests and
+  `InviteCodeTest`. Do not edit it by hand. Add cases to `vectors.py` next to it, which is
+  an independent encoder with hand-written expectations, and run it to rewrite the file.
+- A rejection has one of a fixed set of reasons (`empty`, `too_short`, `bad_checksum`, ...).
+  Each is an `InviteCode.Problem`, and `ErrorMessages.forInviteProblem` gives its sentence.
+  The helper reports `unknown_version` as `unsupported_invite` and every other reason as
+  `invalid_invite`; the join screen uses those two codes' sentences for `unknown_version`
+  and `malformed` and has a more specific one (`mclink.invite.<reason>`) for the rest.
+- What every version shares is judged before the version, so advice to update is given
+  only for an intact invitation of another version: text made of the code alphabet, with a
+  digit as its version mark and at least 45 characters, or an `mcl1_` container with both
+  members, a version of at least 1 and an address that starts with `tc`. Anything else is
+  `malformed`.
+- A rejection never repeats what was rejected: not in an error, not in the log, and not in
+  the sentence on the join screen, which hides the text it is about. That covers decoded
+  fields such as the relay region, and errors from libraries that read invitation content:
+  Tailcat's address parser quotes numbers it decoded, so the helper reports its own fixed
+  sentence instead of wrapping that error.
+- Both sides refuse text longer than 8192 UTF-16 code units before normalising or parsing
+  it. That is also the join field's limit, so what is checked is what the field holds.
+- The JSON inside an `mcl1_` code is read by a hand-written reader (`legacy.go`,
+  `LegacyInvite.java`), not a JSON library, because libraries disagree on duplicate keys,
+  key case and number forms. It accepts one object with exactly `version` and `tailcat`.
+
+The end of a version 2 code is decided by the session secret, the start in practice only by
+the host's public key. Screens draw `InviteCode.preview` or `InviteCode.masked`, never the
+whole code or its end, and the join field is an `InviteField`, which tells the narrator how
+many characters it holds instead of reading them out. Smoke test failure messages give
+lengths, not the text, so a regression does not put a code into the log.
+
+A version 2 code carries a 16-byte session secret, not the WireGuard pre-shared key. The
+host starts Tailcat with `sessionKey(secret)` (`address.go`) and a guest derives the same key
+from the code, so anything that restores a session must restore the secret.
+
+A version 2 code names the host's relay region by number. `helper/cmd/mclink-helper/relaymap.go`
+gets the relay map for both roles: it downloads the current map itself and falls back to
+`relaymap.json`, a copy compiled into the helper, when the download fails, takes longer than
+five seconds or is not a map with at least one usable relay. A failed download never stops
+a session, but a cancelled helper does stop: once its context is done it returns the
+context's error and must not send `ready`. Refresh the built-in copy when Tailscale changes
+its relays (the command is in `relaymap.go`).
+
+The smoke test uses the real clipboard. GLFW keeps the clipboard inside the game process
+when no other program takes it, so this works under a bare Xvfb display and on CI.
 
 ## Conventions
 
