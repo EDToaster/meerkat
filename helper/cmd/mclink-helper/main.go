@@ -137,7 +137,7 @@ func runJoin(ctx context.Context, out *eventWriter, args []string) (string, erro
 	}
 	inv, err := invite.Decode(*encoded)
 	if err != nil {
-		return "invalid_invite", err
+		return inviteErrorCode(err), err
 	}
 	addr := tailcat.Addr(inv.Tailcat)
 	// NewClient defers validation until the first dial. Reject malformed
@@ -193,6 +193,9 @@ func runJoin(ctx context.Context, out *eventWriter, args []string) (string, erro
 			cancel()
 			if err != nil {
 				log.Printf("dial remote Minecraft port: %v", err)
+				if ctx.Err() == nil {
+					_ = out.send(hostUnreachable(err))
+				}
 				return
 			}
 			tailcat.ProxyConns(local, tunnel)

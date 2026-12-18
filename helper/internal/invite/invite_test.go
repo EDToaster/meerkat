@@ -2,6 +2,7 @@ package invite
 
 import (
 	"encoding/base64"
+	"errors"
 	"testing"
 )
 
@@ -39,5 +40,18 @@ func TestNew(t *testing.T) {
 	got := New("tc_a")
 	if got.Version != CurrentVersion || got.Tailcat != "tc_a" {
 		t.Fatalf("New returned %#v", got)
+	}
+}
+
+func TestUnsupportedVersionIsDistinguishable(t *testing.T) {
+	newer := "mcl1_" + base64.RawURLEncoding.EncodeToString([]byte(`{"version":2,"tailcat":"tc_x"}`))
+	if _, err := Decode(newer); !errors.Is(err, ErrUnsupportedVersion) {
+		t.Errorf("Decode of a version 2 invitation returned %v, want ErrUnsupportedVersion", err)
+	}
+	if _, err := Decode("mcl1_!"); err == nil || errors.Is(err, ErrUnsupportedVersion) {
+		t.Errorf("Decode of a malformed invitation returned %v, want a different error", err)
+	}
+	if _, err := (Invitation{Version: 2, Tailcat: "tc_x"}).Encode(); !errors.Is(err, ErrUnsupportedVersion) {
+		t.Errorf("Encode of a version 2 invitation returned %v, want ErrUnsupportedVersion", err)
 	}
 }
