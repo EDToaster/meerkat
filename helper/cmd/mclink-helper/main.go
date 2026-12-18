@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tailscale/mclink/helper/internal/invite"
+	"github.com/tailscale/mclink/helper/internal/status"
 	"github.com/tailscale/tailcat"
 	"tailscale.com/wgengine/filter"
 )
@@ -49,6 +50,7 @@ func (w *eventWriter) send(e event) error {
 func main() {
 	log.SetFlags(log.Ldate | log.Ltime | log.Lmicroseconds)
 	out := newEventWriter(os.Stdout)
+	ignoreBrokenPipe()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go func() { _, _ = io.Copy(io.Discard, os.Stdin); cancel() }()
@@ -67,6 +69,7 @@ func main() {
 	default:
 		code, err = "usage", fmt.Errorf("unknown command %q", os.Args[1])
 	}
+	exitIfOutputStalls()
 	if err != nil && !errors.Is(err, context.Canceled) {
 		_ = out.send(event{Type: "error", Code: code, Message: err.Error()})
 	}
@@ -87,15 +90,23 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 		return "usage", err
 	}
 
-	region, err := pickRegion(ctx, relayMapFrom(relayMapURL, true))
+	relays, relayNames := rememberingRelayNames(relayMapFrom(relayMapURL, true))
+	region, err := pickRegion(ctx, relays)
 	if err != nil {
 		return "derp_unreachable", fmt.Errorf("choose a relay region: %w", err)
 	}
 	secret := invite.NewSecret()
-	server := &tailcat.Server{Logf: log.Printf, Region: region, PresharedKey: sessionKey(secret)}
+	server := &tailcat.Server{Logf: tailcatLogf(), Region: region, PresharedKey: sessionKey(secret)}
 	sem := make(chan struct{}, maxConnections)
-	server.ServedTCPPorts = []filter.PortRange{{First: virtualPort, Last: virtualPort}}
+	server.ServedTCPPorts = []filter.PortRange{{First: virtualPort, Last: virtualPort}, {First: statusPort, Last: statusPort}}
+	guests := newHostStatus(ctx, status.SettleTime, func(remote net.Addr) (string, bool) {
+		key, ok := server.PeerKey(remote)
+		return key.String(), ok
+	}, nil)
 	server.OnTCP = func(port uint16) func(net.Conn) {
+		if port == statusPort {
+			return guests.serveStatusStream
+		}
 		if port != virtualPort {
 			return nil
 		}
@@ -113,7 +124,7 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 				log.Printf("dial Minecraft backend: %v", err)
 				return
 			}
-			tailcat.ProxyConns(tunnel, backend)
+			guests.proxy(tunnel, backend)
 		}
 	}
 	if err := server.StartContext(ctx); err != nil {
@@ -133,7 +144,8 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 	if err := out.send(event{Type: "ready", Mode: "host", Invite: encoded}); err != nil {
 		return "helper_failed", err
 	}
-	<-ctx.Done()
+	guests.links = serverLinks(server, relayNames())
+	guests.serve(out)
 	return "", ctx.Err()
 }
 
@@ -149,6 +161,8 @@ func runJoin(ctx context.Context, out *eventWriter, args []string) (string, erro
 		return failure, err
 	}
 	client := tailcat.NewClient(addr)
+	client.Logf = tailcatLogf()
+	quality := newJoinStatus()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		client.Close()
@@ -205,10 +219,11 @@ func runJoin(ctx context.Context, out *eventWriter, args []string) (string, erro
 				// The mod logs the cause it receives in the event. A dial that fails
 				// because the helper is stopping is not worth reporting.
 				if ctx.Err() == nil {
-					_ = out.send(hostUnreachable(err))
+					_ = out.send(hostUnreachable(dialCause(err)))
 				}
 				return
 			}
+			quality.begin(ctx, client, out)
 			tailcat.ProxyConns(local, tunnel)
 		}()
 	}
