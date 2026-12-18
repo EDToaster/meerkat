@@ -185,9 +185,9 @@ public final class SmokeTest {
                 screenshot(client, "join-error");
                 step("a resize keeps the refusal on the join screen", () -> InviteSmoke.refusalSurvivesAResize(client, InviteSmoke.REFUSED_BY_HELPER));
                 step("another invitation in the field ends the refusal", () -> InviteSmoke.newCodeEndsTheRefusal(client, InviteSmoke.SAMPLE));
-                step("Cancel returns to the server list", () -> {
+                step("Back returns to the server list", () -> {
                     check(Notices.lastToast() == null, "a failure shown on the join screen is not repeated as a toast");
-                    button(client.screen, "Cancel").onPress();
+                    click(client.screen, Component.translatable("mclink.join.back").getString());
                     check(client.screen instanceof JoinMultiplayerScreen, "back on the server list");
                     return true;
                 });
@@ -203,12 +203,13 @@ public final class SmokeTest {
                     return InviteSmoke.isPrefilledWith(client, InviteSmoke.SAMPLE);
                 });
                 screenshot(client, "join-prefilled");
-                step("Cancel returns to the server list again", () -> {
-                    button(client.screen, "Cancel").onPress();
+                step("Back returns to the server list again", () -> {
+                    click(client.screen, Component.translatable("mclink.join.back").getString());
                     check(client.screen instanceof JoinMultiplayerScreen, "back on the server list");
                     return true;
                 });
                 step("an oversized clipboard is refused", () -> InviteSmoke.refusesAnOversizedClipboard(client));
+                FieldGuideSmoke.plan(this, client);
                 planShare(client);
                 long[] helper = {0};
                 step("reopening the share screen keeps the session", () -> {
@@ -344,16 +345,12 @@ public final class SmokeTest {
                     check(Notices.lastToast() == toastBefore[0], "a failure shown on the join screen is not repeated as a toast");
                     check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "the helper has been stopped");
                     check(button(client.screen, "Connect").active, "the invitation can be tried again");
-                    // The status is drawn in lines of ten pixels from 52 below the middle.
-                    int statusBottom = client.screen.height / 2 + 52
-                            + client.font.split(status, client.screen.width - 40).size() * (client.font.lineHeight + 1);
-                    String savedWorlds = Component.translatable("mclink.saved.open", McLinkClient.savedWorlds().list().size()).getString();
-                    check(statusBottom <= button(client.screen, savedWorlds).getY(), "the message ends above the Saved Worlds button");
+                    InviteSmoke.checkJoinStatus(client, status);
                     return true;
                 });
                 screenshot(client, "join-host-offline");
-                step("Cancel returns to the list the player came from", () -> {
-                    button(client.screen, "Cancel").onPress();
+                step("Back returns to the list the player came from", () -> {
+                    click(client.screen, Component.translatable("mclink.join.back").getString());
                     check(client.screen == serverList[0], "the same server list is open again");
                     return true;
                 });
@@ -734,7 +731,7 @@ public final class SmokeTest {
                 touch(cue);
                 await("the mod reads the helper's ready event", () -> failures.skippedLines() > skipped);
             }
-            button(client.screen, "Cancel").onPress();
+            click(client.screen, "Cancel");
             check(client.screen == list[0], "Cancel returns to the server list");
             check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "the helper has been stopped");
             return true;
@@ -952,6 +949,15 @@ public final class SmokeTest {
                 .orElseThrow(() -> new AssertionError("no \"" + label + "\" button on " + screen.getClass().getSimpleName()
                         + "; found " + screen.children().stream().filter(Button.class::isInstance)
                         .map(candidate -> ((Button) candidate).getMessage().getString()).toList()));
+    }
+
+    /** Dispatch through the screen so a hidden, covered or disabled button cannot pass. */
+    static void click(Screen screen, String label) {
+        Button target = button(screen, label);
+        int x = target.getX() + target.getWidth() / 2;
+        int y = target.getY() + target.getHeight() / 2;
+        check(target.visible && target.active && screen.mouseClicked(x, y, 0), "the button accepts a click");
+        screen.mouseReleased(x, y, 0);
     }
 
     /** Whether {@code text} is the translation of {@code key}. */

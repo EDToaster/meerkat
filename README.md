@@ -107,7 +107,9 @@ invitation is gone. It checks that the code is the same when the world is
 shared again, that Reset Code replaces it, that an identity which is damaged,
 in use by another game or names a relay region that no longer exists is
 reported in words and left alone, and that the saved worlds screen works with
-no, one and many entries. On Linux and macOS it also runs small shell scripts in
+no, one and many entries. It pages through postcards by button, keyboard and
+wheel, then joins from a recent world without replacing the typed code.
+On Linux and macOS it also runs small shell scripts in
 place of the helper to check a helper that cannot be started, a join cancelled
 while it starts or just as it becomes ready, and a login that the host's server
 refuses. The
@@ -491,8 +493,15 @@ The old keys stay in `meerkat/identities` under the old ID.
 
 A guest does not have to keep the code around. After joining, the pause menu
 has **Add to Saved Worlds**, which stores the world under a name of the guest's
-choosing. **Connect with Meerkat** then has a **Saved Worlds** button that lists
-them, with **Join**, **Rename** and **Forget**.
+choosing. From **Multiplayer → Connect with Meerkat**, click one of the two
+most recently visited saved worlds to rejoin it. This uses its saved code,
+not the contents of the invitation field.
+
+**All saved worlds** opens the full collection, three postcards per page.
+Use the arrows, scroll wheel or Page Up and Page Down to browse. Click **Join**
+on a card to connect, or select its picture or **…** for **Rename** and
+**Forget**. The illustrations are local decorations chosen by world name.
+They aren't screenshots: no one needs to send, capture or upload a world preview.
 
 If the host is not sharing the world at that moment, or has reset its code,
 joining ends after about ten seconds with a message that the host is offline.
@@ -615,6 +624,13 @@ mkdir -p fabric/run-client2
 The switch is ignored outside a development environment and the server's
 original online-mode setting is restored when sharing stops. Never use
 this bypass for real remote sharing.
+
+### Field Guide typography
+
+The Field Guide headings use a Latin subset of Fraunces (weight 680) from
+`@fontsource-variable/fraunces`, distributed under the
+[SIL Open Font License](common/src/main/resources/assets/mclink/font/ofl.txt).
+Other glyphs fall back to Minecraft's font.
 
 ## Release checklist
 

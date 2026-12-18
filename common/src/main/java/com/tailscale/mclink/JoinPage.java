@@ -1,0 +1,120 @@
+package com.tailscale.mclink;
+
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
+
+import java.util.List;
+
+/** The two columns inside the page. Only names, never saved invitations, reach the renderer. */
+record JoinPage(int x, int y, int width, int height) {
+    private static final int PAD = 12;
+    private static final int CHECK_SPACE = 12;
+
+    static JoinPage centered(int screenWidth, int screenHeight) {
+        int w = Math.min(392, screenWidth - 12);
+        // Narrow screens need one more line for connection failures.
+        int h = w < 356 ? 220 : 210;
+        return new JoinPage((screenWidth - w) / 2 + PAD, (screenHeight - h) / 2 + PAD,
+                w - 2 * PAD, h - 2 * PAD);
+    }
+
+    int right() { return x + width; }
+    int top() { return y + 43; }
+    int railWidth() { return Math.max(120, width * 3 / 8); }
+    int formX() { return x + railWidth() + (width < 332 ? 16 : 22); }
+    int formWidth() { return right() - formX(); }
+    int fieldY() { return top() + 16; }
+    int connectY() { return footerY() - 34; }
+    int footerY() { return y + height - 21; }
+
+    int feedbackWidth(InviteFeedback feedback) {
+        return formWidth() - (feedback.confirmed() ? CHECK_SPACE : 0);
+    }
+
+    void draw(GuiGraphics g, Font font, Component title, boolean hasRecent) {
+        FieldGuide.panel(g, x - PAD, y - PAD, width + 2 * PAD, height + 2 * PAD);
+        FieldGuide.heading(g, font, Component.translatable("mclink.join.section"), title, x, y + 2, width);
+        FieldGuide.rule(g, x, top() - 9, width);
+        FieldGuide.rule(g, x, footerY() - 7, width);
+        int divider = (x + railWidth() + formX()) / 2;
+        g.fill(divider, top(), divider + 1, connectY() + 20, FieldGuide.LINE);
+        FieldGuide.text(g, font, Component.translatable("mclink.join.recent"),
+                x + 3, top() + 27, railWidth() - 6, FieldGuide.MUTED);
+        FieldGuide.rule(g, x, top() + 41, railWidth());
+        if (!hasRecent) {
+            int lineY = top() + 53;
+            for (FormattedCharSequence line : font.split(Component.translatable("mclink.join.recent_hint"), railWidth() - 6)) {
+                if (lineY + font.lineHeight > connectY() + 20) break;
+                g.drawString(font, line, x + 3, lineY, FieldGuide.MUTED, false);
+                lineY += 11;
+            }
+        }
+        FieldGuide.lock(g, formX(), top() + 1, FieldGuide.INK);
+        FieldGuide.text(g, font, Component.translatable("mclink.join.code"),
+                formX() + 13, top() + 1, formWidth() - 13, FieldGuide.INK);
+        g.renderOutline(formX(), fieldY() - 1, formWidth(), 24, FieldGuide.LINE);
+    }
+
+    /** Returns true when a long name or translation needs a tooltip for the rest of the message. */
+    boolean drawFeedback(GuiGraphics g, Font font, InviteFeedback feedback) {
+        List<FormattedCharSequence> lines = feedback.lines(font, feedbackWidth(feedback));
+        int top = fieldY() + 22;
+        int room = connectY() - top;
+        int step = lines.size() * InviteFeedback.LINE_HEIGHT <= room ? InviteFeedback.LINE_HEIGHT : font.lineHeight;
+        int count = Math.min(lines.size(), room / step);
+        int lineY = top + (room - count * step + 1) / 2;
+        int lineX = formX();
+        if (feedback.confirmed()) {
+            for (int i = 0; i < 7; i++) {
+                int py = lineY + 5 - Math.abs(i - 2);
+                g.fill(lineX + i, py, lineX + i + 1, py + 2, FieldGuide.GREEN);
+            }
+            lineX += CHECK_SPACE;
+        }
+        for (int i = 0; i < count; i++) {
+            if (i == count - 1 && lines.size() > count) {
+                g.drawString(font, CommonComponents.ELLIPSIS, lineX, lineY, feedback.colour(), false);
+            } else {
+                g.drawString(font, lines.get(i), lineX, lineY, feedback.colour(), false);
+            }
+            lineY += step;
+        }
+        return lines.size() > count;
+    }
+
+    /** Each entire row is a vanilla focusable button. Keep the full name for narration and hover. */
+    Button recent(Font font, String name, int index, Button.OnPress join) {
+        int start = top() + 42;
+        int rowHeight = (connectY() + 20 - start) / 2;
+        int room = railWidth() - 45;
+        Component label = Component.literal(name);
+        boolean clipped = font.width(label) > room;
+        if (clipped) {
+            label = Component.literal(font.plainSubstrByWidth(name, room - font.width(CommonComponents.ELLIPSIS)))
+                    .append(CommonComponents.ELLIPSIS);
+        }
+        Button row = new Button(x, start + index * rowHeight, railWidth(), rowHeight, label, join,
+                narration -> Component.translatable("gui.narrate.button", name)) {
+            @Override
+            protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float delta) {
+                if (active && isHoveredOrFocused()) g.fill(getX(), getY(), getRight(), getBottom(), FieldGuide.INSET);
+                if (active && isFocused()) g.renderOutline(getX(), getY(), getWidth(), getHeight(), FieldGuide.GREEN);
+                if (index == 1) FieldGuide.rule(g, getX(), getY(), getWidth());
+                int mid = getY() + getHeight() / 2;
+                FieldGuide.art(g, name, getX() + 3, mid - 10, 25, 20);
+                FieldGuide.text(g, font, getMessage(), getX() + 33, mid - 4, room, active ? FieldGuide.INK : FieldGuide.MUTED);
+                for (int i = -2; i <= 2; i++) {
+                    int px = getRight() - 5 - Math.abs(i);
+                    g.fill(px, mid + i, px + 1, mid + i + 1, FieldGuide.MUTED);
+                }
+            }
+        };
+        if (clipped) row.setTooltip(Tooltip.create(Component.literal(name)));
+        return row;
+    }
+}

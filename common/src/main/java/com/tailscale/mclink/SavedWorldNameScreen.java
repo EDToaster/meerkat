@@ -14,11 +14,16 @@ import java.io.IOException;
 
 /** Asks for the name under which a world is kept in the saved worlds list. */
 public final class SavedWorldNameScreen extends Screen {
+    private static final int PAD = 16;
+    private static final int CONTENT_HEIGHT = 118;
     private final Screen parent;
     private final String invite;
     private final String initialName;
     private EditBox name;
     private Button save;
+    private int left;
+    private int top;
+    private int contentWidth;
     private Component status = Component.empty();
 
     private SavedWorldNameScreen(Component title, Screen parent, String invite, String initialName) {
@@ -42,16 +47,21 @@ public final class SavedWorldNameScreen extends Screen {
     @Override
     protected void init() {
         String typed = name == null ? initialName : name.getValue();
-        name = new EditBox(font, width / 2 - 102, height / 2 - 22, 204, 20, Component.translatable("mclink.saved.name"));
+        contentWidth = Math.min(244, width - 2 * PAD - 16);
+        left = (width - contentWidth) / 2;
+        top = (height - CONTENT_HEIGHT) / 2;
+        name = new GuideEditBox(font, left + 1, top + 57, contentWidth - 2, 22, Component.translatable("mclink.saved.name"));
         name.setMaxLength(SavedWorlds.MAX_NAME_LENGTH);
         name.setValue(typed);
-        name.setResponder(value -> save.active = SavedWorlds.isUsableName(value));
         addRenderableWidget(name);
-        save = addRenderableWidget(Button.builder(Component.translatable("mclink.saved.save"), b -> submit())
-                .bounds(width / 2 - 102, height / 2 + 12, 100, 20).build());
-        save.active = SavedWorlds.isUsableName(typed);
-        addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL, b -> onClose())
-                .bounds(width / 2 + 2, height / 2 + 12, 100, 20).build());
+        int buttonWidth = (contentWidth - 6) / 2;
+        int row = top + CONTENT_HEIGHT - 21;
+        save = addRenderableWidget(FieldGuide.button(Component.translatable("mclink.saved.save"),
+                b -> submit(), left, row, buttonWidth, 21, FieldGuide.Tone.PRIMARY));
+        save.active = SavedWorlds.isUsableName(name.getValue());
+        name.setResponder(value -> save.active = SavedWorlds.isUsableName(value));
+        addRenderableWidget(FieldGuide.button(CommonComponents.GUI_CANCEL, b -> onClose(),
+                left + contentWidth - buttonWidth, row, buttonWidth, 21, FieldGuide.Tone.SECONDARY));
         setInitialFocus(name);
     }
 
@@ -69,7 +79,7 @@ public final class SavedWorldNameScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+        if (name.isFocused() && (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)) {
             submit();
             return true;
         }
@@ -82,14 +92,25 @@ public final class SavedWorldNameScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        super.render(graphics, mouseX, mouseY, delta);
-        graphics.drawCenteredString(font, title, width / 2, height / 2 - 58, 0xffffff);
-        graphics.drawString(font, Component.translatable("mclink.saved.name"), width / 2 - 102, height / 2 - 34, 0xa0a0a0);
-        int y = height / 2 + 46;
-        for (FormattedCharSequence line : font.split(status, width - 40)) {
-            graphics.drawCenteredString(font, line, width / 2, y, 0xffaaaa);
-            y += 10;
+    public Component getNarrationMessage() {
+        return CommonComponents.joinForNarration(title, status);
+    }
+
+    @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+        super.renderBackground(graphics, mouseX, mouseY, delta);
+        var lines = font.split(status, contentWidth);
+        int extra = lines.isEmpty() ? 0 : 8 + 11 * lines.size();
+        FieldGuide.panel(graphics, left - PAD, top - PAD, contentWidth + 2 * PAD, CONTENT_HEIGHT + 2 * PAD + extra);
+        FieldGuide.heading(graphics, font, FieldGuide.brand(), title, left, top, contentWidth);
+        FieldGuide.rule(graphics, left, top + 32, contentWidth);
+        FieldGuide.text(graphics, font, name.getMessage(), left, top + 43, contentWidth, FieldGuide.INK);
+        graphics.renderOutline(left, name.getY() - 1, contentWidth, name.getHeight() + 2, FieldGuide.LINE);
+        FieldGuide.rule(graphics, left, save.getY() - 9, contentWidth);
+        int y = save.getBottom() + 8;
+        for (FormattedCharSequence line : lines) {
+            graphics.drawString(font, line, left, y, FieldGuide.RED, false);
+            y += 11;
         }
     }
 }
