@@ -192,7 +192,8 @@ func runJoin(ctx context.Context, out *eventWriter, args []string) (string, erro
 			tunnel, err := client.DialTCPPort(dialCtx, virtualPort)
 			cancel()
 			if err != nil {
-				log.Printf("dial remote Minecraft port: %v", err)
+				// The mod logs the cause it receives in the event. A dial that fails
+				// because the helper is stopping is not worth reporting.
 				if ctx.Err() == nil {
 					_ = out.send(hostUnreachable(err))
 				}
