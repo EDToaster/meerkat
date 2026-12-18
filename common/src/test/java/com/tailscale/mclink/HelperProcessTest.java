@@ -11,7 +11,10 @@ import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -67,6 +70,89 @@ class HelperProcessTest {
         process.ready(TIMEOUT).get();
         process.close();
         assertFalse(process.isAlive());
+    }
+
+    /**
+     * A helper that is starting, or stuck, does not read its input, and what a host sends
+     * first is as large as 48 KiB, which no pipe holds on every system. Neither sending to
+     * such a helper nor ending it may wait for it.
+     */
+    @Test void aHelperThatDoesNotReadDelaysNeitherACommandNorItsOwnEnd() throws Exception {
+        Path pid = directory.resolve("pid");
+        Path script = script("""
+                echo $$ > '%s'
+                echo '{"type":"ready","mode":"host","invite":"mcl1_x"}'
+                exec sleep 600
+                """.formatted(pid));
+        String command = largestPreflightCommand();
+        Set<Thread> writersBefore = stdinWriters();
+        HelperProcess process = HelperProcess.start(script, List.of(), event -> {});
+        try {
+            process.ready(TIMEOUT).get();
+            // Eight of them are more than any pipe holds, so the helper's writer is left
+            // in a write that only the helper's exit can end.
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+                for (int i = 0; i < 8; i++) {
+                    assertTrue(process.send(command), "command " + i + " is taken");
+                }
+            }, "sending does not wait for the helper to read");
+            Set<Thread> writers = stdinWriters();
+            writers.removeAll(writersBefore);
+            assertEquals(1, writers.size(), "the helper has one writer");
+            awaitStuckInAWrite(writers.iterator().next());
+            assertTrue(process.isAlive());
+
+            long start = System.nanoTime();
+            assertTimeoutPreemptively(TIMEOUT, process::close, "closing does not wait for the stuck write");
+            long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+            assertTrue(millis < 2500, "a helper that cannot be told to stop is killed without the wait"
+                    + " that one that can is given: " + millis + " ms");
+            assertFalse(process.isAlive());
+            long helper = Long.parseLong(Files.readString(pid).trim());
+            assertFalse(ProcessHandle.of(helper).map(ProcessHandle::isAlive).orElse(false), "the helper is gone");
+            Thread writer = writers.iterator().next();
+            writer.join(TIMEOUT.toMillis());
+            assertFalse(writer.isAlive(), "the exit of the helper ends its writer");
+        } finally {
+            process.close();
+        }
+    }
+
+    /** A host's preflight command of the greatest size {@link ModInventory} sends. */
+    static String largestPreflightCommand() {
+        List<ModInventory.ModInfo> mods = new ArrayList<>();
+        for (int i = 0; i < ModInventory.MAX_MODS; i++) {
+            mods.add(new ModInventory.ModInfo("mod" + i + "-".repeat(60), "N".repeat(64), "1".repeat(64)));
+        }
+        String command = new ModInventory("1.21.1", "fabric", "0.1.0", mods).command();
+        assertTrue(command.length() > 40 << 10 && command.length() <= ModInventory.MAX_PAYLOAD,
+                "the command has " + command.length() + " bytes");
+        return command;
+    }
+
+    private static Set<Thread> stdinWriters() {
+        Set<Thread> writers = new HashSet<>();
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            if (thread.getName().equals("mclink-helper-stdin")) {
+                writers.add(thread);
+            }
+        }
+        return writers;
+    }
+
+    /** Waits until {@code writer} has stayed inside one write to the pipe for a while, which a pipe with room never takes. */
+    private static void awaitStuckInAWrite(Thread writer) throws InterruptedException {
+        long deadline = System.nanoTime() + TIMEOUT.toNanos();
+        int seen = 0;
+        while (seen < 10 && System.nanoTime() < deadline) {
+            boolean writing = false;
+            for (StackTraceElement frame : writer.getStackTrace()) {
+                writing |= frame.getClassName().equals("java.io.FileOutputStream") && frame.getMethodName().startsWith("write");
+            }
+            seen = writing ? seen + 1 : 0;
+            Thread.sleep(20);
+        }
+        assertEquals(10, seen, "the writer is stuck in a write to a helper that does not read");
     }
 
     @Test void sendsCommandsToARunningHelperOnly() throws Exception {

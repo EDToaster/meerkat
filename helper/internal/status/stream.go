@@ -21,6 +21,9 @@ import (
 // stream. Without it the guest would learn nothing: the tunnel goes away with the host's
 // process, and the game would wait for its own timeout.
 //
+// The host's first ping may also carry "v":2, and a guest may then ask for the host's
+// preflight instead of answering; see preflight.go.
+//
 // Neither side trusts the other. A line is short, a ping is answered within a deadline, and
 // each side accepts only a few more lines than the exchange needs before it drops the
 // stream, so the other helper cannot make this one parse without end.
@@ -53,6 +56,9 @@ type streamMessage struct {
 	Pong  *uint64 `json:"pong,omitempty"`
 	Relay string  `json:"relay,omitempty"`
 	Bye   bool    `json:"bye,omitempty"`
+	// V and Preflight belong to the preflight query; see preflight.go.
+	V         int             `json:"v,omitempty"`
+	Preflight json.RawMessage `json:"preflight,omitempty"`
 }
 
 func readMessage(r *bufio.Reader) (streamMessage, error) {
@@ -91,6 +97,12 @@ type Pinger struct {
 	Interval func(n int) time.Duration
 	// Timeout is how long to wait for the answer to one ping. Zero means PingTimeout.
 	Timeout time.Duration
+	// Preflight returns the host's preflight as a JSON object, or nil while it has none.
+	// A nil func means the host never has one.
+	Preflight func() json.RawMessage
+	// Admit is called once, when the guest has answered the first ping and the stream is
+	// therefore a latency stream. Returning false ends the stream. Nil admits every stream.
+	Admit func() bool
 }
 
 // Run pings over conn until ctx is done or the stream fails. A guest that stops answering
@@ -98,6 +110,10 @@ type Pinger struct {
 // MaxStrayLines lines, whether or not they are well formed; nothing else in the helper
 // waits on this stream. Once Run has returned it no longer changes conn's deadlines, so
 // the caller may go on to use conn.
+//
+// A guest that asks for the preflight instead of answering the first ping gets it, within
+// the same Timeout, and Run returns nil without Admit or Record having been called. That
+// is the only way it returns nil.
 func (p Pinger) Run(ctx context.Context, conn net.Conn) error {
 	interval, timeout := p.Interval, p.Timeout
 	if interval == nil {
@@ -125,8 +141,16 @@ func (p Pinger) Run(ctx context.Context, conn net.Conn) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		ping := streamMessage{Ping: &sequence, Relay: p.Relay()}
+		// Only the first ping offers the preflight, and only it can be answered with a query.
+		var preflight json.RawMessage
+		if n == 0 && p.Preflight != nil {
+			if preflight = p.Preflight(); preflight != nil {
+				ping.V = ProtocolVersion
+			}
+		}
 		sent := time.Now()
-		if err := writeMessage(conn, streamMessage{Ping: &sequence, Relay: p.Relay()}); err != nil {
+		if err := writeMessage(conn, ping); err != nil {
 			return err
 		}
 		for stray := 0; ; {
@@ -137,11 +161,18 @@ func (p Pinger) Run(ctx context.Context, conn net.Conn) error {
 			if message.Pong != nil && *message.Pong == sequence {
 				break
 			}
+			if preflight != nil && message.asksForPreflight() {
+				return answerPreflight(conn, preflight)
+			}
 			if stray++; stray > MaxStrayLines {
 				return errStrayLines
 			}
 		}
-		p.Record(sent, time.Since(sent))
+		roundTrip := time.Since(sent)
+		if n == 0 && p.Admit != nil && !p.Admit() {
+			return errNotAdmitted
+		}
+		p.Record(sent, roundTrip)
 		select {
 		case <-ctx.Done():
 			return ctx.Err()

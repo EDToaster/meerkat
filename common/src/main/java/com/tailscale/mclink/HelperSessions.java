@@ -23,8 +23,16 @@ public final class HelperSessions implements AutoCloseable {
     public static final class Attempt {
         private HelperProcess process;
         private CompletableFuture<HelperEvent> ready;
+        private volatile ModInventory preflight;
 
         private Attempt() {}
+
+        /**
+         * What the host's game runs, as a join helper reported it, or null if it has not. A
+         * helper reports it before it reports ready, and what it says after that is not
+         * taken: whoever reads this once the helper is ready reads what stays.
+         */
+        public ModInventory preflight() { return preflight; }
 
         /**
          * Completes with the helper's ready event. Fails with the reason the helper could not
@@ -55,7 +63,7 @@ public final class HelperSessions implements AutoCloseable {
 
     /**
      * Starts a new attempt as {@link #start(List)} does and, unless {@code input} is null,
-     * writes it to the helper's input as its first line.
+     * sends it to the helper's input as its first line.
      */
     public synchronized Attempt start(List<String> arguments, String input) throws IOException {
         stop();
@@ -111,9 +119,11 @@ public final class HelperSessions implements AutoCloseable {
     public UdpMonitor udp() { return udp; }
 
     /**
-     * Writes one command line to the helper of {@code session}, which is a
-     * {@link UdpMonitor.View#session()}, if that is still the attempt running now. Returns
-     * whether the line was written.
+     * Sends one command line to the helper of {@code session}, which is an {@link Attempt}
+     * or a {@link UdpMonitor.View#session()}, if that is still the attempt running now. Returns
+     * whether the line was taken for that helper. The line is written by the helper's own
+     * writer, so neither this call nor the lock it holds waits for a helper that is not
+     * reading; see {@link HelperProcess#send}.
      */
     public synchronized boolean send(Object session, String line) {
         return session != null && current == session && current.process.send(line);
@@ -149,6 +159,9 @@ public final class HelperSessions implements AutoCloseable {
             synchronized (this) {
                 // Like a failure, a report from an attempt that is no longer running is dropped.
                 if (current == attempt) {
+                    if (event.preflight() != null && !attempt.process.wasReady()) {
+                        attempt.preflight = event.preflight();
+                    }
                     connections.accept(event);
                     udp.accept(attempt, event);
                 }

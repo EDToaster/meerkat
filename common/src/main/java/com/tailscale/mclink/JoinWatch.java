@@ -59,7 +59,11 @@ final class JoinWatch {
 
     HelperSessions.Attempt attempt() { return attempt; }
 
-    /** Records the screen Minecraft shows while it connects through the helper. */
+    /**
+     * Records the screen that has taken the join screen's place: the one that asks the player
+     * about mods that differ from the host's, and then the one Minecraft shows while it
+     * connects through the helper.
+     */
     void connecting(Screen screen) {
         connecting = screen;
     }

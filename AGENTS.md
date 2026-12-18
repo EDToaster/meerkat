@@ -46,9 +46,9 @@ selects the role and each role has its own game directory, `<loader>/run-smoke-<
 
 | Role | What it does |
 | --- | --- |
-| `ui` (default) | Checks both buttons and what the join screen says about the text in its field and on the clipboard, creates a world, shares it, checks that neither screen draws or narrates the hidden part of an invitation, checks the guest list and the guest's connection line with made-up guests, checks the Kick action of a guest's line (also after the guest list changed under a drawn frame) and the host settings screen, a change that cannot be saved, and asks the server whether players the settings turn away could log in (`HostControlsSmoke`), stops sharing, checks that a share with commands on gives the world back no commands and its own game mode when it stops, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and a host that is offline. With the world still open it runs the permanent-code steps (`PermanentCodeSmoke`): the same code on every share, Reset Code, an identity that is damaged, in use by a second helper or on a retired relay region, and a world ID that is not a file; then turns Auto-share on, leaves the world, cuts the settings file short and checks that the world is then shared neither by itself nor from the share screen until Reset Settings, and that commands the host switches off in a world they opened to LAN with commands stay off when it is stopped and shared again, opens it again with the file intact and checks that it is shared by itself, once; after the world is left, the saved worlds screen with no, one and many entries, and Update Code after a real `host_offline` on a saved world. Before a world exists, `UpdateCodeSmoke` checks Update Code on the saved worlds screen (hidden code, the world's own code and another world's code refused, name and last-joined date kept) and the Update Code offer below a refused recent world on the join screen, that the field keeps the keyboard focus, that a click on the save button right after the screen opened is ignored, and that a refusal and its offer do not outlast the code they were about (`SubmitGuardTest` covers held keys), and `SnapshotSmoke` checks postcard photo loading (>64 KiB PNG), illustration fallback, and dynamic texture release on Forget. Except on Windows it then runs shell scripts in place of the helper (`FakeHelpers`) for cases the real helper cannot be made to produce on cue: a helper that cannot be launched, a helper that dies just before sharing restarts, joins that are replaced, cancelled or abandoned between `ready` (or a failure) and connecting, Paste and Connect followed by Cancel before and just after `ready`, and logins refused by the server (`RefusingServer`) while the helper fails. Screenshots in `screenshots/`. |
+| `ui` (default) | Checks both buttons and what the join screen says about the text in its field and on the clipboard, creates a world, shares it, checks that neither screen draws or narrates the hidden part of an invitation, checks the guest list and the guest's connection line with made-up guests, checks the Kick action of a guest's line (also after the guest list changed under a drawn frame) and the host settings screen, a change that cannot be saved, and asks the server whether players the settings turn away could log in (`HostControlsSmoke`), stops sharing, checks that a share with commands on gives the world back no commands and its own game mode when it stops, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and a host that is offline. With the world still open it runs the permanent-code steps (`PermanentCodeSmoke`): the same code on every share, Reset Code, an identity that is damaged, in use by a second helper or on a retired relay region, and a world ID that is not a file; then turns Auto-share on, leaves the world, cuts the settings file short and checks that the world is then shared neither by itself nor from the share screen until Reset Settings, and that commands the host switches off in a world they opened to LAN with commands stay off when it is stopped and shared again, opens it again with the file intact and checks that it is shared by itself, once; after the world is left, the saved worlds screen with no, one and many entries, and Update Code after a real `host_offline` on a saved world. Before a world exists, `UpdateCodeSmoke` checks Update Code on the saved worlds screen (hidden code, the world's own code and another world's code refused, name and last-joined date kept) and the Update Code offer below a refused recent world on the join screen, that the field keeps the keyboard focus, that a click on the save button right after the screen opened is ignored, and that a refusal and its offer do not outlast the code they were about (`SubmitGuardTest` covers held keys), and `SnapshotSmoke` checks postcard photo loading (>64 KiB PNG), illustration fallback, and dynamic texture release on Forget. Except on Windows it then runs shell scripts in place of the helper (`FakeHelpers`) for cases the real helper cannot be made to produce on cue: a helper that cannot be launched, a helper that dies just before sharing restarts, joins that are replaced, cancelled or abandoned between `ready` (or a failure) and connecting, Paste and Connect followed by Cancel before and just after `ready`, and logins refused by the server (`RefusingServer`) while the helper fails. `PreflightSmoke` checks the mod mismatch screen (its list, Copy List, Join Anyway, Cancel, scrolling, and that all of it is drawn inside a 320 by 240 window) and, with scripted helpers, joins to a host whose game differs (cancelled, then joined anyway) and to one whose game matches. Screenshots in `screenshots/`. |
 | `host` | Shares a world, writes the invitation to `$MCLINK_SMOKE_DIR`, waits for a second player, checks that the share screen lists it by name with a path and latency, kicks them, waits for them to join again and for a round trip measured to them since, and presses Stop Sharing while they are in the world. |
-| `join` | Reads that invitation, puts it on the clipboard, joins with Paste and Connect, checks it is in the host's world and that its pause menu shows its path and latency, checks that the kick is shown as Minecraft reports it and that the helper stops by itself, then joins again and checks that it leaves the world within 10 seconds of the host stopping and that the toast that says the host stopped sharing is up on the disconnect screen and still up two seconds later. For that round it keeps Minecraft from noticing the closed connection until the helper's reason has reached the mod, which is the order that used to lose the toast; `MCLINK_SMOKE_LEAVE_ORDER_TO_CHANCE=1` leaves the order to chance, and the log line `guest was out of the world` says which it was. |
+| `join` | Reads that invitation, puts it on the clipboard, joins with Paste and Connect, checks it is in the host's world, that it was not asked about mods and that the host's helper had reported its game (`PreflightSmoke`), and that its pause menu shows its path and latency, checks that the kick is shown as Minecraft reports it and that the helper stops by itself, then joins again and checks that it leaves the world within 10 seconds of the host stopping and that the toast that says the host stopped sharing is up on the disconnect screen and still up two seconds later. For that round it keeps Minecraft from noticing the closed connection until the helper's reason has reached the mod, which is the order that used to lose the toast; `MCLINK_SMOKE_LEAVE_ORDER_TO_CHANCE=1` leaves the order to chance, and the log line `guest was out of the world` says which it was. |
 | `controls` | Host for `visitor`: shares a world with the allowlist on and empty, Adventure for guests and room for two, waits for the visitor to be turned away, adds its name in the settings screen (in other letter case), checks that it gets in and plays in Adventure and that the server has no room for a third listed player, clicks Kick on the visitor's line and checks that the host is told. |
 | `visitor` | Guest for `controls`: is turned away with the allowlist's reason on Minecraft's disconnect screen, joins with the same invitation once it is listed, checks its game mode, and is shown the host's reason when it is kicked. Neither is reported as a Meerkat failure. |
 | `serve` | Shares a world until `$MCLINK_SMOKE_DIR/stop` appears. |
@@ -201,6 +201,7 @@ region's number is part of the invitation. Current events:
 | `stopped` | none |
 | `status` | `mode`, then the connection quality described below |
 | `udp` | `mode`, then the UDP ports carried, described under "Voice chat and other UDP" |
+| `preflight` | `minecraft`, `loader`, `meerkat`, `mods` (each with `id`, `name`, `version`): the host's game, from a joiner, before `ready`; described under "Mod preflight" |
 
 `join` reads the invitation from the first line of stdin, so that it never appears on a
 command line, which every local user can read. `join --invite <code>` still works for
@@ -311,7 +312,13 @@ the mod's "took too long"; `join_timing_test.go` holds the slowest path to it.
 The helper exits when its stdin closes, which is how the mod stops it and how it dies with
 the game. Nothing else stops it short of an interrupt or TERM: SIGPIPE is ignored on Unix
 (`sigpipe_unix.go`), so a closed stdout only makes writes fail. `HelperEvent` parses the
-events and `HelperProcess` owns one child process.
+events and `HelperProcess` owns one child process. What the mod sends to that process's
+stdin, the invitation and every command, is queued by `HelperProcess.send` and written in
+order by one thread per process (`HelperInput`), because a helper that is still starting or
+is stuck does not read, and a write to a full pipe blocks: the render thread and the lock
+of `HelperSessions` never wait for one. `HelperProcess.close` drops what is still queued
+and closes stdin; if a line is stuck in the pipe for 250 ms, or the helper outlives the end
+of its input by 3 seconds, the helper is killed.
 Before `ready`, a line that cannot be parsed fails the start. After `ready`, such a line is
 skipped, so a newer helper can add events without ending sessions on an older mod. A line
 may carry an invitation, so none of it is logged: the warning gives its length and a
@@ -505,6 +512,69 @@ Where the numbers come from (`helper/internal/status`, glue in `cmd/mclink-helpe
   timeouts, so a guest that stalls or floods the latency stream, a host too old to serve
   it, or a mod that stops reading stdout only costs the status report.
 
+### Mod preflight: the `preflight` event
+
+A guest learns what the host's game runs before Minecraft connects, and is asked first if
+its own game differs in a way that usually ends the login.
+
+- **Host.** `ScreenState.startSharing` sends the command
+  `{"type":"preflight","minecraft":"1.21.1","loader":"fabric","meerkat":"0.1.0","mods":[{"id":"voicechat","name":"Simple Voice Chat","version":"2.6.28"}]}`
+  to the helper's stdin right after starting it (`ModPreflight.startHost`, which builds it
+  with `ModInventory.hosted(platform).command()` before the helper is started).
+  `readCommands` hands it to `preflightStore.set`, which keeps it cleaned
+  (`status.ParsePreflight`: at most 512 mods, 64 printable characters per version, ID and
+  name, no section sign, no repeated or empty ID, at most 48 KiB as JSON) or, if it cannot
+  be used, keeps the previous one and logs why without quoting it. The command is the one
+  line on stdin that may be longer than 1024 bytes, up to 64 KiB.
+- **Wire.** The exchange uses port 25566 on a stream of its own, so nothing was added to
+  the invitation or the tunnel. A host that has a preflight adds `"v":2` to the first ping
+  of every stream on that port: `{"ping":0,"relay":"...","v":2}`. A guest that wants it
+  answers that ping with `{"preflight":true}` instead of a pong, the host replies with one
+  line `{"preflight":{...}}` and the stream ends. An older guest ignores `v` and answers
+  with a pong as before. A stream on port 25566 becomes the guest's latency stream only
+  when it answers its first ping (`Pinger.Admit`, `hostStatus.serveStatusStream`): until
+  then it neither replaces the guest's latency stream, nor counts for the 2 second gap
+  between latency streams, nor appears in `status`. A guest may have 2 such undecided
+  streams at a time (`hostStatus.greet`), and each still has to answer within the ping
+  timeout.
+- **Guest.** `runJoin` asks once the host has answered and before `ready`
+  (`askForPreflight`, `status.QueryPreflight`), within what is left of `joinReadyBudget` and
+  for at most 2 seconds, and prints the `preflight` event with the cleaned answer. Nothing
+  about it can fail a join: a host without `v` (an older helper, or a host whose mod sent
+  no command) is left after its first line, which costs one round trip, and a refused
+  stream, a timeout or an answer that is not a preflight (over 64 KiB, not JSON) end the
+  query silently. An older host has taken the query's stream for a latency stream, so the
+  joiner then holds its real latency stream back for the host's gap
+  (`joinStatus.holdLatencyStream`). A host from before port 25566 does not refuse the
+  stream, so its guests wait out the 2 seconds once per join.
+- **Mod.** `LoaderPlatform` gives the loader's name, the game version and the installed
+  mods; each entrypoint leaves out the game, the loader and what the loader bundles, and
+  Fabric also the modules of Fabric API and, for what a host reports
+  (`serverSideMods`), mods whose metadata says they run on the client only, other than
+  Meerkat. `HelperEvent` reads the event into a `ModInventory` and never rejects the line
+  for what the host put in it, because a line that cannot be read before `ready` fails the
+  join. `HelperSessions` keeps it on the `Attempt` and takes none that arrives after
+  `ready`, and when `ready` arrives `ScreenState.join` compares it with this game
+  (`ModPreflight.differences`). No difference, or no event, connects as before. Otherwise
+  `ModMismatchScreen` lists the differences while the helper stays ready: Join Anyway
+  connects through it, Cancel and Escape go through `endJoin`.
+- **Never in the way.** Asking the loader for its mods is the one step here that runs
+  code Meerkat does not own, so both places that ask are in `ModPreflight` and catch what
+  it throws, with one fixed log line: `hostCommand` then gives no command and the world
+  is shared without a preflight, and `differences` reports none and the game connects.
+  A host is asked before its helper is started, and a guest only when the host reported
+  its game. The 512 mod limit is the wire's (`ModInventory.command` and `parse`); this
+  game's own list is never cut, since a mod missing from it would be reported as missing.
+- **What counts as a difference.** Another Minecraft version, a mod of the host's that
+  this game lacks, and a mod both have in different versions. A mod only the guest has is
+  not reported. Loaders, their API libraries (`fabric-api`, `neoforge` and the like) and
+  Meerkat itself are not compared. A mod is found by its exact ID first, and only a mod
+  the guest has under no such ID is looked for with `-` and `_` taken as the same, among
+  the guest's mods that are not one of the host's by exact ID. Versions are compared
+  without the words that name a loader or the game version, so a Fabric host and a
+  NeoForge guest with the same mods differ in nothing. Add to `NOT_COMPARED` in
+  `ModPreflight` rather than special-casing a mod elsewhere.
+
 `MCLINK_LIVE_TEST=1 scripts/tsgo.sh test -run Live -v ./cmd/mclink-helper` runs the helper's
 host and join code against the public relays, including against a host without port 25566
 and against guests that misuse either port or vanish, idle or while the server sends, a
@@ -545,7 +615,7 @@ context that `host_stopped` cancels, so its listeners close when the host says g
 `HelperSessions` feeds `UdpMonitor` the way it feeds `ConnectionMonitor`: under its lock,
 only with the current attempt's `ready` and `udp` events, and emptied when that attempt is
 stopped, fails or is replaced. The view names the attempt it came from, and
-`HelperSessions.send(session, line)` writes a command only while that attempt is still the
+`HelperSessions.send(session, line)` sends a command only while that attempt is still the
 current one, so neither a report nor a command crosses from one session to the next.
 `UdpForwarding` runs on the render thread only, from `ScreenState.tick`: it follows the
 view, sends a host's ports, and shows a guest's notice.
@@ -567,12 +637,14 @@ the invitation. The guest list uses the space between the wrapped status and the
 Every line of the list keeps a column free at its right end for the Kick action, whether
 or not the line has one, so the connection text never runs under it.
 
-The mod writes commands to the helper's stdin, one JSON object per line. The only command
+The mod writes commands to the helper's stdin, one JSON object per line. One command
 is `{"type":"udp","ports":[...],"voice":P}`, which replaces the UDP ports a host carries;
 `voice` is optional and names the one of them that is Simple Voice Chat's. The mod sends
 it when Simple Voice Chat's port appears or changes (`VoiceChatDetector`,
-`UdpForwarding`). A line that is not a valid command, or is longer than 1024 bytes, is
-logged and skipped, and the commands after it still work. One reader (`readCommands`)
+`UdpForwarding`). The other is `{"type":"preflight",...}`, which tells a host's helper
+what its game runs; see "Mod preflight". A line that is not a valid command, or is longer
+than 1024 bytes (64 KiB for `preflight`), is logged and skipped, and the commands after it
+still work. One reader (`readCommands`)
 owns the commands: a new command is another case there, never a second reader, and the
 end of its input is what stops the helper. A joiner's invitation is the one line read
 before it, through the same buffer (`input` in `stdin.go`), so a command written straight
@@ -581,7 +653,7 @@ flag sets ports that are always carried, and `=TARGET` relays to a different loo
 on the host, which only tests use.
 
 Inside the tunnel the host serves virtual TCP port 25565 (Minecraft), virtual TCP port
-25566 (the latency stream described above), virtual TCP port
+25566 (the latency stream and the preflight query described above), virtual TCP port
 25567 (the UDP control exchange: the host writes `{"udp":[...],"voice":P}` lines, on
 connect and on every change, and closes the stream if the guest writes anything), and one
 virtual UDP port per carried port. `helper/internal/udprelay` relays datagrams: the guest

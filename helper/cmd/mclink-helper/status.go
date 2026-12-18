@@ -138,6 +138,11 @@ type hostStatus struct {
 	streams map[string]net.Conn  // open latency stream per guest
 	opened  map[string]time.Time // when each guest last opened a latency stream
 	leaving bool                 // farewell has begun, so no latency stream may start
+	// greeting counts, per guest, the streams on the status port whose guest has not yet
+	// said whether it is a latency stream or a preflight query.
+	greeting map[string]int
+	// preflight holds what a guest that asks is told about the host's game.
+	preflight *preflightStore
 
 	// farewells counts the latency streams that are open, each of which ends by telling
 	// its guest when the host stops.
@@ -159,6 +164,8 @@ func newHostStatus(ctx context.Context, settle time.Duration, peerKey func(net.A
 		relays:    map[string]string{},
 		streams:   map[string]net.Conn{},
 		opened:    map[string]time.Time{},
+		greeting:  map[string]int{},
+		preflight: &preflightStore{},
 	}
 }
 
@@ -442,9 +449,11 @@ func (h *hostStatus) admit(key string, now time.Time) bool {
 	return true
 }
 
-// serveStatusStream measures one guest's latency over its latency stream until the stream
-// ends. A guest has one such stream; a new one replaces the old, and one opened too soon
-// after the last is turned away.
+// serveStatusStream serves one stream on the status port until it ends. The guest's first
+// line decides what the stream is. One that answers the ping is the guest's latency stream:
+// a guest has one, a new one replaces the old, and one opened too soon after the last is
+// turned away. One that asks for the preflight is answered and ends, and leaves the guest's
+// latency stream, its latency and the gap before its next latency stream as they were.
 func (h *hostStatus) serveStatusStream(conn net.Conn) {
 	defer conn.Close()
 	key, ok := h.peerKey(conn.RemoteAddr())
@@ -457,26 +466,49 @@ func (h *hostStatus) serveStatusStream(conn net.Conn) {
 	default:
 		return
 	}
-	// Taking the guest's latency record and its place in streams under one lock keeps the
-	// two in step when streams of one guest arrive together: the stream that records is
-	// the one left open.
 	h.mu.Lock()
-	if h.leaving || !h.admit(key, time.Now()) {
+	if h.leaving || !h.greet(key, time.Now()) {
 		h.mu.Unlock()
 		return
 	}
 	h.farewells.Add(1)
-	defer h.farewells.Done()
-	record, remove := h.peers.AddLatencyStream(key)
-	older := h.streams[key]
-	h.streams[key] = conn
 	h.mu.Unlock()
-	if older != nil {
-		older.Close()
+	defer h.farewells.Done()
+	var greeted sync.Once
+	defer greeted.Do(func() { h.greeted(key) })
+
+	// admit makes this the guest's latency stream, once the guest has answered the first
+	// ping. Taking the guest's latency record and its place in streams under one lock
+	// keeps the two in step when streams of one guest arrive together: the stream that
+	// records is the one left open.
+	var record func(sent time.Time, d time.Duration) bool
+	var remove func() bool
+	// A stream that is replaced ends at once, also while it waits to send its next ping.
+	ctx, end := context.WithCancel(h.ctx)
+	defer end()
+	stream := &replaceable{Conn: conn, end: end}
+	admit := func() bool {
+		greeted.Do(func() { h.greeted(key) })
+		h.mu.Lock()
+		if !h.admit(key, time.Now()) {
+			h.mu.Unlock()
+			return false
+		}
+		record, remove = h.peers.AddLatencyStream(key)
+		older := h.streams[key]
+		h.streams[key] = stream
+		h.mu.Unlock()
+		if older != nil {
+			older.Close()
+		}
+		return true
 	}
 	defer func() {
+		if remove == nil {
+			return
+		}
 		h.mu.Lock()
-		if h.streams[key] == conn {
+		if h.streams[key] == net.Conn(stream) {
 			delete(h.streams, key)
 		}
 		h.mu.Unlock()
@@ -484,7 +516,7 @@ func (h *hostStatus) serveStatusStream(conn net.Conn) {
 			status.Notify(h.wake)
 		}
 	}()
-	_ = status.Pinger{
+	err := status.Pinger{
 		Relay: func() string {
 			h.mu.Lock()
 			defer h.mu.Unlock()
@@ -495,11 +527,25 @@ func (h *hostStatus) serveStatusStream(conn net.Conn) {
 				status.Notify(h.wake)
 			}
 		},
-		Timeout: h.pingTimeout,
-	}.Run(h.ctx, conn)
-	if h.ctx.Err() != nil {
+		Timeout:   h.pingTimeout,
+		Preflight: h.preflight.get,
+		Admit:     admit,
+	}.Run(ctx, conn)
+	// A guest that got its preflight is about to close the stream and expects nothing more.
+	if err != nil && h.ctx.Err() != nil {
 		status.Farewell(conn, farewellTimeout)
 	}
+}
+
+// replaceable is a guest's latency stream as the stream that replaces it sees it.
+type replaceable struct {
+	net.Conn
+	end context.CancelFunc
+}
+
+func (r *replaceable) Close() error {
+	r.end()
+	return r.Conn.Close()
 }
 
 // farewell waits until every guest with a latency stream has been told that the host is
@@ -624,6 +670,8 @@ type joinStatus struct {
 	mu    sync.Mutex
 	link  status.Link
 	relay string // the relay's display name, once the host has told us
+	// heldUntil is when the first latency stream may be opened; see askForPreflight.
+	heldUntil time.Time
 }
 
 // newJoinStatus returns a joinStatus that calls hostStopped, at most once, when the host
@@ -678,6 +726,10 @@ func (j *joinStatus) beginWith(ctx context.Context, probe func(context.Context) 
 	j.start.Do(func() {
 		go status.Prober{Probe: probe, Report: j.setLink}.Run(ctx)
 		go func() {
+			// A preflight query to an older host holds the first stream back.
+			if j.latencyStreamAllowed(ctx) != nil {
+				return
+			}
 			err := status.Responder{Dial: dial, Relay: j.setRelay}.Run(ctx)
 			switch {
 			case errors.Is(err, status.ErrNoLatencyStream):

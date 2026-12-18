@@ -140,6 +140,7 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 		key, ok := server.PeerKey(remote)
 		return key.String(), ok
 	}, nil)
+	guests.preflight = stdinPreflight
 	server.OnTCP = func(port uint16) func(net.Conn) {
 		if port == statusPort {
 			return guests.serveStatusStream
@@ -205,6 +206,7 @@ func runJoin(ctx context.Context, out *eventWriter, args []string) (string, erro
 	if err := fs.Parse(args); err != nil {
 		return "usage", err
 	}
+	started := time.Now()
 	client, failure, err := connectToHost(ctx, *encoded, relayMapFrom(relayMapURL, false), relay.Probe, joinReadyBudget)
 	if err != nil {
 		return failure, err
@@ -219,6 +221,10 @@ func runJoin(ctx context.Context, out *eventWriter, args []string) (string, erro
 		client.Close()
 		return "helper_failed", fmt.Errorf("listen on loopback: %w", err)
 	}
+	// The mod compares the host's game with its own before it lets Minecraft connect, so
+	// the preflight comes before ready, within what is left of the time ready may take.
+	askForPreflight(ctx, func(ctx context.Context) (net.Conn, error) { return client.DialTCPPort(ctx, statusPort) },
+		out, quality, preflightWait(time.Until(started.Add(joinReadyBudget))))
 	// Once the mod has closed stdin the player has gone back, and a ready event would
 	// make Minecraft connect to a listener that is about to close.
 	if err := ctx.Err(); err != nil {
