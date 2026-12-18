@@ -41,6 +41,8 @@ processResources {
     dependsOn configurations.commonResources
     from configurations.commonResources
 
+    doFirst { rootProject.ext.requireHelpers() }
+
     def properties = [
             version               : project.version,
             minecraft_version     : rootProject.minecraft_version,

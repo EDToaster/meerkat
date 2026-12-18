@@ -59,14 +59,22 @@ https://github.com/user-attachments/assets/18cb9999-c6bc-482b-b4e8-5d37423a6259
 
 ## Build
 
-Requirements are JDK 21, `curl`, and `tar`. The helper uses the public
-[Tailcat Go module](https://github.com/tailscale/tailcat). The native build
-script downloads the required Tailscale Go toolchain:
+Requirements are JDK 21, `curl`, `tar`, and `python3` on Linux or macOS. The
+helper uses the public [Tailcat Go module](https://github.com/tailscale/tailcat),
+which needs Tailscale's patched Go toolchain. The native build script downloads
+that toolchain on first use and cross-compiles the helper for all six platforms:
 
 ```sh
 scripts/build-natives.sh
 ./gradlew build
 ```
+
+The helpers are build outputs and are not committed. Run
+`scripts/build-natives.sh` once after cloning and again whenever something under
+`helper/` changes; Gradle stops with a reminder if they are missing. The first
+run takes a few minutes. Set `MCLINK_BUILD_JOBS` to compile more packages at
+once on a machine with memory to spare (the default is 1). To run the helper's
+own tests with the same toolchain, use `scripts/tsgo.sh test ./...`.
 
 That writes one JAR per mod loader, and each contains the helpers for Windows,
 macOS (Intel and Apple Silicon), and Linux:
@@ -137,8 +145,9 @@ appears in that directory:
 MCLINK_SMOKE=serve MCLINK_SMOKE_DIR=/tmp/mclink-serve ./gradlew :fabric:runSmoke
 ```
 
-Every push to `main` and every pull request runs the build, the unit tests and
-the smoke test for both loaders in GitHub Actions. The two mod JARs are attached
+Every push to `main` and every pull request builds the helpers from source and
+runs the Go tests, the Gradle build, the unit tests and the smoke test for both
+loaders in GitHub Actions. The two mod JARs are attached
 to each [Build run](https://github.com/EDToaster/meerkat/actions/workflows/build.yml)
 as artifacts.
 
