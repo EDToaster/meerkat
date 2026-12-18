@@ -9,13 +9,18 @@ import com.tailscale.mclink.ConnectionStatus.Link;
 import com.tailscale.mclink.ConnectionStatus.Path;
 import com.tailscale.mclink.ConnectionStatus.Peer;
 import com.tailscale.mclink.GuestListWidget;
+import com.tailscale.mclink.JoinRemoteScreen;
 import com.tailscale.mclink.McLinkClient;
+import com.tailscale.mclink.Notices;
 import com.tailscale.mclink.ShareScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,6 +52,12 @@ final class QualitySmoke {
     private static final String MEASURED = "(Direct|Relayed( via .+)?), (<1|\\d+) ms";
     /** Written by the host once it has listed the guest, holding the invitation of that session. */
     private static final String HOST_SAW_GUEST = "host-saw-guest.txt";
+    /** Written by the guest once it has joined a second time. */
+    private static final String GUEST_IS_BACK = "guest-is-back.txt";
+    /** Written by the host just before it stops sharing with the guest in the world. */
+    private static final String HOST_IS_STOPPING = "host-is-stopping.txt";
+    /** Written by the guest once it has left the world and been told why. */
+    private static final String GUEST_WAS_TOLD = "guest-was-told.txt";
 
     private final BiConsumer<String, BooleanSupplier> step;
     private final Consumer<String> screenshot;
@@ -202,12 +213,7 @@ final class QualitySmoke {
         });
         screenshot.accept("guest-list");
         step.accept("the guest is told it was listed", () -> {
-            try {
-                Files.createDirectories(directory);
-                Files.writeString(directory.resolve(HOST_SAW_GUEST), invite.get(), StandardCharsets.UTF_8);
-            } catch (IOException e) {
-                throw new AssertionError("could not write " + HOST_SAW_GUEST, e);
-            }
+            put(directory, HOST_SAW_GUEST, invite.get());
             client.setScreen(null);
             return true;
         });
@@ -230,17 +236,107 @@ final class QualitySmoke {
         });
         screenshot.accept("guest-connection");
         step.accept("the host has listed this guest", () -> {
-            java.nio.file.Path file = directory.resolve(HOST_SAW_GUEST);
-            try {
-                if (!Files.exists(file) || !Files.readString(file, StandardCharsets.UTF_8).equals(invite.get())) {
-                    return false;
-                }
-            } catch (IOException e) {
-                return false;
-            }
+            if (!holds(directory, HOST_SAW_GUEST, invite.get())) return false;
             client.setScreen(null);
             return true;
         });
+    }
+
+    /**
+     * On the host, with the guest kicked: waits for it to come back, then stops sharing while
+     * it is in the world and waits for it to say that it was told.
+     */
+    void planHostStopsWithAGuest(Minecraft client, Supplier<String> invite, java.nio.file.Path directory) {
+        step.accept("the guest is back in the world", () -> holds(directory, GUEST_IS_BACK, invite.get())
+                && client.getSingleplayerServer().getPlayerCount() >= 2);
+        step.accept("Stop Sharing ends the session while the guest is in the world", () -> {
+            client.setScreen(new PauseScreen(true));
+            client.setScreen(new ShareScreen(client.screen));
+            checkSameSession(client, invite.get());
+            // The guest times its disconnect from when it sees this file.
+            put(directory, HOST_IS_STOPPING, invite.get());
+            stopSharing(client.screen).onPress();
+            check(!McLinkClient.state().isRunning(), "the session has ended");
+            client.setScreen(null);
+            return true;
+        });
+        step.accept("the guest reports that it was told", () -> holds(directory, GUEST_WAS_TOLD, invite.get()));
+    }
+
+    /**
+     * On the guest, on the disconnect screen of the kick: joins again with the same invitation,
+     * then expects to leave the world as soon as the host stops sharing, with the reason.
+     */
+    void planGuestIsToldWhenTheHostStops(Minecraft client, Supplier<String> invite, java.nio.file.Path directory) {
+        step.accept("the guest joins again with the same invitation", () -> {
+            client.setScreen(new JoinRemoteScreen(new JoinMultiplayerScreen(new TitleScreen())));
+            InviteSmoke.setClipboard(client, invite.get());
+            return InviteSmoke.pasteAndConnect(client, invite.get());
+        });
+        step.accept("the guest is in the host's world again", () -> {
+            check(!(client.screen instanceof DisconnectedScreen), "connection is not refused or dropped");
+            if (client.level == null || client.player == null || monitor().view().role() != Role.JOIN) return false;
+            put(directory, GUEST_IS_BACK, invite.get());
+            return true;
+        });
+        long[] told = {0};
+        step.accept("the guest leaves the world as soon as the host stops sharing", () -> {
+            if (!holds(directory, HOST_IS_STOPPING, invite.get())) {
+                check(client.level != null, "still in the world while the host is sharing");
+                return false;
+            }
+            // Both clients run on one machine, so the file's time is the host's time.
+            long waited = System.currentTimeMillis() - modified(directory.resolve(HOST_IS_STOPPING));
+            // Minecraft gives up on a silent connection after 30 seconds; this must not be that.
+            check(waited < 10_000, "the guest is told within 10 seconds, not left to time out");
+            if (client.level != null || !(client.screen instanceof DisconnectedScreen)) return false;
+            Component toast = Notices.lastToast();
+            if (toast == null || McLinkClient.state().isRunning()) return false;
+            check(toast.getString().equals("The host stopped sharing this world."), "the toast gives the reason: " + toast.getString());
+            LOG.info("guest was out of the world and told why {} ms after the host pressed Stop Sharing", waited);
+            told[0] = System.nanoTime();
+            return true;
+        });
+        // A toast slides in from the edge of the window; the picture is of the whole of it.
+        step.accept("the toast has slid in", () -> System.nanoTime() - told[0] > 2_000_000_000L);
+        screenshot.accept("host-stopped");
+        step.accept("the host is told that the guest saw it", () -> {
+            put(directory, GUEST_WAS_TOLD, invite.get());
+            return true;
+        });
+    }
+
+    /** Whether a file that one client leaves for the other is there and belongs to this session. */
+    private static boolean holds(java.nio.file.Path directory, String name, String invite) {
+        java.nio.file.Path file = directory.resolve(name);
+        try {
+            return Files.exists(file) && Files.readString(file, StandardCharsets.UTF_8).equals(invite);
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private static long modified(java.nio.file.Path file) {
+        try {
+            return Files.getLastModifiedTime(file).toMillis();
+        } catch (IOException e) {
+            throw new AssertionError("could not read the time of " + file.getFileName(), e);
+        }
+    }
+
+    private static void put(java.nio.file.Path directory, String name, String invite) {
+        try {
+            Files.createDirectories(directory);
+            Files.writeString(directory.resolve(name), invite, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new AssertionError("could not write " + name, e);
+        }
+    }
+
+    private static Button stopSharing(Screen screen) {
+        return screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                .filter(button -> button.getMessage().getString().equals("Stop Sharing")).findFirst()
+                .orElseThrow(() -> new AssertionError("expected: a Stop Sharing button"));
     }
 
     private static ConnectionMonitor monitor() {

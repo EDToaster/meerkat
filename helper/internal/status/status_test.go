@@ -1152,3 +1152,92 @@ func TestRespondAllowsTheNormalRateForAsLongAsItLasts(t *testing.T) {
 	default:
 	}
 }
+
+// tcpPair returns the two ends of a TCP connection over loopback. Unlike a pipe it has
+// buffers, as a tunnel stream does, so both ends can write at once.
+func tcpPair(t *testing.T) (dialed, accepted net.Conn) {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	dialed, err = net.Dial("tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted, err = listener.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		dialed.Close()
+		accepted.Close()
+	})
+	return dialed, accepted
+}
+
+func TestGuestOfAHostThatSaysItIsStoppingDoesNotAskAgain(t *testing.T) {
+	host, guest := tcpPair(t)
+	dials := 0
+	done := make(chan error, 1)
+	go func() {
+		done <- Responder{Dial: func(context.Context) (net.Conn, error) {
+			dials++
+			if dials > 1 {
+				return nil, errors.New("connection refused")
+			}
+			return guest, nil
+		}, Relay: func(string) {}, RetryDelay: time.Millisecond}.Run(context.Background())
+	}()
+
+	hostCtx, stopHost := context.WithCancel(context.Background())
+	samples := make(chan struct{}, 16)
+	pinged := make(chan error, 1)
+	go func() {
+		pinged <- Pinger{
+			Relay:    func() string { return "" },
+			Record:   func(time.Time, time.Duration) { samples <- struct{}{} },
+			Interval: func(int) time.Duration { return time.Millisecond },
+		}.Run(hostCtx, host)
+	}()
+	select {
+	case <-samples:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no ping was answered")
+	}
+	// The host stops, possibly in the middle of a ping.
+	stopHost()
+	<-pinged
+	start := time.Now()
+	Farewell(host, 10*time.Second)
+	if waited := time.Since(start); waited > 5*time.Second {
+		t.Fatalf("Farewell returned after %v, so it did not notice the guest closing the stream", waited)
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrHostStopped) {
+			t.Fatalf("Run returned %v, want ErrHostStopped", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the guest kept its latency stream going after the host said goodbye")
+	}
+	if dials != 1 {
+		t.Fatalf("the guest dialled %d times, want 1", dials)
+	}
+}
+
+func TestFarewellGivesUpOnAGuestThatKeepsTheStreamOpen(t *testing.T) {
+	host, guest := tcpPair(t)
+	// A guest running an older helper reads the line, ignores it, and stays.
+	received := script(t, guest)
+	start := time.Now()
+	Farewell(host, 200*time.Millisecond)
+	if waited := time.Since(start); waited < 200*time.Millisecond || waited > 5*time.Second {
+		t.Fatalf("Farewell returned after %v, want about 200ms", waited)
+	}
+	host.Close()
+	if got, want := <-received, "{\"bye\":true}\n"; got != want {
+		t.Fatalf("the guest received %q, want %q", got, want)
+	}
+}

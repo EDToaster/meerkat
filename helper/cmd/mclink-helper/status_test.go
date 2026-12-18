@@ -1018,7 +1018,7 @@ func TestPeerLink(t *testing.T) {
 }
 
 func TestJoinStatusNamesTheRelayOnlyWhileRelayed(t *testing.T) {
-	j := newJoinStatus()
+	j := newJoinStatus(func() {})
 	event := func() string {
 		encoded, err := json.Marshal(j.snapshot())
 		if err != nil {
@@ -1178,5 +1178,99 @@ func TestRelayNamesComeFromTheSessionsRelayMap(t *testing.T) {
 	}
 	if got := names(); len(got) != len(want) {
 		t.Errorf("names after a failed read are %v, want %v", got, want)
+	}
+}
+
+func TestStoppingHostTellsEveryGuestAndWaitsForThem(t *testing.T) {
+	f := newHostFixture(t)
+	type guest struct {
+		conn    net.Conn
+		stopped chan error
+	}
+	var guests []guest
+	for _, name := range []string{"alice", "bob"} {
+		hostEnd, guestEnd := loopbackPair(t)
+		go f.serveStatusStream(fakeConn{Conn: hostEnd, remote: tunnelAddr(name)})
+		g := guest{conn: guestEnd, stopped: make(chan error, 1)}
+		go func() { g.stopped <- status.Respond(context.Background(), g.conn, func(string) {}) }()
+		guests = append(guests, g)
+	}
+	eventually(t, "both latency streams to be open", func() bool {
+		f.hostStatus.mu.Lock()
+		defer f.hostStatus.mu.Unlock()
+		return len(f.streams) == 2
+	})
+
+	f.cancel()
+	told := make(chan struct{})
+	go func() {
+		defer close(told)
+		f.farewell()
+	}()
+	// The host is still waiting: nobody has closed a stream yet.
+	for _, g := range guests {
+		select {
+		case err := <-g.stopped:
+			if !errors.Is(err, status.ErrHostStopped) {
+				t.Fatalf("a guest's stream ended with %v, want ErrHostStopped", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("a guest was never told that the host is stopping")
+		}
+	}
+	select {
+	case <-told:
+		t.Fatal("the host stopped waiting before its guests had closed their streams")
+	case <-time.After(100 * time.Millisecond):
+	}
+	start := time.Now()
+	for _, g := range guests {
+		g.conn.Close()
+	}
+	select {
+	case <-told:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the host kept waiting after its guests had closed their streams")
+	}
+	if waited := time.Since(start); waited > farewellTimeout/2 {
+		t.Fatalf("the host waited %v after its guests had closed their streams", waited)
+	}
+
+	// A stream that arrives now is turned away without a word.
+	hostEnd, guestEnd := loopbackPair(t)
+	f.serveStatusStream(fakeConn{Conn: hostEnd, remote: tunnelAddr("carol")})
+	guestEnd.SetReadDeadline(time.Now().Add(10 * time.Second))
+	if n, err := guestEnd.Read(make([]byte, 64)); n != 0 || !errors.Is(err, io.EOF) {
+		t.Fatalf("a stream opened during the farewell read %d bytes and %v, want only its end", n, err)
+	}
+}
+
+func TestStoppingHostDoesNotWaitOnAGuestThatNeverAnswers(t *testing.T) {
+	f := newHostFixture(t)
+	hostEnd, guestEnd := loopbackPair(t)
+	served := make(chan struct{})
+	go func() {
+		defer close(served)
+		f.serveStatusStream(fakeConn{Conn: hostEnd, remote: tunnelAddr("alice")})
+	}()
+	// A guest that answers the first ping and then neither reads nor closes.
+	reader := bufio.NewReader(guestEnd)
+	if _, err := reader.ReadString('\n'); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := guestEnd.Write([]byte("{\"pong\":0}\n")); err != nil {
+		t.Fatal(err)
+	}
+
+	f.cancel()
+	start := time.Now()
+	f.farewell()
+	if waited := time.Since(start); waited > 2*farewellTimeout {
+		t.Fatalf("the host waited %v for a guest that never answered", waited)
+	}
+	select {
+	case <-served:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the latency stream's handler never returned")
 	}
 }

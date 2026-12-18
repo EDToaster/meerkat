@@ -146,6 +146,7 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 	}
 	guests.links = serverLinks(server, relayNames())
 	guests.serve(out)
+	guests.farewell()
 	return "", ctx.Err()
 }
 
@@ -162,7 +163,14 @@ func runJoin(ctx context.Context, out *eventWriter, args []string) (string, erro
 	}
 	client := tailcat.NewClient(addr)
 	client.Logf = tailcatLogf()
-	quality := newJoinStatus()
+	// A host that says it is stopping ends this helper as if the mod had stopped it, after
+	// the mod has been told why.
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	quality := newJoinStatus(func() {
+		_ = out.send(hostStopped())
+		stop()
+	})
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		client.Close()
@@ -212,6 +220,8 @@ func runJoin(ctx context.Context, out *eventWriter, args []string) (string, erro
 			defer wg.Done()
 			defer func() { <-sem }()
 			defer local.Close()
+			// The game's connection ends with the helper, whichever side stops it.
+			defer context.AfterFunc(ctx, func() { local.Close() })()
 			dialCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 			tunnel, err := client.DialTCPPort(dialCtx, virtualPort)
 			cancel()

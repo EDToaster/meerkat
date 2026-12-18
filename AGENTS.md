@@ -45,8 +45,8 @@ selects the role and each role has its own game directory, `<loader>/run-smoke-<
 | Role | What it does |
 | --- | --- |
 | `ui` (default) | Checks both buttons and what the join screen says about the text in its field and on the clipboard, creates a world, shares it, checks that neither screen draws or narrates the hidden part of an invitation, checks the guest list and the guest's connection line with made-up guests, stops sharing, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and an unreachable host. Except on Windows it then runs shell scripts in place of the helper (`FakeHelpers`) for cases the real helper cannot be made to produce on cue: a helper that cannot be launched, a helper that dies just before sharing restarts, joins that are replaced, cancelled or abandoned between `ready` (or a failure) and connecting, Paste and Connect followed by Cancel before and just after `ready`, and logins refused by the server (`RefusingServer`) while the helper fails. Screenshots in `screenshots/`. |
-| `host` | Shares a world, writes the invitation to `$MCLINK_SMOKE_DIR`, waits for a second player, checks that the share screen lists it by name with a path and latency, then kicks them. |
-| `join` | Reads that invitation, puts it on the clipboard, joins with Paste and Connect, checks it is in the host's world and that its pause menu shows its path and latency, and checks that the kick is shown as Minecraft reports it and that the helper stops by itself. |
+| `host` | Shares a world, writes the invitation to `$MCLINK_SMOKE_DIR`, waits for a second player, checks that the share screen lists it by name with a path and latency, kicks them, waits for them to join again and presses Stop Sharing while they are in the world. |
+| `join` | Reads that invitation, puts it on the clipboard, joins with Paste and Connect, checks it is in the host's world and that its pause menu shows its path and latency, checks that the kick is shown as Minecraft reports it and that the helper stops by itself, then joins again and checks that it leaves the world within 10 seconds of the host stopping, with a toast that says the host stopped sharing. |
 | `serve` | Shares a world until `$MCLINK_SMOKE_DIR/stop` appears. |
 
 ```sh
@@ -223,6 +223,15 @@ Where the numbers come from (`helper/internal/status`, glue in `cmd/mclink-helpe
   2 seconds of the last is turned away (the guest's helper waits 5 seconds before it
   reopens). Only a change to what a listed guest's entry shows wakes the status loop, and
   the loop looks at the peers at most every 500 ms however often it is woken.
+- A host that is stopping (stdin closed or a signal) sends `{"bye":true}` on every latency
+  stream and waits up to one second for each guest to close it before the Tailcat server
+  is closed (`hostStatus.farewell`). The wait is what delivers the line: Tailcat's TCP stack
+  lives in the process, and nothing reaches a guest once it is gone. A guest's helper that
+  reads the line reports `host_stopped`, closes the game's connection and exits, so the
+  player leaves the world at once with a toast. Without it (a host that is killed or
+  loses its network, a guest with no latency stream open at that moment, or either side
+  running a version before this) the guest's game runs into Minecraft's own 30 second
+  read timeout. The helper deliberately does not end a session on missed pings.
 - None of this runs on a game stream's goroutine. Stream handlers only update an in-memory
   record; the status loop, the probes and the latency stream have their own goroutines and
   timeouts, so a guest that stalls or floods the latency stream, a host too old to serve
@@ -230,8 +239,9 @@ Where the numbers come from (`helper/internal/status`, glue in `cmd/mclink-helpe
 
 `MCLINK_LIVE_TEST=1 scripts/tsgo.sh test -run Live -v ./cmd/mclink-helper` runs the helper's
 host and join code against the public relays, including against a host without port 25566
-and against guests that misuse either port or vanish, idle or while the server sends, and
-a host whose stdout reader is gone. It is skipped without the variable. These tests
+and against guests that misuse either port or vanish, idle or while the server sends, a
+host whose stdout reader is gone, and a host that stops while a guest is connected. It is
+skipped without the variable. These tests
 print summaries of status events only. Keep it that way: a `ready` event holds the
 invitation, and Tailcat's log holds keys and endpoints, so neither may reach a test log,
 on success or on failure.
@@ -248,6 +258,7 @@ else; the raw `message` is logged once, by `Notices`, on a `Meerkat failed (<cod
 | `unsupported_invite` | helper | The text is an intact invitation of another format version. |
 | `derp_unreachable` | helper | Host: the Tailcat server could not start (relay list or relay choice failed). Joiner: the relay map has no usable relay for the host's region. |
 | `host_unreachable` | helper, joiner | A dial through the tunnel failed. Sent **after** `ready`. |
+| `host_stopped` | helper, joiner | The host said on the latency stream that it is stopping. Sent **after** `ready`; the helper then closes the game's connection and exits. |
 | `helper_failed` | helper, mod | Anything else, including an exception that has no code. |
 | `unexpected_exit` | mod | The helper process ended without being asked to. |
 | `startup_timeout` | mod | No `ready` within 20 seconds. |

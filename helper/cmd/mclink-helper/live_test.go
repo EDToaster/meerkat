@@ -331,6 +331,63 @@ func TestLiveHostWhoseEventsCannotBeWrittenKeepsServing(t *testing.T) {
 	echoFor(t, dialGame(t, address), 2*time.Second)
 }
 
+// The host of a session stops sharing while a guest is in the world. Both helpers run as
+// processes, so the tunnel goes away as it does when the host's mod stops its helper.
+func TestLiveGuestIsToldWhenTheHostStops(t *testing.T) {
+	requireLive(t)
+	backend, _ := echoBackend(t)
+	host := startHelperProcess(t, nil, "host", "--target", backend)
+	join := startHelperProcess(t, nil, "join", "--invite", readReady(t, host).Invite)
+	game := dialGame(t, readReady(t, join).Address)
+	echoFor(t, game, time.Second)
+	// The host measures latency over the stream that will carry its goodbye.
+	for {
+		if e := readEvent(t, host); e.Type == "status" && len(e.Peers) == 1 && e.Peers[0].LatencyMS != nil {
+			break
+		}
+	}
+
+	stopped := time.Now()
+	host.stdin.Close()
+	select {
+	case <-host.exited():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the host's helper did not stop")
+	}
+	if took := time.Since(stopped); took > 3*time.Second {
+		// The mod waits three seconds before it kills the helper.
+		t.Errorf("the host's helper took %v to stop", took)
+	}
+
+	// The guest's helper says why, then ends the game's connection and itself.
+	for {
+		e := readEvent(t, join)
+		if e.Type == "status" {
+			continue
+		}
+		if e.Type != "error" || e.Code != "host_stopped" {
+			t.Fatalf("the guest's helper reported %.16q with code %.32q, want an error with host_stopped", e.Type, e.Code)
+		}
+		break
+	}
+	game.SetReadDeadline(time.Now().Add(10 * time.Second))
+	if _, err := io.Copy(io.Discard, game); err != nil {
+		t.Errorf("the game's connection did not end: %T", err)
+	}
+	if took := time.Since(stopped); took > 5*time.Second {
+		t.Errorf("the game's connection ended %v after the host stopped", took)
+	}
+	if e := readEvent(t, join); e.Type != "stopped" {
+		t.Errorf("after the error the guest's helper reported %.16q, want stopped", e.Type)
+	}
+	select {
+	case <-join.exited():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the guest's helper did not stop")
+	}
+	t.Logf("the game's connection ended within %v of the host stopping", time.Since(stopped).Round(time.Millisecond))
+}
+
 // hostSawGuestLeave reports whether an empty guest list was written after a non-empty one.
 func hostSawGuestLeave(events []liveEvent) bool {
 	seen := false

@@ -17,6 +17,10 @@ import (
 // round trip; the guest learns the relay's display name, which its invitation does not
 // carry. Unknown fields are ignored so either side can add to this later.
 //
+// A host that is stopping sends {"bye":true} and waits a moment for the guest to close the
+// stream. Without it the guest would learn nothing: the tunnel goes away with the host's
+// process, and the game would wait for its own timeout.
+//
 // Neither side trusts the other. A line is short, a ping is answered within a deadline, and
 // each side accepts only a few more lines than the exchange needs before it drops the
 // stream, so the other helper cannot make this one parse without end.
@@ -48,6 +52,7 @@ type streamMessage struct {
 	Ping  *uint64 `json:"ping,omitempty"`
 	Pong  *uint64 `json:"pong,omitempty"`
 	Relay string  `json:"relay,omitempty"`
+	Bye   bool    `json:"bye,omitempty"`
 }
 
 func readMessage(r *bufio.Reader) (streamMessage, error) {
@@ -91,7 +96,8 @@ type Pinger struct {
 // Run pings over conn until ctx is done or the stream fails. A guest that stops answering
 // ends the stream within Timeout, and one that sends anything else ends it after
 // MaxStrayLines lines, whether or not they are well formed; nothing else in the helper
-// waits on this stream.
+// waits on this stream. Once Run has returned it no longer changes conn's deadlines, so
+// the caller may go on to use conn.
 func (p Pinger) Run(ctx context.Context, conn net.Conn) error {
 	interval, timeout := p.Interval, p.Timeout
 	if interval == nil {
@@ -100,8 +106,16 @@ func (p Pinger) Run(ctx context.Context, conn net.Conn) error {
 	if timeout == 0 {
 		timeout = PingTimeout
 	}
-	stop := context.AfterFunc(ctx, func() { conn.SetDeadline(time.Now()) })
-	defer stop()
+	interrupted := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(interrupted)
+		conn.SetDeadline(time.Now())
+	})
+	defer func() {
+		if !stop() {
+			<-interrupted
+		}
+	}()
 	reader := bufio.NewReaderSize(conn, maxStreamLine)
 	for n := 0; ; n++ {
 		sequence := uint64(n)
@@ -136,8 +150,27 @@ func (p Pinger) Run(ctx context.Context, conn net.Conn) error {
 	}
 }
 
-// Respond runs the guest's side of one latency stream until ctx is done or the stream
-// fails. It answers every ping and passes on the relay name when the host sends a new one.
+// ErrHostStopped is returned by Respond and Responder.Run when the host said that it is
+// stopping.
+var ErrHostStopped = errors.New("the host stopped sharing")
+
+// Farewell tells the guest on a latency stream that the host is stopping, then waits until
+// the guest has closed the stream or timeout has passed. The wait is what gets the line
+// delivered: the caller is about to take the tunnel down, and whatever was written but not
+// yet sent would go with it.
+func Farewell(conn net.Conn, timeout time.Duration) {
+	conn.SetDeadline(time.Now().Add(timeout))
+	if err := writeMessage(conn, streamMessage{Bye: true}); err != nil {
+		return
+	}
+	// Whatever the guest still sends, such as the answer to the last ping, is of no
+	// interest; only the end of the stream is.
+	_, _ = io.Copy(io.Discard, conn)
+}
+
+// Respond runs the guest's side of one latency stream until ctx is done, the stream fails,
+// or the host says that it is stopping, which is ErrHostStopped. It answers every ping and
+// passes on the relay name when the host sends a new one.
 // A host that sends more than MaxLinesPerInterval lines within a FastInterval ends the
 // stream, whatever the lines say.
 func Respond(ctx context.Context, conn net.Conn, relay func(string)) error {
@@ -161,6 +194,9 @@ func Respond(ctx context.Context, conn net.Conn, relay func(string)) error {
 		}
 		if lines++; lines > MaxLinesPerInterval {
 			return errTooManyLines
+		}
+		if message.Bye {
+			return ErrHostStopped
 		}
 		if name := cleanName(message.Relay); name != "" && name != named {
 			named = name
@@ -201,7 +237,8 @@ type Responder struct {
 
 // Run opens a latency stream and answers on it, reopening it when it ends, until ctx is
 // done. It returns ErrNoLatencyStream once MaxDialFailures attempts in a row have failed
-// without any having succeeded, so a guest of an older host stops trying.
+// without any having succeeded, so a guest of an older host stops trying, and
+// ErrHostStopped as soon as the host says that it is stopping.
 func (r Responder) Run(ctx context.Context) error {
 	delay := r.RetryDelay
 	if delay == 0 {
@@ -218,8 +255,11 @@ func (r Responder) Run(ctx context.Context) error {
 		} else {
 			connected = true
 			failures = 0
-			_ = Respond(ctx, conn, r.Relay)
+			err := Respond(ctx, conn, r.Relay)
 			conn.Close()
+			if errors.Is(err, ErrHostStopped) {
+				return err
+			}
 		}
 		select {
 		case <-ctx.Done():

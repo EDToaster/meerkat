@@ -370,6 +370,7 @@ public final class SmokeTest {
                 });
                 step("joining client reports that it was shown the kick", PEER_TIMEOUT,
                         () -> Files.exists(directory.resolve("join.kicked")));
+                quality.planHostStopsWithAGuest(client, () -> invite, directory);
             }
             case "serve" -> {
                 step("previous serve files are cleared", () -> {
@@ -448,6 +449,7 @@ public final class SmokeTest {
                     write("join.kicked", loader);
                     return true;
                 });
+                quality.planGuestIsToldWhenTheHostStops(client, () -> invite, directory);
             }
             default -> throw new IllegalArgumentException("unknown MCLINK_SMOKE role: " + role);
         }

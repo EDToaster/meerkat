@@ -187,7 +187,10 @@ not already published.
 The world stays shared after the share screen is closed. Clicking **Share with
 Meerkat** again shows the same invitation and leaves connected players alone.
 Sharing ends with **Stop Sharing** or when the world is closed, and sharing
-again after that issues a new invitation.
+again after that issues a new invitation. Guests who are in the world then leave
+it at once and are told that the host stopped sharing. If the host's game or
+computer goes away without stopping, guests see a frozen world until Minecraft
+times the connection out, about 30 seconds later.
 
 Neither screen draws a whole invitation. The share screen shows only its first
 12 characters, and the join screen shows those and masks the rest with `*`, so a
@@ -291,6 +294,7 @@ so the invitation can be found again and sharing can be restarted after it stops
 | This invitation needs a different Meerkat version. Update the mod on both computers. | `unsupported_invite` | The invitation is intact but uses another format version. |
 | Could not reach the relay. Check your internet connection and try again. | `derp_unreachable` | The host's helper could not pick a relay, or the guest's helper has no usable relay for the host's region. |
 | Could not reach the host. Check that they are still sharing, or ask for a new invitation. | `host_unreachable` | The host did not answer through the relay: sharing has stopped, the invitation is old, or one side is offline. |
+| The host stopped sharing this world. | `host_stopped` | The host pressed **Stop Sharing** or closed the world while this guest was connected. |
 | Meerkat took too long to start. Check your internet connection and try again. | `startup_timeout` | The helper was not ready within 20 seconds. |
 | Meerkat stopped unexpectedly. Try again. | `unexpected_exit` | The helper process ended without being asked to. |
 | Meerkat does not support this computer (...). It needs 64-bit Windows, macOS or Linux. | `unsupported_platform` | No helper exists for this operating system or processor. |

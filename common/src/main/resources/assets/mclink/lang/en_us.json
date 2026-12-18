@@ -27,6 +27,7 @@
   "mclink.error.unsupported_invite": "This invitation needs a different Meerkat version. Update the mod on both computers.",
   "mclink.error.derp_unreachable": "Could not reach the relay. Check your internet connection and try again.",
   "mclink.error.host_unreachable": "Could not reach the host. Check that they are still sharing, or ask for a new invitation.",
+  "mclink.error.host_stopped": "The host stopped sharing this world.",
   "mclink.error.unexpected_exit": "Meerkat stopped unexpectedly. Try again.",
   "mclink.error.startup_timeout": "Meerkat took too long to start. Check your internet connection and try again.",
   "mclink.error.unsupported_platform": "Meerkat does not support this computer (%s). It needs 64-bit Windows, macOS or Linux.",

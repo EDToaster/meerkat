@@ -23,6 +23,7 @@ public final class ErrorMessages {
     public static final String UNSUPPORTED_INVITE = "unsupported_invite";
     public static final String DERP_UNREACHABLE = "derp_unreachable";
     public static final String HOST_UNREACHABLE = "host_unreachable";
+    public static final String HOST_STOPPED = "host_stopped";
     public static final String HELPER_FAILED = "helper_failed";
 
     // Raised by the mod.
@@ -53,6 +54,7 @@ public final class ErrorMessages {
             Map.entry(UNSUPPORTED_INVITE, new Message("mclink.error.unsupported_invite", false)),
             Map.entry(DERP_UNREACHABLE, new Message("mclink.error.derp_unreachable", false)),
             Map.entry(HOST_UNREACHABLE, new Message("mclink.error.host_unreachable", false)),
+            Map.entry(HOST_STOPPED, new Message("mclink.error.host_stopped", false)),
             Map.entry(UNEXPECTED_EXIT, new Message("mclink.error.unexpected_exit", false)),
             Map.entry(STARTUP_TIMEOUT, new Message("mclink.error.startup_timeout", false)),
             Map.entry(UNSUPPORTED_PLATFORM, new Message("mclink.error.unsupported_platform", true)),

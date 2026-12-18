@@ -29,6 +29,9 @@ const (
 	// finalWriteTimeout is how long the helper may take to write its last events before it
 	// exits regardless.
 	finalWriteTimeout = 2 * time.Second
+	// farewellTimeout is how long a stopping host waits for each guest to take in that
+	// the host is stopping. A guest that is there answers within a round trip.
+	farewellTimeout = time.Second
 	// halfCloseGrace is how long one direction of a game stream may stay open after the
 	// other has ended.
 	halfCloseGrace = 5 * time.Second
@@ -80,6 +83,11 @@ type hostStatus struct {
 	relays  map[string]string    // relay display name per guest, from the latest links call
 	streams map[string]net.Conn  // open latency stream per guest
 	opened  map[string]time.Time // when each guest last opened a latency stream
+	leaving bool                 // farewell has begun, so no latency stream may start
+
+	// farewells counts the latency streams that are open, each of which ends by telling
+	// its guest when the host stops.
+	farewells sync.WaitGroup
 }
 
 func newHostStatus(ctx context.Context, settle time.Duration, peerKey func(net.Addr) (string, bool), links func() map[string]status.Link) *hostStatus {
@@ -392,10 +400,12 @@ func (h *hostStatus) serveStatusStream(conn net.Conn) {
 	// two in step when streams of one guest arrive together: the stream that records is
 	// the one left open.
 	h.mu.Lock()
-	if !h.admit(key, time.Now()) {
+	if h.leaving || !h.admit(key, time.Now()) {
 		h.mu.Unlock()
 		return
 	}
+	h.farewells.Add(1)
+	defer h.farewells.Done()
 	record, remove := h.peers.AddLatencyStream(key)
 	older := h.streams[key]
 	h.streams[key] = conn
@@ -426,6 +436,28 @@ func (h *hostStatus) serveStatusStream(conn net.Conn) {
 		},
 		Timeout: h.pingTimeout,
 	}.Run(h.ctx, conn)
+	if h.ctx.Err() != nil {
+		status.Farewell(conn, farewellTimeout)
+	}
+}
+
+// farewell waits until every guest with a latency stream has been told that the host is
+// stopping, which each stream's handler does once ctx is done. Call it after ctx is done
+// and before the Tailcat server is closed. It returns within a little over farewellTimeout
+// whatever the guests do.
+func (h *hostStatus) farewell() {
+	h.mu.Lock()
+	h.leaving = true
+	h.mu.Unlock()
+	told := make(chan struct{})
+	go func() {
+		h.farewells.Wait()
+		close(told)
+	}()
+	select {
+	case <-told:
+	case <-time.After(farewellTimeout + farewellTimeout/2):
+	}
 }
 
 // snapshot builds the current status event. It only asks for paths while someone is
@@ -524,16 +556,19 @@ func peerLink(peer *ipnstate.PeerStatus, names map[string]string) status.Link {
 
 // joinStatus reports a guest's own link to the host.
 type joinStatus struct {
-	start sync.Once
-	wake  chan struct{}
+	start       sync.Once
+	wake        chan struct{}
+	hostStopped func()
 
 	mu    sync.Mutex
 	link  status.Link
 	relay string // the relay's display name, once the host has told us
 }
 
-func newJoinStatus() *joinStatus {
-	return &joinStatus{wake: make(chan struct{}, 1), link: status.Link{Path: status.PathUnknown}}
+// newJoinStatus returns a joinStatus that calls hostStopped, at most once, when the host
+// says that it is stopping.
+func newJoinStatus(hostStopped func()) *joinStatus {
+	return &joinStatus{wake: make(chan struct{}, 1), link: status.Link{Path: status.PathUnknown}, hostStopped: hostStopped}
 }
 
 func (j *joinStatus) snapshot() any {
@@ -576,8 +611,11 @@ func (j *joinStatus) begin(ctx context.Context, client *tailcat.Client, out *eve
 				defer cancel()
 				return client.DialTCPPort(ctx, statusPort)
 			}, Relay: j.setRelay}.Run(ctx)
-			if errors.Is(err, status.ErrNoLatencyStream) {
+			switch {
+			case errors.Is(err, status.ErrNoLatencyStream):
 				log.Printf("status: %v", err)
+			case errors.Is(err, status.ErrHostStopped):
+				j.hostStopped()
 			}
 		}()
 		go func() {
