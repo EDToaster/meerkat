@@ -6,6 +6,8 @@ import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -193,15 +195,21 @@ class HelperProcessTest {
         }
     }
 
-    @Test void outputThatFailsTheStartIsNotQuotedInItsCause() throws Exception {
-        Path script = script("""
-                echo 'mcl1_SENTINEL-INVITATION is not json'
-                cat >/dev/null
-                """);
-        try (HelperProcess process = HelperProcess.start(script, List.of(), event -> {})) {
-            ExecutionException e = assertThrows(ExecutionException.class, () -> process.ready(TIMEOUT).get());
-            for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-                assertFalse(String.valueOf(cause).contains("SENTINEL"), "the cause is logged, so it must not quote the line: " + cause);
+    /** Before ready, a line that cannot be read fails the start, and the failure is logged with its causes. */
+    @Test void outputThatFailsTheStartIsNotQuotedInWhatIsLogged() throws Exception {
+        for (String line : List.of(
+                "mcl1_SENTINEL-INVITATION is not json",
+                "\"mcl1_SENTINEL-INVITATION\"",
+                "{\"type\":\"mcl1_SENTINEL-INVITATION\"}",
+                "{\"type\":\"ready\",\"mcl1_SENTINEL-INVITATION\":true}")) {
+            Path script = script("echo '" + line + "'\ncat >/dev/null\n");
+            try (HelperProcess process = HelperProcess.start(script, List.of(), event -> {})) {
+                ExecutionException e = assertThrows(ExecutionException.class, () -> process.ready(TIMEOUT).get());
+                // The log gets the coded failure made from this exception, printed with its stack trace and causes.
+                StringWriter logged = new StringWriter();
+                HelperFailure.of(e).printStackTrace(new PrintWriter(logged));
+                assertTrue(logged.toString().contains("helper event"), "the kind of problem is logged: " + logged);
+                assertFalse(logged.toString().contains("SENTINEL"), line + " is quoted in the log: " + logged);
             }
         }
     }

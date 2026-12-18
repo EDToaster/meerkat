@@ -10,17 +10,21 @@ public record HelperEvent(String type, String mode, String invite, String addres
     private static final Set<String> TYPES = Set.of("ready", "error", "stopped");
     private static final Set<String> FIELDS = Set.of("type", "mode", "invite", "address", "code", "message");
 
+    /**
+     * Reads one line of the helper's output. A line that is rejected may hold an invitation,
+     * and the exception is logged, so it names the kind of problem and never quotes the line.
+     */
     public static HelperEvent parse(String line) throws IOException {
         try {
             JsonObject o = JsonParser.parseString(line).getAsJsonObject();
             for (String key : o.keySet()) {
                 if (!FIELDS.contains(key)) {
-                    throw new IOException("unknown helper event field: " + key);
+                    throw new IOException("unknown helper event field");
                 }
             }
             String type = required(o, "type");
             if (!TYPES.contains(type)) {
-                throw new IOException("unknown helper event type: " + type);
+                throw new IOException("unknown helper event type");
             }
             HelperEvent e = new HelperEvent(type, optional(o, "mode"), optional(o, "invite"),
                     optional(o, "address"), optional(o, "code"), optional(o, "message"));
@@ -38,7 +42,8 @@ public record HelperEvent(String type, String mode, String invite, String addres
         } catch (IOException e) {
             throw e;
         } catch (RuntimeException e) {
-            throw new IOException("malformed helper event", e);
+            // The parser's own message can quote the line, so it is not kept as the cause.
+            throw new IOException("malformed helper event (" + e.getClass().getSimpleName() + ")");
         }
     }
 
