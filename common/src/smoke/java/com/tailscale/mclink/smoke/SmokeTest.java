@@ -95,6 +95,8 @@ public final class SmokeTest {
     private final FailureLog failures = new FailureLog();
     private FakeHelpers fakes;
     private RefusingServer refusing;
+    private final QualitySmoke quality = new QualitySmoke(this::step,
+            name -> screenshot(Minecraft.getInstance(), name));
 
     private record Step(String name, Duration timeout, BooleanSupplier body) {}
 
@@ -212,7 +214,7 @@ public final class SmokeTest {
                     check(invite.equals(screen.invite()), "the reopened screen shows the same invitation at once");
                     checkMessage(screen.status(), "mclink.sharing", "World is shared remotely");
                     check(button(screen, "Copy Invitation").active, "the invitation can be copied");
-                    check(screen.children().size() == 2, "the reopened screen has its two buttons once");
+                    check(screen.children().stream().filter(Button.class::isInstance).count() == 2, "the reopened screen has its two buttons once");
                     return true;
                 });
                 pause(5);
@@ -275,6 +277,7 @@ public final class SmokeTest {
                     check(button(screen, "Copy Invitation").active, "the invitation can be copied");
                     return true;
                 });
+                quality.planGuestList(client);
                 step("Stop Sharing ends the session", () -> {
                     button(client.screen, "Stop Sharing").onPress();
                     check(client.screen instanceof PauseScreen, "back on the pause screen");
@@ -283,6 +286,7 @@ public final class SmokeTest {
                     checkAuthentication(client, false);
                     return true;
                 });
+                quality.planGuestLine(client);
                 step("sharing after Stop Sharing starts a new session", () -> {
                     if (!(client.screen instanceof ShareScreen)) {
                         previous[0] = invite;
@@ -354,6 +358,7 @@ public final class SmokeTest {
                     republishInvitation();
                     return server.getPlayerCount() >= 2;
                 });
+                quality.planHostSeesGuest(client, () -> invite, directory);
                 screenshot(client, "host-with-guest");
                 step("joining client reports success", PEER_TIMEOUT, () -> Files.exists(directory.resolve("join.ok")));
                 step("the host kicks the guest", () -> {
@@ -416,6 +421,7 @@ public final class SmokeTest {
                     return ticks - enteredWorldAt(client) > 200;
                 });
                 screenshot(client, "joined-world");
+                quality.planGuestSeesHost(client, () -> invite, directory);
                 step("success is reported to the host", () -> {
                     write("join.ok", loader);
                     return true;
