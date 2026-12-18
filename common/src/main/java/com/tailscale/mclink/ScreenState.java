@@ -3,6 +3,7 @@ package com.tailscale.mclink;
 import com.tailscale.mclink.mixin.IntegratedServerAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
@@ -81,7 +82,9 @@ public final class ScreenState implements AutoCloseable {
             stop();
         } else if (session.mode == SessionMode.JOIN && client.level == null
                 && !(client.screen instanceof ConnectScreen)
-                && !(client.screen instanceof JoinRemoteScreen)) {
+                && !(client.screen instanceof JoinRemoteScreen)
+                // The helper's reason for a lost connection can arrive just after the disconnect screen.
+                && !(client.screen instanceof DisconnectedScreen)) {
             stop();
         }
     }
