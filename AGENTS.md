@@ -278,7 +278,10 @@ appears in the game log once.
 An `error` before `ready` fails the future returned by `ScreenState.share` or `join`, and
 the screen that started the attempt shows it. An `error` after `ready` (or the helper
 dying) ends the attempt and is queued by `HelperSessions`; `ScreenState.tick` collects it.
-A host gets a toast. For a joiner, `JoinWatch` decides: in a world, a toast; still
+A host gets a toast. For a joiner, `JoinWatch` decides: in a world, a toast, shown only
+once Minecraft has left the world and the next screen is open, because Minecraft clears its
+toasts as it leaves a world (`WorldExitWait`; after 100 ticks still in the world it is shown
+there); still
 connecting, Minecraft's disconnect screen is replaced by one with the translated message in
 place of vanilla's network error, with the same parent screen. Only a failure of that same
 attempt can replace the screen, and only when nothing the server said is lost with it. The

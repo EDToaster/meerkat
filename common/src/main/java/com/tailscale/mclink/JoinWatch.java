@@ -21,6 +21,10 @@ import java.util.concurrent.CompletableFuture;
  * the host's server said can be lost with it; see {@link #explains}. A disconnect screen with
  * any other reason, such as a kick, a ban or a whitelist refusal that the server sent, is left
  * as Minecraft made it, whatever happens to the helper afterwards.
+ *
+ * <p>A failure that arrives once the player is in the host's world is shown as a toast, after
+ * Minecraft has left the world; see {@link WorldExitWait}. Until then it stays with this
+ * watch, so ending the watch for any reason shows it then and never later.
  */
 final class JoinWatch {
     /** How long the helper is kept after Minecraft's disconnect screen, in case it explains the disconnect. */
@@ -40,6 +44,7 @@ final class JoinWatch {
     private HelperFailure failure;
     private int disconnectedTicks;
     private int failureTicks;
+    private final WorldExitWait leftWorld = new WorldExitWait();
 
     /**
      * @param parent  the screen to return to from the screens Minecraft shows while connecting
@@ -131,8 +136,12 @@ final class JoinWatch {
             failure = null;
             return true;
         }
+        if (enteredWorld) {
+            // The failure becomes a toast, which Minecraft would wipe on its way out of the world.
+            return leftWorld.tick(client.level != null, client.screen != null);
+        }
         // Minecraft is about to notice that the connection is gone and show its disconnect screen.
-        return enteredWorld || connecting == null || client.screen != connecting || ++failureTicks >= FAILURE_WAIT_TICKS;
+        return connecting == null || client.screen != connecting || ++failureTicks >= FAILURE_WAIT_TICKS;
     }
 
     /**
