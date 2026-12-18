@@ -433,7 +433,20 @@ func relationOf(store *os.Root, storePath string, stored *Identity, world *os.Ro
 		return 0, fmt.Errorf("look for the world folder the code belongs to: %w", err)
 	}
 	defer parent.Close()
-	return relationToFolder(parent, name, world, worldID)
+	relation, err := relationToFolder(parent, name, world, worldID)
+	if err != nil || relation != moved || stored.WorldPlace == "" || recordedHere(storePath, stored) {
+		return relation, err
+	}
+	// The world is gone from a folder of another game directory. That is also what a
+	// move of this game directory leaves behind once something has made the old folder
+	// again, as a launcher does when it is started there. The world may then be in its
+	// place here still, and only a world that is not there has moved.
+	relation, err = relationAtPlace(store, storePath, stored.WorldPlace, world, worldID)
+	if errors.Is(err, ErrOwnerUnknown) {
+		// The folder the place is in does not exist, so no world is in the place.
+		return moved, nil
+	}
+	return relation, err
 }
 
 // sameFolder reports whether two open folders are one and the same.

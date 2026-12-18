@@ -236,7 +236,10 @@ place is empty or holds another world. If there is no recorded place, or a folde
 its last is missing, the answer is `identity_owner_unknown` (`ErrOwnerUnknown`): nothing
 is adopted, and `reset` gives the world a new ID and leaves the identity untouched, so the
 state always has an exit that deletes nothing. Anything unreadable or not plain on the way
-is still `identity_io`.
+is still `identity_io`. The place is consulted as well when the recorded folder is absent
+from a parent that exists but lies in another game directory: a launcher started in the old
+location makes an empty `saves` there again, and the world in its place here must not lose
+its identity to a copy.
 
 Everything that touches identities is in the helper, not in Java, so that one kind of file
 lock covers it: Java's file locks and Go's do not exclude each other on Linux.
@@ -246,9 +249,10 @@ Lock files are never deleted, by `reset` or anything else: a helper that has ope
 is about to lock it must end up with the file the next helper opens. A
 second helper that wants a leased identity fails with `identity_in_use`, whether it wants
 to host or to reset. `reset` deletes the identity, keeps the world ID and answers
-`{"type":"ready","mode":"reset"}` (for an unshared copy or an unknown owner it replaces
-the world ID instead and deletes nothing); the mod stops its own helper before running it
-(`ResetCode`). `host --identity <file>` uses one file directly, with the same lease, for
+`{"type":"ready","mode":"reset"}` (it deletes nothing for an unshared copy, whose next
+share gives it an ID of its own, and for an unknown owner, whose world ID it replaces);
+the mod stops its own helper before running it (`ResetCode`).
+`host --identity <file>` uses one file directly, with the same lease, for
 running the helper by hand; without any of these flags the session is new on every run
 (`newHostSession` in `permanent.go`). The identity stores the region's number only, and the
 region's servers come from the relay map each time, as they do for a guest. The identity

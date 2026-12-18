@@ -19,7 +19,9 @@ const gameDirDepth = 2
 // the codes of such a game directory all the same, an identity also records where its
 // world is inside the game directory, which a move of the whole does not change. That
 // place, counted from the store that holds the identity, then stands in for the recorded
-// folder: see relationAtPlace.
+// folder: see relationAtPlace. The place is also looked at when the folder the world was
+// in exists again without the world, which a launcher started in the old location brings
+// about: see relationOf.
 //
 // This cannot tell a moved game directory from a copy of one whose original is out of
 // reach, on an unplugged disk for instance. The copy holds the original's identities, and
@@ -60,6 +62,20 @@ func placeOf(storePath, worldPath string) string {
 		return ""
 	}
 	return filepath.ToSlash(relative)
+}
+
+// recordedHere reports whether the folder an identity records for its world is the
+// identity's place inside the game directory that holds the store, and not a folder of
+// another game directory.
+func recordedHere(storePath string, stored *Identity) bool {
+	game, _, err := gameDirOf(storePath)
+	if err != nil {
+		return false
+	}
+	if game, err = filepath.EvalSymlinks(game); err != nil {
+		return false
+	}
+	return filepath.Join(game, filepath.FromSlash(stored.WorldPlace)) == filepath.Clean(stored.World)
 }
 
 // ErrOwnerUnknown reports that a world presents the ID of an identity whose own world

@@ -32,6 +32,15 @@ func movedGame(t *testing.T) (after installation, around string, hosted *Identit
 	return gameIn(t, filepath.Join(around, "after")), around, hosted
 }
 
+// movedGameWithOldSaves is movedGame after something made an empty saves folder again
+// where the game directory used to be, as a launcher started there does.
+func movedGameWithOldSaves(t *testing.T) (after installation, hosted *Identity) {
+	t.Helper()
+	after, around, hosted := movedGame(t)
+	gameIn(t, filepath.Join(around, "before"))
+	return after, hosted
+}
+
 // identityOf returns the path of the identity file of the world in an installation.
 func identityOf(t *testing.T, in installation, world string) string {
 	t.Helper()
@@ -457,5 +466,62 @@ func TestIdentityWithoutAPlaceGetsOne(t *testing.T) {
 	hostOnce(t, in.store, world)
 	if stored, err = Load(lease.Path()); err != nil || stored.WorldPlace != "saves/World" {
 		t.Errorf("recorded place %q, want saves/World (error %v)", stored.WorldPlace, err)
+	}
+}
+
+// The folder a moved game directory's worlds were in can exist again, empty. The worlds
+// are then gone from a folder that can be read, which must not make a copy the owner
+// while the world itself is in its place in the moved game directory.
+func TestCopyGetsItsOwnCodeWhenTheOldSavesFolderExistsAgain(t *testing.T) {
+	after, hosted := movedGameWithOldSaves(t)
+	world := filepath.Join(after.saves, "World")
+	id := worldID(t, world)
+	copied := filepath.Join(after.saves, "Copy")
+	copyWorld(t, world, copied)
+	identityUnchanged := unchanged(t, "the identity", identityOf(t, after, world))
+
+	if own := hostOnce(t, after.store, copied); own.Key.Equal(hosted.Key) {
+		t.Error("the copy shares with the identity of the world it was copied from")
+	}
+	if worldID(t, copied) == id {
+		t.Error("the copy kept the ID of the world it was copied from")
+	}
+	identityUnchanged()
+	if again := hostOnce(t, after.store, world); !again.Key.Equal(hosted.Key) {
+		t.Error("the world did not keep its identity")
+	}
+	if worldID(t, world) != id {
+		t.Error("the world was given another ID")
+	}
+}
+
+func TestResetOfCopyLeavesOriginalWhenTheOldSavesFolderExistsAgain(t *testing.T) {
+	after, hosted := movedGameWithOldSaves(t)
+	world := filepath.Join(after.saves, "World")
+	copied := filepath.Join(after.saves, "Copy")
+	copyWorld(t, world, copied)
+	identityUnchanged := unchanged(t, "the identity", identityOf(t, after, world))
+
+	if err := after.store.Reset(copied); err != nil {
+		t.Fatalf("Reset of the copy: %v", err)
+	}
+	identityUnchanged()
+	if own := hostOnce(t, after.store, copied); own.Key.Equal(hosted.Key) {
+		t.Error("the copy shares with the identity of the world it was copied from")
+	}
+	identityUnchanged()
+	if again := hostOnce(t, after.store, world); !again.Key.Equal(hosted.Key) {
+		t.Error("resetting the copy took the original's identity")
+	}
+}
+
+func TestWorldRenamedKeepsItsCodeWhenTheOldSavesFolderExistsAgain(t *testing.T) {
+	after, hosted := movedGameWithOldSaves(t)
+	renamed := filepath.Join(after.saves, "Renamed")
+	if err := os.Rename(filepath.Join(after.saves, "World"), renamed); err != nil {
+		t.Fatal(err)
+	}
+	if again := hostOnce(t, after.store, renamed); !again.Key.Equal(hosted.Key) {
+		t.Error("the renamed world did not keep its identity")
 	}
 }
