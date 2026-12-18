@@ -33,6 +33,7 @@
   "mclink.error.identity_corrupt": "This world's saved code is damaged. Use Reset Code to get a new one, then send it to your players.",
   "mclink.error.identity_io": "Meerkat could not read or write this world's saved code. Check that the game folder can be written to, then try again.",
   "mclink.error.identity_in_use": "Another running game is sharing this world. Stop sharing there, or close that game, then try again.",
+  "mclink.error.identity_owner_unknown": "Meerkat cannot tell whether this world's saved code is its own or another world's. Use Reset Code to give this world a new code.",
   "mclink.error.relay_unreachable": "The relay this world's code uses is not answering. Try again later, or use Reset Code to get a new code.",
   "mclink.error.relay_retired": "The relay this world's code used has been retired. Use Reset Code to get a new code, then send it to your players.",
   "mclink.error.unexpected_exit": "Meerkat stopped unexpectedly. Try again.",

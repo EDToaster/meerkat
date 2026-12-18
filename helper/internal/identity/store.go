@@ -45,8 +45,10 @@ const (
 // is uncertain, because of missing permissions, a failing or unplugged disk, or a link or
 // pipe where a file belongs, the operation fails and changes nothing: an ID is not
 // replaced, an identity is neither handed to another world nor deleted, and a reset is not
-// reported as done. The one exception is a game directory that was moved as a whole; see
-// moved.go.
+// reported as done. A game directory that was moved as a whole is recognised by other
+// means; see moved.go. Where even those give no answer, and nothing is unreadable, the
+// world cannot use the identity (ErrOwnerUnknown), and a reset gives the world a new ID
+// in place of deleting an identity that may be another world's.
 //
 // Two locks keep several running games from disturbing each other. A lock on the whole
 // store is held while the decision above is made. A lock per identity, the lease, is held
@@ -253,8 +255,11 @@ func claimIn(store *os.Root, storePath string, world *os.Root) (*Lease, error) {
 // Reset returns nil only if the world's next share is certain to start from a new
 // identity: the identity under the world's ID was deleted or did not exist, or the world
 // has no usable ID and so gets a new one, or the world is a copy that has not been shared
-// yet, which leaves the identity of the world it was copied from alone. It returns
-// ErrInUse, and deletes nothing, while a helper is hosting with the identity.
+// yet, which leaves the identity of the world it was copied from alone. If the identity's
+// own world folder cannot be looked for (ErrOwnerUnknown), the world is given a new ID
+// and the identity is left as it is, so that a world in that state is never without a
+// way to be shared again. Reset returns ErrInUse, and deletes nothing, while a helper is
+// hosting with an identity it would delete.
 func (s Store) Reset(worldDir string) error {
 	world, err := openWorld(worldDir)
 	if err != nil {
@@ -301,6 +306,13 @@ func (s Store) Reset(worldDir string) error {
 		return err
 	default:
 		relation, err := relationOf(store, s.Dir, stored, world, id)
+		if errors.Is(err, ErrOwnerUnknown) {
+			// Whose the identity is cannot be found out, so it is not deleted. The
+			// world parts with it by taking a new ID, which takes nothing from
+			// whichever world the identity belongs to.
+			_, err = assignWorldID(world)
+			return err
+		}
 		if err != nil {
 			return err
 		}
@@ -410,41 +422,18 @@ func relationOf(store *os.Root, storePath string, stored *Identity, world *os.Ro
 		return 0, fmt.Errorf("the code belongs to %q, which is not a world folder", ownerDir)
 	}
 	// The owner counts as gone only if the folder it was in can be read and no longer
-	// lists it. If that folder is missing too, the disk it was on may just be unplugged.
+	// lists it. If that folder is missing too, the disk it was on may just be unplugged,
+	// or the whole game directory was moved and the world with it: the identity's place
+	// inside the game directory decides.
 	parent, err := os.OpenRoot(parentDir)
 	if errors.Is(err, fs.ErrNotExist) {
-		// Unless the whole game directory was moved, and the world with it.
-		if here, placeErr := atPlace(store, storePath, stored.WorldPlace, world); placeErr == nil && here {
-			return owner, nil
-		}
+		return relationAtPlace(store, storePath, stored.WorldPlace, world, worldID)
 	}
 	if err != nil {
 		return 0, fmt.Errorf("look for the world folder the code belongs to: %w", err)
 	}
 	defer parent.Close()
-	ownerFolder, err := openSubdir(parent, name)
-	if errors.Is(err, fs.ErrNotExist) {
-		return moved, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("look for the world folder the code belongs to: %w", err)
-	}
-	defer ownerFolder.Close()
-	same, err := sameFolder(ownerFolder, world)
-	if err != nil {
-		return 0, err
-	}
-	if same {
-		return owner, nil
-	}
-	ownerID, state, err := readWorldID(ownerFolder)
-	if err != nil {
-		return 0, fmt.Errorf("read the ID of the world folder the code belongs to: %w", err)
-	}
-	if state == idValid && ownerID == worldID {
-		return copied, nil
-	}
-	return moved, nil
+	return relationToFolder(parent, name, world, worldID)
 }
 
 // sameFolder reports whether two open folders are one and the same.
@@ -538,7 +527,8 @@ func readWorldID(world *os.Root) (string, idState, error) {
 }
 
 // assignWorldID gives the open world folder a new random ID. Its callers have established
-// that the folder has no ID file or one that holds no ID.
+// that the folder has no ID file, or one that holds no ID, or that the world must part
+// with the ID it has.
 func assignWorldID(world *os.Root) (string, error) {
 	random := make([]byte, worldIDLength/2)
 	if _, err := rand.Read(random); err != nil {

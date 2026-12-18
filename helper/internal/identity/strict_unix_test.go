@@ -115,3 +115,22 @@ func TestRecordedPlaceIsNoAnswerToAnUnreadableFolder(t *testing.T) {
 	assertRefused(t, after.store, world)
 	identityUnchanged()
 }
+
+// TestUnreadablePlaceIsNotAnAbsentOne covers a moved game directory whose saves folder
+// cannot be looked into. Whether the identity's world is in its place is then unknown
+// for want of permission, not because of where things are, so a world that presents the
+// ID gets neither the identity nor a new ID from a reset.
+func TestUnreadablePlaceIsNotAnAbsentOne(t *testing.T) {
+	after, around, _ := movedGame(t)
+	world := filepath.Join(after.saves, "World")
+	claimant := filepath.Join(around, "Other")
+	copyWorld(t, world, claimant)
+	identityUnchanged := unchanged(t, "the identity", identityOf(t, after, world))
+	idUnchanged := unchanged(t, "the claiming world's ID", worldIDPath(claimant))
+	if err := withoutAccess(t, after.saves, 0o755); err != nil {
+		t.Skipf("cannot set up: %v", err)
+	}
+	assertRefused(t, after.store, claimant)
+	identityUnchanged()
+	idUnchanged()
+}

@@ -118,6 +118,11 @@ func claimIdentity(ctx context.Context, source identitySource) (*identity.Lease,
 		case errors.Is(err, identity.ErrCorrupt):
 			log.Printf("identity: %v", err)
 			return nil, "identity_corrupt", errors.New("saved code is damaged; use Reset Code")
+		case errors.Is(err, identity.ErrOwnerUnknown):
+			// Nothing is unreadable, so trying again changes nothing. A reset gives
+			// the world a new ID and leaves the identity to whichever world owns it.
+			log.Printf("identity: %v", err)
+			return nil, "identity_owner_unknown", errors.New("cannot tell whose code this is; use Reset Code")
 		case !errors.Is(err, identity.ErrInUse):
 			return nil, "identity_io", identityFailure(err)
 		case time.Now().After(deadline):
@@ -211,7 +216,8 @@ func leasedSession(ctx context.Context, lease *identity.Lease, relays relaySourc
 
 // runReset deletes the permanent identity of a world, so that its next share makes a new
 // invitation and the old one stops working. It refuses while a helper is hosting with the
-// identity: the code on that host's screen would otherwise outlive the reset.
+// identity: the code on that host's screen would otherwise outlive the reset. A world that
+// cannot be shown to own the identity under its ID gets a new ID and deletes nothing.
 func runReset(out *eventWriter, args []string) (string, error) {
 	fs := flag.NewFlagSet("reset", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)

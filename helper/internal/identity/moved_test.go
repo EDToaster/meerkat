@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -89,9 +90,10 @@ func TestMovedGameDirectoryCanResetItsCodes(t *testing.T) {
 	}
 }
 
-// TestCopyInMovedGameDirectoryGainsNothing covers worlds that present the ID of a moved
-// game directory's world without being in that world's place.
-func TestCopyInMovedGameDirectoryGainsNothing(t *testing.T) {
+// TestCopyInMovedGameDirectoryGetsItsOwnCode covers worlds that present the ID of a moved
+// game directory's world while that world is in its place. They are copies, also when
+// they are shared before the world itself has been shared in the new place.
+func TestCopyInMovedGameDirectoryGetsItsOwnCode(t *testing.T) {
 	for name, place := range map[string]func(t *testing.T, after installation, around string) string{
 		"under another name in the same saves folder": func(t *testing.T, after installation, _ string) string {
 			return filepath.Join(after.saves, "Copy")
@@ -106,20 +108,238 @@ func TestCopyInMovedGameDirectoryGainsNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			after, around, hosted := movedGame(t)
 			world := filepath.Join(after.saves, "World")
+			id := worldID(t, world)
 			copied := place(t, after, around)
 			copyWorld(t, world, copied)
 			identityUnchanged := unchanged(t, "the identity", identityOf(t, after, world))
-			idUnchanged := unchanged(t, "the copy's ID", worldIDPath(copied))
 
-			assertRefused(t, after.store, copied)
+			if own := hostOnce(t, after.store, copied); own.Key.Equal(hosted.Key) {
+				t.Error("the copy shares with the identity of the world it was copied from")
+			}
+			if worldID(t, copied) == id {
+				t.Error("the copy kept the ID of the world it was copied from")
+			}
 			identityUnchanged()
-			idUnchanged()
 
-			// The world itself is not held up by the copy.
+			// The world itself keeps its ID and its code.
 			if again := hostOnce(t, after.store, world); !again.Key.Equal(hosted.Key) {
 				t.Error("the world did not keep its identity")
 			}
+			if worldID(t, world) != id {
+				t.Error("the world was given another ID")
+			}
 		})
+	}
+}
+
+// TestResetOfUnsharedCopyInMovedGameDirectoryLeavesOriginal is the reset of such a copy
+// before either world has been shared in the new place.
+func TestResetOfUnsharedCopyInMovedGameDirectoryLeavesOriginal(t *testing.T) {
+	after, _, hosted := movedGame(t)
+	world := filepath.Join(after.saves, "World")
+	copied := filepath.Join(after.saves, "Copy")
+	copyWorld(t, world, copied)
+	identityUnchanged := unchanged(t, "the identity", identityOf(t, after, world))
+
+	if err := after.store.Reset(copied); err != nil {
+		t.Fatalf("Reset of the copy: %v", err)
+	}
+	identityUnchanged()
+	if again := hostOnce(t, after.store, world); !again.Key.Equal(hosted.Key) {
+		t.Error("the reset of the copy took the world's identity")
+	}
+}
+
+// TestWorldRenamedAfterGameDirectoryMoveKeepsItsCode covers a world that is renamed or
+// moved inside a game directory that was itself moved, before the world was shared in
+// the new place. Neither the folder its identity names nor the identity's place inside
+// the game directory holds it any more, and no other folder holds its ID there.
+func TestWorldRenamedAfterGameDirectoryMoveKeepsItsCode(t *testing.T) {
+	for name, arrange := range map[string]func(t *testing.T, after installation) string{
+		"renamed": func(t *testing.T, after installation) string {
+			renamed := filepath.Join(after.saves, "Renamed")
+			if err := os.Rename(filepath.Join(after.saves, "World"), renamed); err != nil {
+				t.Fatal(err)
+			}
+			return renamed
+		},
+		"renamed, and another world has taken its name": func(t *testing.T, after installation) string {
+			renamed := filepath.Join(after.saves, "Renamed")
+			if err := os.Rename(filepath.Join(after.saves, "World"), renamed); err != nil {
+				t.Fatal(err)
+			}
+			// The newcomer has an ID of its own, from a share in another installation.
+			newcomer := after.world(t, "World")
+			hostOnce(t, newInstallation(t).store, newcomer)
+			return renamed
+		},
+		"renamed, and a world that was never shared has taken its name": func(t *testing.T, after installation) string {
+			renamed := filepath.Join(after.saves, "Renamed")
+			if err := os.Rename(filepath.Join(after.saves, "World"), renamed); err != nil {
+				t.Fatal(err)
+			}
+			after.world(t, "World")
+			return renamed
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			after, _, hosted := movedGame(t)
+			id := worldID(t, filepath.Join(after.saves, "World"))
+			world := arrange(t, after)
+
+			lease, err := after.store.Claim(world)
+			if err != nil {
+				t.Fatalf("Claim of the renamed world: %v", err)
+			}
+			lease.Release()
+			if lease.Identity() == nil || !lease.Identity().Key.Equal(hosted.Key) {
+				t.Fatal("the renamed world did not keep its identity")
+			}
+			if worldID(t, world) != id {
+				t.Error("the renamed world was given another ID")
+			}
+			// The new folder is recorded, so that copies made from now on are recognised.
+			copied := filepath.Join(after.saves, "Copy")
+			copyWorld(t, world, copied)
+			if own := hostOnce(t, after.store, copied); own.Key.Equal(hosted.Key) {
+				t.Error("a copy of the renamed world shares with its identity")
+			}
+			if again := hostOnce(t, after.store, world); !again.Key.Equal(hosted.Key) {
+				t.Error("the renamed world lost its identity to a copy")
+			}
+		})
+	}
+}
+
+// TestWorldRenamedAfterGameDirectoryMoveCanBeReset is the reset of such a world: the
+// identity is its own, so the reset deletes it and the world keeps its ID.
+func TestWorldRenamedAfterGameDirectoryMoveCanBeReset(t *testing.T) {
+	after, _, hosted := movedGame(t)
+	world := filepath.Join(after.saves, "World")
+	id := worldID(t, world)
+	path := identityOf(t, after, world)
+	renamed := filepath.Join(after.saves, "Renamed")
+	if err := os.Rename(world, renamed); err != nil {
+		t.Fatal(err)
+	}
+	if err := after.store.Reset(renamed); err != nil {
+		t.Fatalf("Reset of the renamed world: %v", err)
+	}
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Errorf("the identity is still there after the reset (error %v)", err)
+	}
+	if worldID(t, renamed) != id {
+		t.Error("the reset gave the world another ID")
+	}
+	if again := hostOnce(t, after.store, renamed); again.Key.Equal(hosted.Key) {
+		t.Error("the world got its old identity back after the reset")
+	}
+}
+
+// TestOwnerThatCannotBeLookedFor covers a world that presents the ID of an identity whose
+// world folder can be looked for neither where the identity names it nor in its place
+// inside the game directory, with nothing unreadable on the way. The world may not use
+// the identity, and a reset is its way out: it gets a new ID, and the identity stays for
+// the world it belongs to.
+func TestOwnerThatCannotBeLookedFor(t *testing.T) {
+	// Each case hosts the world saves/World of the installation once and returns a
+	// world that presents its ID, and a function that brings the hosted world back to
+	// where its identity can find it.
+	for name, arrange := range map[string]func(t *testing.T, in installation) (claimant string, restore func()){
+		// What an unplugged disk looks like: the folder the world was in is gone, in
+		// the game directory that the identity was recorded in.
+		"the folder the world was in is gone": func(t *testing.T, in installation) (string, func()) {
+			claimant := filepath.Join(t.TempDir(), "Other")
+			copyWorld(t, filepath.Join(in.saves, "World"), claimant)
+			if err := os.Rename(in.saves, in.saves+"-unplugged"); err != nil {
+				t.Fatal(err)
+			}
+			return claimant, func() {
+				if err := os.Rename(in.saves+"-unplugged", in.saves); err != nil {
+					t.Fatal(err)
+				}
+			}
+		},
+		"the identity records no place and the folder the world was in is gone": func(t *testing.T, in installation) (string, func()) {
+			path := identityOf(t, in, filepath.Join(in.saves, "World"))
+			stored, err := Load(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stored.WorldPlace = ""
+			if err := Save(path, stored); err != nil {
+				t.Fatal(err)
+			}
+			claimant := filepath.Join(t.TempDir(), "Other")
+			copyWorld(t, filepath.Join(in.saves, "World"), claimant)
+			if err := os.Rename(in.saves, in.saves+"-unplugged"); err != nil {
+				t.Fatal(err)
+			}
+			return claimant, func() {
+				if err := os.Rename(in.saves+"-unplugged", in.saves); err != nil {
+					t.Fatal(err)
+				}
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := newInstallation(t)
+			world := in.world(t, "World")
+			hosted := hostOnce(t, in.store, world)
+			id := worldID(t, world)
+			path := identityOf(t, in, world)
+			claimant, restore := arrange(t, in)
+			identityUnchanged := unchanged(t, "the identity", path)
+			idUnchanged := unchanged(t, "the claiming world's ID", worldIDPath(claimant))
+
+			lease, err := in.store.Claim(claimant)
+			if !errors.Is(err, ErrOwnerUnknown) {
+				lease.Release()
+				t.Fatalf("Claim = %v, want ErrOwnerUnknown", err)
+			}
+			identityUnchanged()
+			idUnchanged()
+
+			if err := in.store.Reset(claimant); err != nil {
+				t.Fatalf("Reset = %v, want the world to be given a new ID", err)
+			}
+			identityUnchanged()
+			if worldID(t, claimant) == id {
+				t.Error("the reset left the world with the ID of an identity it cannot use")
+			}
+			if own := hostOnce(t, in.store, claimant); own.Key.Equal(hosted.Key) {
+				t.Error("the world shares with the identity it could not be shown to own")
+			}
+			identityUnchanged()
+
+			restore()
+			if again := hostOnce(t, in.store, world); !again.Key.Equal(hosted.Key) {
+				t.Error("the world the identity belongs to lost it")
+			}
+		})
+	}
+}
+
+// TestResetOfUnknownOwnerDoesNotWaitForItsLease covers the reset above while another
+// helper is hosting with the identity: nothing is taken from that helper, so the reset
+// is not refused.
+func TestResetOfUnknownOwnerDoesNotWaitForItsLease(t *testing.T) {
+	in := newInstallation(t)
+	world := in.world(t, "World")
+	lease := host(t, in.store, world)
+	id := worldID(t, world)
+	claimant := filepath.Join(t.TempDir(), "Other")
+	copyWorld(t, world, claimant)
+	identityUnchanged := unchanged(t, "the identity", lease.Path())
+	if err := os.Rename(in.saves, in.saves+"-unplugged"); err != nil {
+		t.Skipf("cannot move a folder that is in use: %v", err)
+	}
+	if err := in.store.Reset(claimant); err != nil {
+		t.Fatalf("Reset = %v, want the world to be given a new ID", err)
+	}
+	identityUnchanged()
+	if worldID(t, claimant) == id {
+		t.Error("the reset left the world with the ID of the hosted identity")
 	}
 }
 

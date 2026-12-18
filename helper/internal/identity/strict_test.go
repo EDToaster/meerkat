@@ -60,7 +60,9 @@ func unchanged(t *testing.T, what, path string) func() {
 
 // TestOwnerMustBeGoneForCertain covers a world that presents the ID of an identity whose
 // own world folder cannot be examined. The identity may only change hands if its folder
-// is certainly gone; an unplugged disk or a missing permission is not that.
+// is certainly gone; a missing permission or a link in its place is not that. A folder
+// that cannot be looked for at all, as on an unplugged disk, is
+// TestOwnerThatCannotBeLookedFor.
 func TestOwnerMustBeGoneForCertain(t *testing.T) {
 	for name, obscure := range uncertainOwners() {
 		t.Run(name, func(t *testing.T) {
@@ -367,9 +369,6 @@ func unassessableFiles() map[string]func(t *testing.T, path string, contents []b
 // an error if this system cannot do it.
 func uncertainOwners() map[string]func(t *testing.T, saves, original string) error {
 	ways := map[string]func(t *testing.T, saves, original string) error{
-		"the folder it was in is gone": func(t *testing.T, saves, _ string) error {
-			return os.Rename(saves, saves+"-unplugged")
-		},
 		"its ID is a folder": func(t *testing.T, _, original string) error {
 			if err := os.Remove(worldIDPath(original)); err != nil {
 				return err

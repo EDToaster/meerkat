@@ -354,6 +354,7 @@ so the invitation can be found again and sharing can be restarted after it stops
 | This world's saved code is damaged. Use Reset Code to get a new one, then send it to your players. | `identity_corrupt` | The file with the world's keys does not hold keys any more. |
 | Meerkat could not read or write this world's saved code. Check that the game folder can be written to, then try again. | `identity_io` | The helper could not find out for certain what is stored for this world, or could not write it. |
 | Another running game is sharing this world. Stop sharing there, or close that game, then try again. | `identity_in_use` | A second game on the same installation is sharing the world. |
+| Meerkat cannot tell whether this world's saved code is its own or another world's. Use Reset Code to give this world a new code. | `identity_owner_unknown` | The keys under this world's ID belong to a world folder that cannot be looked for. |
 | The relay this world's code uses is not answering. Try again later, or use Reset Code to get a new code. | `relay_unreachable` | The relay region the code names is listed and does not answer right now. |
 | The relay this world's code used has been retired. Use Reset Code to get a new code, then send it to your players. | `relay_retired` | The relay map no longer lists the region the code names. |
 | The host stopped sharing this world. | `host_stopped` | The host pressed **Stop Sharing** or closed the world while this guest was connected. |
@@ -412,7 +413,9 @@ What follows from that:
 - **A game directory moved or renamed as a whole keeps its codes.** The keys
   also remember where the world is inside the game directory (`saves/<world>`),
   and a world found in that same place of the moved directory is the same
-  world.
+  world. From then on that place is treated as the folder the keys belong to:
+  a world renamed after the move keeps its code, and a copy made after the
+  move gets its own, whichever of them is shared first.
 - **A world copied to another machine or another game installation gets a new
   code there** the first time it is shared. The keys did not travel with it.
 - **A copy next to the original gets its own code.** Meerkat notices that the
@@ -463,14 +466,15 @@ why, and the host chooses:
 | `relay_retired` | The current relay map no longer lists the region; the code cannot work again | Press **Reset Code** and send out the new code |
 | `identity_corrupt` | The file with the world's keys does not hold keys any more; it is never replaced silently | Press **Reset Code** |
 | `identity_in_use` | Another running game is sharing this world | Stop sharing in the other game, or close it |
+| `identity_owner_unknown` | The keys under this world's ID belong to a world folder that cannot be looked for, so they may be another world's; nothing was changed | Press **Reset Code**; see below |
 | `identity_io` | Meerkat could not find out for certain what is stored for this world, or could not write it; nothing was changed | See below |
 
 A `world-id` file that holds something other than an ID is different: the ID
 is not worth protecting, so Meerkat replaces it and the world gets a new code,
 as a copied world would.
 
-Whenever Meerkat cannot be certain, it changes nothing and reports
-`identity_io`. It does not give a world a new ID, hand a code to another world,
+Whenever Meerkat cannot be certain because something cannot be read, it
+changes nothing and reports `identity_io`. It does not give a world a new ID, hand a code to another world,
 delete keys or call a code reset unless it could read everything that decision
 rests on. A missing file counts as missing only if the folder it belongs in
 can be read. **Reset Code** fails in the same way, and says so, unless it
@@ -486,10 +490,18 @@ deleted the keys of exactly this world. The usual causes:
   world. A `world-id` or a file with keys that has a second name (a hard link,
   as `cp -al` makes) is refused as well; replace it with a plain copy of
   itself, or remove the other name.
-- The keys belong to a world folder that cannot be looked for, because the
-  disk or folder it was on is gone, and this world is not in the place the
-  keys remember inside the game directory. If the original is on a disk that
-  is not connected, connect it and share again: a copy then gets its own code.
+
+`identity_owner_unknown` is the one uncertain case with a way out on the share
+screen. Nothing is unreadable, but the folder that held the world the keys
+belong to does not exist, and the place the keys remember inside the game
+directory cannot be looked in either. That happens when the `saves` folder
+itself was renamed or replaced, or when the world is kept outside the game
+directory and the disk it was on is gone. The world may be the keys' own world
+or a copy of it, so it is not shared with them. **Reset Code** then gives this
+world a new ID and a new code and leaves the old keys where they are, for the
+world they belong to; it never deletes keys in this state. If the original is
+on a disk that is not connected and this world should keep its code, connect
+the disk and share again instead.
 
 If none of that applies and the world should simply start over with a new
 code, delete `saves/<world>/meerkat/world-id` while the game is not running.

@@ -59,8 +59,9 @@ import static com.tailscale.mclink.smoke.SmokeTest.read;
  *       stopping and sharing again, Reset Code replaces it, an identity that is damaged or names
  *       a relay region that does not exist is reported and not replaced, a second running game
  *       can neither share nor reset a world this one's code belongs to, a damaged world ID
- *       gives the world a new code, a world ID that is not a file is reported and left alone, and
- *       the saved worlds screen works with no, one and many
+ *       gives the world a new code, a world whose code may be another world's is told to use
+ *       Reset Code and gets a new code from it, a world ID that is not a file is reported and
+ *       left alone, and the saved worlds screen works with no, one and many
  *       entries, including the message for a host that is offline.</li>
  *   <li>{@code restart}: run it twice with the same game directory and {@code MCLINK_SMOKE_DIR}.
  *       The first run shares a new world and records its code; the second, a new game process,
@@ -176,7 +177,43 @@ final class PermanentCodeSmoke {
         planOtherGame(stored);
         planResetThatCannotDelete(stored);
         planDamagedWorldId();
+        planOwnerUnknown(stored);
         planWorldIdThatIsNotAFile();
+    }
+
+    /**
+     * A world whose code may be another world's is not shared, the screen names Reset Code as
+     * the way out, and the reset gives the world a new code without touching the stored one.
+     */
+    private void planOwnerUnknown(byte[][] stored) {
+        Path[] file = new Path[1];
+        test.step("the stored identity belongs to a world folder that cannot be looked for", () -> {
+            file[0] = identityFile();
+            JsonObject identity = JsonParser.parseString(read(file[0])).getAsJsonObject();
+            // The folder the world was in does not exist, and nothing says where it was in the game directory.
+            Path gone = client.gameDirectory.toPath().toAbsolutePath().normalize().resolve("smoke-no-such-folder");
+            identity.addProperty("world", gone.resolve(WORLD).toString());
+            identity.remove("world_place");
+            stored[0] = identity.toString().getBytes(StandardCharsets.UTF_8);
+            writeIdentity(stored[0]);
+            return true;
+        });
+        planFailedShare("share-owner-unknown", stored, "identity_owner_unknown");
+        planReset("to leave the code that may be another world's");
+        test.step("Reset Code gave the world a new code and left the stored one alone", () -> {
+            check(!shownCode().equals(currentCode), "the code is new");
+            currentCode = shownCode();
+            checkIdentityFile();
+            check(!identityFile().equals(file[0]), "the world ID was replaced");
+            try {
+                check(Arrays.equals(stored[0], Files.readAllBytes(file[0])), "the stored identity was left exactly as it was");
+                Files.delete(file[0]);
+            } catch (IOException e) {
+                throw new AssertionError("the stored identity is gone", e);
+            }
+            return true;
+        });
+        planStopSharing();
     }
 
     /**

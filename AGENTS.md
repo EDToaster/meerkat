@@ -219,18 +219,24 @@ The store keeps three outcomes apart everywhere, and new code must too. Definite
 (the file is not listed in a folder that could be read): a world without an ID gets one, an
 identity whose world folder is gone is adopted. Present with invalid content: a world ID is
 replaced, an identity is `identity_corrupt` and untouched. Anything else (permission
-denied, an I/O error, a missing parent of the recorded world folder, a link, pipe or
-hard-linked file where a plain one belongs) is `identity_io`: nothing is adopted, replaced
-or deleted, and `reset` fails unless it deleted the identity of the ID it read under the
+denied, an I/O error, a link, pipe or hard-linked file where a plain one belongs) is
+`identity_io`: nothing is adopted, replaced or deleted, and `reset` fails unless it deleted the identity of the ID it read under the
 store lock. Files are opened relative to an open folder (`os.Root`, `dir.go`), after an
 `Lstat` and with a check that the opened file is the one that was looked at, is regular
 and has one link; `<world>/meerkat`, `<game>/meerkat` and the identities folder must be
 folders, not links (`Store.open` walks down from the game directory; `SavedWorlds` checks
 `<game>/meerkat` the same way before it reads or writes).
-The one exception to the missing-parent rule is a game directory moved as a whole
-(`moved.go`): the identity also records the world's place inside the game directory
-(`world_place`, as in `saves/New World`), and a world in that place below the store's own
-game directory, reached through plain folders only, is the owner.
+A recorded world folder whose parent does not exist cannot be looked for: the disk may be
+unplugged, or the game directory was moved as a whole. For that case (`moved.go`) the
+identity also records the world's place inside the game directory (`world_place`, as in
+`saves/New World`), and the rules above are applied to that place below the store's own
+game directory, reached through plain folders only: the world in it is the owner, a world
+elsewhere is a copy if the place holds a world with the same ID and the moved owner if the
+place is empty or holds another world. If there is no recorded place, or a folder before
+its last is missing, the answer is `identity_owner_unknown` (`ErrOwnerUnknown`): nothing
+is adopted, and `reset` gives the world a new ID and leaves the identity untouched, so the
+state always has an exit that deletes nothing. Anything unreadable or not plain on the way
+is still `identity_io`.
 
 Everything that touches identities is in the helper, not in Java, so that one kind of file
 lock covers it: Java's file locks and Go's do not exclude each other on Linux.
@@ -240,7 +246,8 @@ Lock files are never deleted, by `reset` or anything else: a helper that has ope
 is about to lock it must end up with the file the next helper opens. A
 second helper that wants a leased identity fails with `identity_in_use`, whether it wants
 to host or to reset. `reset` deletes the identity, keeps the world ID and answers
-`{"type":"ready","mode":"reset"}`; the mod stops its own helper before running it
+`{"type":"ready","mode":"reset"}` (for an unshared copy or an unknown owner it replaces
+the world ID instead and deletes nothing); the mod stops its own helper before running it
 (`ResetCode`). `host --identity <file>` uses one file directly, with the same lease, for
 running the helper by hand; without any of these flags the session is new on every run
 (`newHostSession` in `permanent.go`). The identity stores the region's number only, and the
@@ -572,6 +579,7 @@ else; the raw `message` is logged once, by `Notices`, on a `Meerkat failed (<cod
 | `identity_corrupt` | helper, host | The identity file does not hold a usable identity. It is left as it is; `reset` clears it. |
 | `identity_io` | helper, host and reset | What is stored for the world could not be established or written. The message says whether reading, storing or deleting failed and names no path; the path goes to stderr. |
 | `identity_in_use` | helper, host and reset | Another helper holds the identity's lease. |
+| `identity_owner_unknown` | helper, host | The identity under the world's ID belongs to a world folder that cannot be looked for, and nothing was unreadable. `reset` gives the world a new ID and leaves the identity. |
 | `helper_failed` | helper, mod | Anything else, including an exception that has no code. |
 | `unexpected_exit` | mod | The helper process ended without being asked to. |
 | `startup_timeout` | mod | No `ready` within 20 seconds. |

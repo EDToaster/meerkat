@@ -31,6 +31,7 @@ public final class ErrorMessages {
     public static final String IDENTITY_CORRUPT = "identity_corrupt";
     public static final String IDENTITY_IO = "identity_io";
     public static final String IDENTITY_IN_USE = "identity_in_use";
+    public static final String IDENTITY_OWNER_UNKNOWN = "identity_owner_unknown";
     public static final String RELAY_UNREACHABLE = "relay_unreachable";
     public static final String RELAY_RETIRED = "relay_retired";
 
@@ -68,6 +69,7 @@ public final class ErrorMessages {
             Map.entry(IDENTITY_CORRUPT, new Message("mclink.error.identity_corrupt", false)),
             Map.entry(IDENTITY_IO, new Message("mclink.error.identity_io", false)),
             Map.entry(IDENTITY_IN_USE, new Message("mclink.error.identity_in_use", false)),
+            Map.entry(IDENTITY_OWNER_UNKNOWN, new Message("mclink.error.identity_owner_unknown", false)),
             Map.entry(RELAY_UNREACHABLE, new Message("mclink.error.relay_unreachable", false)),
             Map.entry(RELAY_RETIRED, new Message("mclink.error.relay_retired", false)),
             Map.entry(UNEXPECTED_EXIT, new Message("mclink.error.unexpected_exit", false)),
