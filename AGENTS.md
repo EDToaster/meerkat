@@ -43,7 +43,7 @@ selects the role and each role has its own game directory, `<loader>/run-smoke-<
 
 | Role | What it does |
 | --- | --- |
-| `ui` (default) | Checks both buttons, creates a world, shares it, stops sharing. Screenshots in `screenshots/`. |
+| `ui` (default) | Checks both buttons, creates a world, shares it, stops sharing, and checks the message for a refused invitation, a dead helper and an unreachable host. Screenshots in `screenshots/`. |
 | `host` | Shares a world, writes the invitation to `$MCLINK_SMOKE_DIR`, waits for a second player. |
 | `join` | Reads that invitation, joins, and checks it is in the host's world. |
 | `serve` | Shares a world until `$MCLINK_SMOKE_DIR/stop` appears. |
@@ -98,12 +98,51 @@ The helper exits when its stdin closes, which is how the mod stops it and how it
 the game. `HelperEvent` parses the events, `HelperProcess` owns the child process, and
 `ScreenState` holds the share and join state that the screens render.
 
+### Failures
+
+Every failure carries a code. The player sees the translation for that code and nothing
+else; the raw `message` is logged once, by `Notices`, on a `Meerkat failed (<code>)` line.
+
+| Code | Raised by | Meaning |
+| --- | --- | --- |
+| `usage` | helper | Bad command line. A fault in the mod, shown as `helper_failed`. |
+| `invalid_invite` | helper | The invitation cannot be decoded. |
+| `unsupported_invite` | helper | The invitation decodes but has another format version. |
+| `derp_unreachable` | helper, host | The Tailcat server could not start (relay list or relay choice failed). |
+| `host_unreachable` | helper, joiner | A dial through the tunnel failed. Sent **after** `ready`. |
+| `helper_failed` | helper, mod | Anything else, including an exception that has no code. |
+| `unexpected_exit` | mod | The helper process ended without being asked to. |
+| `startup_timeout` | mod | No `ready` within 20 seconds. |
+| `unsupported_platform` | mod | No helper for this OS or CPU. Detail: the OS and CPU names. |
+| `helper_corrupt` | mod | Packaged helper missing or failing its checksum. |
+| `extract_failed` | mod | The helper could not be written to the game directory. |
+| `start_failed` | mod | The OS refused to run the helper. |
+| `publish_failed` | mod | Minecraft could not publish the world to LAN. |
+
+An `error` before `ready` fails the future returned by `ScreenState.share` or `join`, and
+the screen that started the attempt shows it. An `error` after `ready` (or the helper
+dying) ends the session and reaches `Notices.report` from `McLinkClient.endClientTick`:
+a player in a world gets a toast, and a player who was still connecting gets Minecraft's
+disconnect screen with the translated message in place of vanilla's network error. The
+helper keeps running after it reports `host_unreachable`; the mod stops it. Stopping an
+attempt on purpose cancels its future, and a cancellation is never shown.
+
+To add a code: return or send it from the helper (or throw a `HelperFailure` with it in the
+mod), add the constant and its entry to `ErrorMessages`, add the text to `en_us.json`, and
+add a row here and in the README. `ErrorMessagesTest` reads the codes out of the Go source
+and fails if one has no message. A message says what happened and what the player can try,
+in one or two short sentences.
+
 ## Conventions
 
 - Loader-independent code goes in `common` and must not import a Fabric or NeoForge API.
   Anything loader-specific goes through `LoaderPlatform`.
 - No hardcoded player-visible text. Add a key to `en_us.json` and use
-  `Component.translatable`.
+  `Component.translatable`. Write each key out in full as a string literal: `LangFileTest`
+  scans the source for them and fails on a missing key, an unused key, or a
+  `Component.literal("...")`. The product is called Meerkat in every string. Tailcat is
+  the technology underneath and is credited in the mod metadata and the README, not in
+  the game's text.
 - The helper never listens on anything but `127.0.0.1`, and secrets (invitations, keys)
   stay out of logs and out of process arguments where a file or stdin will do.
 - Every change comes with tests: Go tests for helper logic, JUnit for Java logic, and a
