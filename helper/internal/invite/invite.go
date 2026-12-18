@@ -15,6 +15,10 @@ const (
 	CurrentVersion = 1
 )
 
+// ErrUnsupportedVersion reports a well-formed invitation written in a format this build
+// does not understand, which usually means the two players run different releases.
+var ErrUnsupportedVersion = errors.New("unsupported invitation version")
+
 type Invitation struct {
 	Version int    `json:"version"`
 	Tailcat string `json:"tailcat"`
@@ -25,11 +29,16 @@ func New(tailcat string) Invitation {
 }
 
 func (i Invitation) Validate() error {
-	if i.Version != CurrentVersion {
-		return fmt.Errorf("unsupported invitation version %d", i.Version)
+	// What every format shares is checked first, so that only an invitation that is intact
+	// can be reported as written in another format.
+	if i.Version < 1 {
+		return errors.New("invitation has no valid version")
 	}
 	if !strings.HasPrefix(i.Tailcat, "tc") {
 		return errors.New("invalid Tailcat connection token")
+	}
+	if i.Version != CurrentVersion {
+		return fmt.Errorf("%w %d", ErrUnsupportedVersion, i.Version)
 	}
 	return nil
 }

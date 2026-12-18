@@ -6,6 +6,8 @@ import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -76,6 +78,8 @@ class HelperProcessTest {
         try (HelperProcess process = HelperProcess.start(script, List.of(), events::add)) {
             ExecutionException e = assertThrows(ExecutionException.class, () -> process.ready(TIMEOUT).get());
             assertEquals("invite: bad invite", e.getCause().getMessage());
+            assertEquals("invite", HelperFailure.of(e).code(), "the helper's own code reaches the caller");
+            assertFalse(process.wasReady());
             awaitStopped(events);
             assertEquals("error", events.get(0).type());
             assertEquals("bad invite", events.get(0).message());
@@ -92,6 +96,7 @@ class HelperProcessTest {
         try (HelperProcess process = HelperProcess.start(script, List.of(), events::add)) {
             ExecutionException e = assertThrows(ExecutionException.class, () -> process.ready(TIMEOUT).get());
             assertTrue(e.getCause().getMessage().contains("status 3"), e.getCause().getMessage());
+            assertEquals(ErrorMessages.UNEXPECTED_EXIT, HelperFailure.of(e).code());
             awaitAtLeast(events, 1);
             assertEquals(1, events.size());
             assertEquals("unexpected_exit", events.get(0).code());
@@ -115,7 +120,105 @@ class HelperProcessTest {
             ExecutionException e = assertThrows(ExecutionException.class,
                     () -> process.ready(Duration.ofMillis(200)).get());
             assertInstanceOf(TimeoutException.class, e.getCause());
+            assertEquals(ErrorMessages.STARTUP_TIMEOUT, HelperFailure.of(e).code());
         }
+    }
+
+    @Test void closingBeforeReadyCancelsTheWaitInsteadOfFailingIt() throws Exception {
+        Path script = script("cat >/dev/null\n");
+        HelperProcess process = HelperProcess.start(script, List.of(), event -> {});
+        var ready = process.ready(TIMEOUT);
+        process.close();
+        Throwable seen = assertThrows(Exception.class, () -> ready.get(1, TimeUnit.SECONDS));
+        assertTrue(HelperFailure.isCancellation(seen), "a stopped attempt is not reported as a failure: " + seen);
+        assertFalse(process.wasReady());
+    }
+
+    @Test void anErrorAfterReadyLeavesTheSessionMarkedAsHavingWorked() throws Exception {
+        Path script = script("""
+                echo '{"type":"ready","mode":"join","address":"127.0.0.1:4000"}'
+                echo '{"type":"error","code":"host_unreachable","message":"dial remote Minecraft port: context deadline exceeded"}'
+                cat >/dev/null
+                """);
+        List<HelperEvent> events = new CopyOnWriteArrayList<>();
+        try (HelperProcess process = HelperProcess.start(script, List.of(), events::add)) {
+            process.ready(TIMEOUT).get();
+            awaitAtLeast(events, 2);
+            assertEquals("host_unreachable", events.get(1).code());
+            assertTrue(process.wasReady(), "a later error does not undo ready");
+        }
+    }
+
+    @Test void unreadableOutputAfterReadyIsSkipped() throws Exception {
+        Path script = script("""
+                echo '{"type":"ready","mode":"join","address":"127.0.0.1:4000"}'
+                echo 'panic: not json'
+                echo '{"type":"status","peers":2}'
+                echo '{"type":"error","code":"host_unreachable","message":"later"}'
+                cat >/dev/null
+                """);
+        List<HelperEvent> events = new CopyOnWriteArrayList<>();
+        try (HelperProcess process = HelperProcess.start(script, List.of(), events::add)) {
+            process.ready(TIMEOUT).get();
+            awaitAtLeast(events, 2);
+            assertEquals(List.of("ready", "error"), events.stream().map(HelperEvent::type).toList(),
+                    "lines this version cannot read are dropped and the ones after them still arrive");
+            assertEquals("host_unreachable", events.get(1).code());
+            assertTrue(process.isAlive(), "a line that cannot be read does not end the helper");
+        }
+    }
+
+    @Test void skippedOutputStaysOutOfTheLog() throws Exception {
+        String secret = "mcl1_SENTINEL-INVITATION";
+        Path script = script("""
+                echo '{"type":"ready","mode":"join","address":"127.0.0.1:4000"}'
+                i=0
+                while [ $i -lt 250 ]; do
+                    echo '{"type":"invite","code":"%s"}'
+                    i=$((i+1))
+                done
+                echo '{"type":"error","code":"host_unreachable","message":"later"}'
+                cat >/dev/null
+                """.formatted(secret));
+        List<HelperEvent> events = new CopyOnWriteArrayList<>();
+        try (LogCapture log = new LogCapture("mclink/helper");
+             HelperProcess process = HelperProcess.start(script, List.of(), events::add)) {
+            process.ready(TIMEOUT).get();
+            awaitAtLeast(events, 2);
+            assertEquals("host_unreachable", events.get(1).code(), "the lines after the skipped ones still arrive");
+            // The first three skipped lines are noted, then the hundredth and the two hundredth.
+            assertEquals(5, log.lines().size(), "skipped lines are noted without filling the log: " + log.lines());
+            for (String line : log.lines()) {
+                assertFalse(line.contains("SENTINEL"), "a skipped line is not copied into the log: " + line);
+                assertTrue(line.startsWith("WARN ") && line.contains("51 characters"), line);
+            }
+        }
+    }
+
+    /** Before ready, a line that cannot be read fails the start, and the failure is logged with its causes. */
+    @Test void outputThatFailsTheStartIsNotQuotedInWhatIsLogged() throws Exception {
+        for (String line : List.of(
+                "mcl1_SENTINEL-INVITATION is not json",
+                "\"mcl1_SENTINEL-INVITATION\"",
+                "{\"type\":\"mcl1_SENTINEL-INVITATION\"}",
+                "{\"type\":\"ready\",\"mcl1_SENTINEL-INVITATION\":true}")) {
+            Path script = script("echo '" + line + "'\ncat >/dev/null\n");
+            try (HelperProcess process = HelperProcess.start(script, List.of(), event -> {})) {
+                ExecutionException e = assertThrows(ExecutionException.class, () -> process.ready(TIMEOUT).get());
+                // The log gets the coded failure made from this exception, printed with its stack trace and causes.
+                StringWriter logged = new StringWriter();
+                HelperFailure.of(e).printStackTrace(new PrintWriter(logged));
+                assertTrue(logged.toString().contains("helper event"), "the kind of problem is logged: " + logged);
+                assertFalse(logged.toString().contains("SENTINEL"), line + " is quoted in the log: " + logged);
+            }
+        }
+    }
+
+    @Test void aHelperThatCannotBeStartedIsAStartFailure() {
+        Path missing = directory.resolve("no-such-helper");
+        HelperFailure e = assertThrows(HelperFailure.class, () -> HelperProcess.start(missing, List.of(), event -> {}));
+        assertEquals(ErrorMessages.START_FAILED, e.code());
+        assertInstanceOf(IOException.class, e.getCause());
     }
 
     private Path script(String body) throws IOException {

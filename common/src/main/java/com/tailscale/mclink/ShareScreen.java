@@ -18,6 +18,9 @@ public final class ShareScreen extends Screen {
     /** The invitation being shown, or null while the tunnel is still starting or after it failed. */
     public String invite() { return invite; }
 
+    /** The line under the title: progress, success, or why sharing failed. */
+    public Component status() { return status; }
+
     @Override
     protected void init() {
         addRenderableWidget(Button.builder(Component.translatable("mclink.copy"), b -> {
@@ -31,15 +34,26 @@ public final class ShareScreen extends Screen {
         }).bounds(width / 2 + 2, height / 2 + 34, 100, 20).build());
         if (!started) {
             started = true;
+            // A world that is already shared, or being shared, is shown as it is rather than
+            // shared again. This comes last in init because its result may already be known.
             McLinkClient.state().share(minecraft).whenComplete((value, error) -> minecraft.execute(() -> {
                 if (error != null) {
-                    status = Component.literal("Could not share: " + rootMessage(error));
+                    Notices.describe(error).ifPresent(message -> status = message);
                 } else {
                     invite = value;
                     status = Component.translatable("mclink.sharing");
                     rebuildWidgets();
                 }
             }));
+        }
+    }
+
+    @Override
+    public void tick() {
+        if (invite != null && !McLinkClient.state().isRunning()) {
+            invite = null;
+            status = Component.translatable("mclink.stopped");
+            rebuildWidgets();
         }
     }
 
@@ -53,7 +67,7 @@ public final class ShareScreen extends Screen {
         renderBackground(graphics, mouseX, mouseY, delta);
         super.render(graphics, mouseX, mouseY, delta);
         graphics.drawCenteredString(font, title, width / 2, height / 2 - 62, 0xffffff);
-        graphics.drawCenteredString(font, status, width / 2, height / 2 - 34, 0xdddddd);
+        Notices.drawCentered(graphics, font, status, width / 2, height / 2 - 34, width - 40, 0xdddddd);
         if (invite != null) {
             graphics.drawCenteredString(font, Component.literal(shorten(invite)),
                     width / 2, height / 2 - 8, 0xaaaaaa);
@@ -62,12 +76,5 @@ public final class ShareScreen extends Screen {
 
     private static String shorten(String value) {
         return value.length() <= 48 ? value : value.substring(0, 22) + "…" + value.substring(value.length() - 22);
-    }
-
-    static String rootMessage(Throwable error) {
-        while (error.getCause() != null) {
-            error = error.getCause();
-        }
-        return error.getMessage() == null ? error.toString() : error.getMessage();
     }
 }

@@ -137,7 +137,7 @@ func runJoin(ctx context.Context, out *eventWriter, args []string) (string, erro
 	}
 	inv, err := invite.Decode(*encoded)
 	if err != nil {
-		return "invalid_invite", err
+		return inviteErrorCode(err), err
 	}
 	addr := tailcat.Addr(inv.Tailcat)
 	// NewClient defers validation until the first dial. Reject malformed
@@ -192,7 +192,11 @@ func runJoin(ctx context.Context, out *eventWriter, args []string) (string, erro
 			tunnel, err := client.DialTCPPort(dialCtx, virtualPort)
 			cancel()
 			if err != nil {
-				log.Printf("dial remote Minecraft port: %v", err)
+				// The mod logs the cause it receives in the event. A dial that fails
+				// because the helper is stopping is not worth reporting.
+				if ctx.Err() == nil {
+					_ = out.send(hostUnreachable(err))
+				}
 				return
 			}
 			tailcat.ProxyConns(local, tunnel)

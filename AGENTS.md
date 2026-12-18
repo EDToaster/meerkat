@@ -34,7 +34,8 @@ faster on a large machine. For a quick loop on Go changes, build only your own p
 (`scripts/tsgo.sh build -o /tmp/mclink-helper ./cmd/mclink-helper`) and point the mod at it
 with `MCLINK_HELPER=/tmp/mclink-helper`. That override only works in a development
 environment, and `verifyJar` still checks the packaged helpers, so rebuild them before the
-final test run.
+final test run. A system property of the same name does the same and wins over the
+environment variable; the smoke test sets it to change helpers while the game runs.
 
 ### In-game tests
 
@@ -43,9 +44,9 @@ selects the role and each role has its own game directory, `<loader>/run-smoke-<
 
 | Role | What it does |
 | --- | --- |
-| `ui` (default) | Checks both buttons, creates a world, shares it, stops sharing. Screenshots in `screenshots/`. |
-| `host` | Shares a world, writes the invitation to `$MCLINK_SMOKE_DIR`, waits for a second player. |
-| `join` | Reads that invitation, joins, and checks it is in the host's world. |
+| `ui` (default) | Checks both buttons, creates a world, shares it, stops sharing, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and an unreachable host. Except on Windows it then runs shell scripts in place of the helper (`FakeHelpers`) for cases the real helper cannot be made to produce on cue: a helper that cannot be launched, a helper that dies just before sharing restarts, joins that are replaced, cancelled or abandoned between `ready` (or a failure) and connecting, and logins refused by the server (`RefusingServer`) while the helper fails. Screenshots in `screenshots/`. |
+| `host` | Shares a world, writes the invitation to `$MCLINK_SMOKE_DIR`, waits for a second player, then kicks them. |
+| `join` | Reads that invitation, joins, checks it is in the host's world, and checks that the kick is shown as Minecraft reports it and that the helper stops by itself. |
 | `serve` | Shares a world until `$MCLINK_SMOKE_DIR/stop` appears. |
 
 ```sh
@@ -57,6 +58,11 @@ export MCLINK_SMOKE_DIR=/tmp/mclink-smoke MCLINK_DEV_OFFLINE_AUTH=1 LIBGL_ALWAYS
 MCLINK_SMOKE=host xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon :fabric:runSmoke &
 MCLINK_SMOKE=join xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon :neoforge:runSmoke
 ```
+
+`$MCLINK_SMOKE_DIR` can be used again without being emptied, and the two clients can start
+in either order. A joiner deletes `invite.txt` and its own `join.ok` and `join.kicked` when
+it starts, and a `host` or `serve` run that is up writes its invitation again, so a joiner
+never reads the invitation of a world that is gone.
 
 Sharing needs outbound access to a Tailcat DERP relay. Do not start a second Gradle build in
 a checkout where a game is already running through Gradle; use a second worktree. The
@@ -95,15 +101,98 @@ stdout, and nothing else. Diagnostics go to stderr. Current events:
 | `stopped` | none |
 
 The helper exits when its stdin closes, which is how the mod stops it and how it dies with
-the game. `HelperEvent` parses the events, `HelperProcess` owns the child process, and
-`ScreenState` holds the share and join state that the screens render.
+the game. `HelperEvent` parses the events and `HelperProcess` owns one child process.
+Before `ready`, a line that cannot be parsed fails the start. After `ready`, such a line is
+skipped, so a newer helper can add events without ending sessions on an older mod. A line
+may carry an invitation, so none of it is logged: the warning gives its length and a
+running count, for the first three such lines and then every hundredth.
+
+`HelperSessions` owns the one helper that may run. Each start is an `Attempt`, and every
+event is checked against the current attempt under one lock, so a helper that was stopped
+or replaced cannot change or stop its successor. Code that acts later on behalf of an
+attempt asks `isCurrent(attempt)` first. `ScreenState` is the thin Minecraft side: it
+remembers what the current attempt is for and is called on the render thread only.
+
+`ScreenState.share` reuses the attempt that is sharing, or starting to share, the open
+world, so opening the share screen again never drops guests or changes the invitation. A
+new attempt starts only after `stop` or a failure. A share that fails before any helper
+runs (no helper for the platform, a launch the OS refuses, a world that cannot be
+published) returns a future that has already failed, and is logged by the same callback as
+a failure that arrives later.
+
+With `MCLINK_DEV_OFFLINE_AUTH=1`, sharing switches the integrated server's authentication
+off. `ScreenState` remembers the earlier setting with the host attempt and puts it back on
+the render thread when it forgets that attempt, which it does before the next attempt
+reads the setting. The helper's threads never touch the server.
+
+### Failures
+
+Every failure carries a code. The player sees the translation for that code and nothing
+else; the raw `message` is logged once, by `Notices`, on a `Meerkat failed (<code>)` line.
+
+| Code | Raised by | Meaning |
+| --- | --- | --- |
+| `usage` | helper | Bad command line. A fault in the mod, shown as `helper_failed`. |
+| `invalid_invite` | helper | The invitation cannot be decoded. |
+| `unsupported_invite` | helper | The invitation decodes but has another format version. |
+| `derp_unreachable` | helper, host | The Tailcat server could not start (relay list or relay choice failed). |
+| `host_unreachable` | helper, joiner | A dial through the tunnel failed. Sent **after** `ready`. |
+| `helper_failed` | helper, mod | Anything else, including an exception that has no code. |
+| `unexpected_exit` | mod | The helper process ended without being asked to. |
+| `startup_timeout` | mod | No `ready` within 20 seconds. |
+| `unsupported_platform` | mod | No helper for this OS or CPU. Detail: the OS and CPU names. |
+| `helper_corrupt` | mod | Packaged helper missing or failing its checksum. |
+| `extract_failed` | mod | The helper could not be written to the game directory. |
+| `start_failed` | mod | The OS refused to run the helper. |
+| `publish_failed` | mod | Minecraft could not publish the world to LAN. |
+
+The helper does not write the cause of an `error` event to stderr as well, so each failure
+appears in the game log once.
+
+An `error` before `ready` fails the future returned by `ScreenState.share` or `join`, and
+the screen that started the attempt shows it. An `error` after `ready` (or the helper
+dying) ends the attempt and is queued by `HelperSessions`; `ScreenState.tick` collects it.
+A host gets a toast. For a joiner, `JoinWatch` decides: in a world, a toast; still
+connecting, Minecraft's disconnect screen is replaced by one with the translated message in
+place of vanilla's network error, with the same parent screen. Only a failure of that same
+attempt can replace the screen, and only when nothing the server said is lost with it. The
+translation key of the reason does not say who wrote it, since a server can send any key, so
+the rule is: `disconnect.endOfStream` and `disconnect.timeout` have no text of their own and
+give way to any failure of the attempt's helper; `disconnect.genericReason` quotes an
+exception when Minecraft made it but can hold a server's words, and gives way only to
+`host_unreachable`, because a helper that never reached the host cannot have carried them.
+Any other disconnect screen (a kick, a ban, a whitelist refusal) keeps the reason the
+server sent. A helper failure that does not replace the screen is a toast. The join helper
+is stopped 40 ticks after a disconnect screen appears. The helper keeps running after it
+reports `host_unreachable`; the mod stops it.
+
+Every way a join ends goes through `ScreenState.endJoin`: Cancel, a join or a share that
+replaces it, the player leaving its screens, and shutdown. It stops the helper first,
+collects what the helper had reported, and then `JoinWatch.settle` decides the future the
+join screen waits on: the helper's failure if there was one, before or after `ready`, and a
+cancellation only otherwise. A cancellation is never shown. Nothing else fails or cancels
+that future, so a change to `ScreenState.join` must keep its call to `endJoin`.
+
+A line of helper output that cannot be read fails the start before `ready` and is skipped
+after it. Either way the line may hold an invitation, so neither the exception from
+`HelperEvent.parse` nor the note about a skipped line quotes any part of it.
+
+To add a code: return or send it from the helper (or throw a `HelperFailure` with it in the
+mod), add the constant and its entry to `ErrorMessages`, add the text to `en_us.json`, and
+add a row here and in the README. `ErrorMessagesTest` reads the codes out of the Go source
+and fails if one has no message. A message says what happened and what the player can try,
+in one or two short sentences.
 
 ## Conventions
 
 - Loader-independent code goes in `common` and must not import a Fabric or NeoForge API.
   Anything loader-specific goes through `LoaderPlatform`.
 - No hardcoded player-visible text. Add a key to `en_us.json` and use
-  `Component.translatable`.
+  `Component.translatable`. Write each key out in full as a string literal: `LangFileTest`
+  scans the source for them and fails on a missing key, an unused key, or a
+  `Component.literal("...")`. The product is called Meerkat in every string. Tailcat is
+  the technology underneath and is credited in the mod metadata and the README, not in
+  the game's text.
 - The helper never listens on anything but `127.0.0.1`, and secrets (invitations, keys)
   stay out of logs and out of process arguments where a file or stdin will do.
 - Every change comes with tests: Go tests for helper logic, JUnit for Java logic, and a

@@ -2,7 +2,6 @@ package com.tailscale.mclink;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
@@ -39,9 +38,6 @@ public final class McLinkClient {
 
     public static void endClientTick(Minecraft client) {
         state.tick(client);
-        String error = state.takeError();
-        if (error != null) SystemToast.add(client.getToasts(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
-                Component.literal("Remote LAN connection failed"), Component.literal(error));
     }
 
     public static void clientStopping() {
@@ -50,14 +46,19 @@ public final class McLinkClient {
 
     private static void addShareButton(Minecraft client, Screen screen, Consumer<Button> addButton) {
         List<Button> buttons = buttons(screen);
-        Button lan = findButton(buttons, "menu.shareToLan");
+        // Once the world is published the pause menu shows Player Reporting in the Open to LAN slot.
+        Button openToLan = findButton(buttons, "menu.shareToLan");
+        Button lan = openToLan != null ? openToLan : findButton(buttons, "menu.playerReporting");
         if (lan == null) return;
         int newY = lan.getY() + lan.getHeight() + 4;
+        // The label does not fit a half-width button in every language, so the button spans the row.
+        int left = buttons.stream().filter(button -> button.getY() == lan.getY())
+                .mapToInt(Button::getX).min().orElse(lan.getX());
         buttons.stream().filter(button -> button.getY() > lan.getY())
                 .forEach(button -> button.setY(button.getY() + 24));
         addButton.accept(Button.builder(Component.translatable("mclink.share"),
                         button -> client.setScreen(new ShareScreen(screen)))
-                .bounds(lan.getX(), newY, lan.getWidth(), lan.getHeight()).build());
+                .bounds(left, newY, lan.getRight() - left, lan.getHeight()).build());
     }
 
     private static void addConnectButton(Minecraft client, Screen screen, Consumer<Button> addButton) {

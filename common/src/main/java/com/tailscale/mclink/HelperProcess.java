@@ -22,6 +22,8 @@ public final class HelperProcess implements AutoCloseable {
     private final AtomicBoolean closing = new AtomicBoolean();
     private final CompletableFuture<HelperEvent> ready = new CompletableFuture<>();
     private volatile boolean reportedError;
+    /** Lines of output that could not be read. Only the thread reading the output uses it. */
+    private int skippedLines;
 
     private HelperProcess(Process process, Consumer<HelperEvent> events) {
         this.process = process;
@@ -36,7 +38,8 @@ public final class HelperProcess implements AutoCloseable {
                 Thread.currentThread().interrupt();
             }
             if (!closing.get() && !reportedError) {
-                IOException failure = new IOException("helper exited unexpectedly (status " + p.exitValue() + ")");
+                HelperFailure failure = new HelperFailure(ErrorMessages.UNEXPECTED_EXIT,
+                        "helper exited unexpectedly (status " + p.exitValue() + ")");
                 ready.completeExceptionally(failure);
                 events.accept(new HelperEvent("error", null, null, null, "unexpected_exit", failure.getMessage()));
             }
@@ -52,7 +55,13 @@ public final class HelperProcess implements AutoCloseable {
         List<String> command = new ArrayList<>();
         command.add(executable.toString());
         command.addAll(arguments);
-        return new HelperProcess(new ProcessBuilder(command).start(), events);
+        Process process;
+        try {
+            process = new ProcessBuilder(command).start();
+        } catch (IOException | RuntimeException e) {
+            throw new HelperFailure(ErrorMessages.START_FAILED, "could not start the helper: " + e, e);
+        }
+        return new HelperProcess(process, events);
     }
 
     public CompletableFuture<HelperEvent> ready(Duration timeout) {
@@ -63,12 +72,23 @@ public final class HelperProcess implements AutoCloseable {
         try (BufferedReader reader = process.inputReader(StandardCharsets.UTF_8)) {
             String line;
             while ((line = reader.readLine()) != null) {
-                HelperEvent event = HelperEvent.parse(line);
+                HelperEvent event;
+                try {
+                    event = HelperEvent.parse(line);
+                } catch (IOException e) {
+                    if (!wasReady()) {
+                        throw e;
+                    }
+                    // A newer helper may send events this version does not know. One of those
+                    // must not end a session that is working.
+                    skipped(line);
+                    continue;
+                }
                 if (event.type().equals("ready")) {
                     ready.complete(event);
                 } else if (event.type().equals("error")) {
                     reportedError = true;
-                    ready.completeExceptionally(new IOException(event.code() + ": " + event.message()));
+                    ready.completeExceptionally(new HelperFailure(event.code(), event.code() + ": " + event.message()));
                 }
                 events.accept(event);
             }
@@ -76,6 +96,19 @@ public final class HelperProcess implements AutoCloseable {
             if (!closing.get()) {
                 ready.completeExceptionally(e);
             }
+        }
+    }
+
+    /**
+     * Notes a line of output that was skipped. The line may carry an invitation, which is a
+     * secret, so only its length is logged, and a helper that keeps sending such lines does
+     * not fill the log: the first three are noted, then every hundredth.
+     */
+    private void skipped(String line) {
+        skippedLines++;
+        if (skippedLines <= 3 || skippedLines % 100 == 0) {
+            LOG.warn("Skipping helper output this version cannot read ({} characters, {} such lines so far)",
+                    line.length(), skippedLines);
         }
     }
 
@@ -96,11 +129,18 @@ public final class HelperProcess implements AutoCloseable {
         return process.isAlive();
     }
 
+    /** Whether the helper has reported ready, so a later error ends a session that was working. */
+    public boolean wasReady() {
+        return ready.isDone() && !ready.isCompletedExceptionally();
+    }
+
     @Override
     public void close() {
         if (!closing.compareAndSet(false, true)) {
             return;
         }
+        // Whoever still waits for ready learns at once that the attempt was stopped on purpose.
+        ready.cancel(false);
         try {
             process.getOutputStream().close();
             if (!process.waitFor(3, TimeUnit.SECONDS)) {
