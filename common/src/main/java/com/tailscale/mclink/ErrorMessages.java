@@ -25,6 +25,8 @@ public final class ErrorMessages {
     public static final String HOST_UNREACHABLE = "host_unreachable";
     public static final String HOST_STOPPED = "host_stopped";
     public static final String HELPER_FAILED = "helper_failed";
+    /** Reported in a {@code udp} event and not an {@code error} event: the session carries on without UDP. */
+    public static final String UDP_UNAVAILABLE = "udp_unavailable";
 
     // Raised by the mod.
     public static final String UNEXPECTED_EXIT = "unexpected_exit";
@@ -55,6 +57,7 @@ public final class ErrorMessages {
             Map.entry(DERP_UNREACHABLE, new Message("mclink.error.derp_unreachable", false)),
             Map.entry(HOST_UNREACHABLE, new Message("mclink.error.host_unreachable", false)),
             Map.entry(HOST_STOPPED, new Message("mclink.error.host_stopped", false)),
+            Map.entry(UDP_UNAVAILABLE, new Message("mclink.error.udp_unavailable", false)),
             Map.entry(UNEXPECTED_EXIT, new Message("mclink.error.unexpected_exit", false)),
             Map.entry(STARTUP_TIMEOUT, new Message("mclink.error.startup_timeout", false)),
             Map.entry(UNSUPPORTED_PLATFORM, new Message("mclink.error.unsupported_platform", true)),

@@ -32,3 +32,66 @@ loom {
         }
     }
 }
+
+// Fabric Loader remaps the JARs in the mods folder every time a development run starts. With
+// a second mod there, such as Simple Voice Chat from MCLINK_SMOKE_MODS, that step has been
+// seen to fail now and then with a ClosedFileSystemException, before any mod is loaded. No
+// smoke step has run by then, so when the game's output shows it, say what it is.
+class RemapFailureWatch extends OutputStream {
+    private static final byte[] MARKER = 'Failed to remap mods'.getBytes('US-ASCII')
+    private final OutputStream target
+    private final java.util.concurrent.atomic.AtomicBoolean seen
+    private int matched
+
+    RemapFailureWatch(OutputStream target, java.util.concurrent.atomic.AtomicBoolean seen) {
+        this.target = target
+        this.seen = seen
+    }
+
+    @Override
+    void write(int b) {
+        target.write(b)
+        look((byte) b)
+    }
+
+    @Override
+    void write(byte[] bytes, int offset, int length) {
+        target.write(bytes, offset, length)
+        for (int i = offset; i < offset + length; i++) look(bytes[i])
+    }
+
+    @Override
+    void flush() { target.flush() }
+
+    // The target is the build's own output, which outlives the game.
+    @Override
+    void close() { target.flush() }
+
+    // The marker's first letter occurs nowhere else in it, so a mismatch starts over.
+    private void look(byte b) {
+        matched = b == MARKER[matched] ? matched + 1 : (b == MARKER[0] ? 1 : 0)
+        if (matched == MARKER.length) {
+            seen.set(true)
+            matched = 0
+        }
+    }
+}
+
+def remapFailed = new java.util.concurrent.atomic.AtomicBoolean()
+def explainRemapFailure = tasks.register('explainRemapFailure') {
+    doLast {
+        if (remapFailed.get()) {
+            logger.error('''
+Fabric Loader failed to remap the mods in the mods folder ("Failed to remap mods"). This
+happens before any mod is loaded, so no smoke step ran and nothing was tested. If the cause
+above is a ClosedFileSystemException, it is a fault of the development launch that comes
+and goes: start the same run again.
+''')
+        }
+    }
+}
+tasks.matching { it.name == 'runSmoke' }.configureEach {
+    standardOutput = new RemapFailureWatch(System.out, remapFailed)
+    errorOutput = new RemapFailureWatch(System.err, remapFailed)
+    finalizedBy explainRemapFailure
+}

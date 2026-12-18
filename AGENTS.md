@@ -16,7 +16,7 @@ detail; this file is the short version for people and agents changing the code.
 | `fabric`, `neoforge` | Entrypoints and loader metadata only. |
 | `gradle/loader.gradle` | Build logic shared by both loaders: `verifyJar`, `installSmokeMod`, `runSmoke`. |
 | `helper/` | The Go helper (`cmd/mclink-helper`, `internal/...`). |
-| `scripts/` | `build-natives.sh` and the `tsgo.sh` toolchain wrapper. |
+| `scripts/` | `build-natives.sh` and the `tsgo.sh` toolchain wrapper; `fetch-voice-mods.sh` and `netns-run.sh` for voice chat tests, and `netns-run-test.sh`, which tests the latter. |
 
 ## Build and test
 
@@ -69,12 +69,87 @@ a checkout where a game is already running through Gradle; use a second worktree
 `installSmokeMod` task is a `Sync`, so it removes anything else from that run's `mods`
 folder.
 
+`MCLINK_SMOKE_MODS` lists extra mod JARs for `installSmokeMod` to put in the `mods` folder,
+separated like `PATH` entries. Third-party JARs are never committed:
+`scripts/fetch-voice-mods.sh fabric|neoforge` downloads a pinned, checksummed Simple Voice
+Chat build to the user's cache directory and prints its path.
+
+With Simple Voice Chat installed, the `host` role checks the Share screen's voice line and
+that every player has a voice connection, and the `join` role checks the guest's notice and
+that its voice client is connected, and after the host stops that the notice, the helper
+and the helper's listener on the voice port are gone (`VoiceSmoke`). Without it they check
+that nothing about voice chat shows, which is what CI runs. `MCLINK_SMOKE_UDP_PORTS` sets
+`extra_udp_ports` for the run.
+
+The `ui` role shares its second session with two extra UDP ports set, so that the line
+about them is on the share screen while the guest list is checked with made-up guests: it
+checks that the line ends above the buttons and takes `share-udp-line` with the copy
+confirmation above it. It also checks a guest's toast against the game's own toast list
+(`GuestNoticeSmoke`). It plays the helper of a guest whose host changes its port on every
+tick, through `UdpMonitor.show`, so it needs no second player: the first toast is not
+replaced early, one with the latest news follows it, and once the session ends no toast
+with the notice's id is on screen or waiting to be shown.
+
+A host's voice server holds its UDP port on every address of the machine, so a guest on the
+same machine cannot listen on that port. Run the guest with a loopback interface of its own
+through `scripts/netns-run.sh`, from a second checkout and with its own Gradle user home,
+because Gradle processes negotiate their locks over loopback. The script needs Linux with
+unprivileged user namespaces, `pasta` (the `passt` package), util-linux, procps and GNU
+coreutils 8.31 or later; it says so and how to install pasta if pasta is missing. It uses no
+`sudo` and changes nothing on the machine: pasta puts the command in a user and network
+namespace that exist only as long as the processes in them and carries its traffic out from
+an ordinary process, so there is no interface, firewall rule, forwarding setting or file to
+clean up, whether the command ends, fails or is killed. Nothing inside leads to the
+machine's loopback: no port is forwarded in either direction, and `--no-map-gw` stops pasta
+from delivering what is sent to the namespace's gateway address to the machine's
+`127.0.0.1`. Only the network is separate, though. Commands run under the script must be
+trusted: the machine's file system, the environment and the working directory remain
+available to them by design. It has only been run on Debian 13
+(pasta 0.0~git20250503). After changing the script, run `scripts/netns-run-test.sh`, which
+checks all of that without privileges; it needs `python3` and a network connection, so it
+is run by hand and not in CI.
+
+```sh
+export MCLINK_SMOKE_DIR=/tmp/mclink-smoke MCLINK_DEV_OFFLINE_AUTH=1 LIBGL_ALWAYS_SOFTWARE=1
+MCLINK_SMOKE=host MCLINK_SMOKE_MODS=$(scripts/fetch-voice-mods.sh fabric) \
+  xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon :fabric:runSmoke &
+cd ../meerkat-guest   # a second checkout of the same commit; cp -a ~/.gradle ~/.gradle-netns once
+MCLINK_SMOKE=join MCLINK_SMOKE_MODS=$(scripts/fetch-voice-mods.sh neoforge) \
+  GRADLE_USER_HOME=$HOME/.gradle-netns scripts/netns-run.sh \
+  xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon :neoforge:runSmoke
+```
+
+Without a namespace the guest's helper finds the port in use. A `join` run with
+`MCLINK_SMOKE_UDP_BUSY=1` expects exactly that and checks the warning the guest is shown.
+
+A Fabric run with Simple Voice Chat in `MCLINK_SMOKE_MODS` has been seen to stop during
+startup with `Failed to remap mods` and a `ClosedFileSystemException`. Fabric Loader remaps
+the JARs in the mods folder on every development launch, and that is where it fails, before
+any mod is loaded: no smoke step has run and nothing of Meerkat is at fault. `runSmoke` on
+Fabric watches the game's output for it and says so after the failure. Start the run again.
+Do not wrap smoke steps in retries because of it.
+
+In a namespace run, the guest's log has Simple Voice Chat's
+`Server acknowledged authentication` and `Server acknowledged connection check`, and the
+host's has `Player SmokeJoin (...) successfully connected to voice chat`. Errors about the
+audio device are expected on a machine without sound.
+
+`helper/cmd/mclink-helper/e2e_test.go` runs two real helper processes on one machine and
+echoes UDP through them, and checks that closing stdin stops a helper in every state and
+that no `udp` event follows a helper's last events. It uses a DERP server started by the
+test, which the helper processes are pointed at through a variable that only the test
+binary reads, so the default `go test` needs no network.
+`MCLINK_TEST_PUBLIC_RELAY=1 scripts/tsgo.sh test -run PublicRelays -v ./cmd/mclink-helper`
+adds a run through Tailcat's public relays. `tailcat_test.go` runs a host and a guest in
+one process against the same kind of server.
+
 ### Setting up a fresh Debian or Ubuntu machine
 
 ```sh
 sudo apt-get update && sudo apt-get install -y openjdk-21-jdk-headless ca-certificates-java \
   xvfb xauth libgl1 libgl1-mesa-dri libglx-mesa0 libxrandr2 libxcursor1 libxi6 libxinerama1 \
-  libxxf86vm1 libxtst6 libxrender1 libopenal1 libasound2t64 x11-utils imagemagick unzip python3 curl
+  libxxf86vm1 libxtst6 libxrender1 libopenal1 libasound2t64 x11-utils imagemagick unzip python3 curl \
+  passt procps
 ```
 
 If Gradle fails with `PKIX path building failed`, the Java trust store is empty. Rebuild it:
@@ -107,6 +182,7 @@ through `dialCause`, which keeps the cause and drops the address. Current events
 | `error` | `code`, `message` |
 | `stopped` | none |
 | `status` | `mode`, then the connection quality described below |
+| `udp` | `mode`, then the UDP ports carried, described under "Voice chat and other UDP" |
 
 The helper exits when its stdin closes, which is how the mod stops it and how it dies with
 the game. Nothing else stops it short of an interrupt or TERM: SIGPIPE is ignored on Unix
@@ -250,6 +326,155 @@ print summaries of status events only. Keep it that way: a `ready` event holds t
 invitation, and Tailcat's log holds keys and endpoints, so neither may reach a test log,
 on success or on failure.
 
+### Voice chat and other UDP: the `udp` event
+
+A `udp` event is a status report and never ends the session, which is why a problem with
+UDP is a `udp` event with a `code` and not an `error`: `HelperSessions` ends the attempt on
+any `error`. Its fields:
+
+| Field | Meaning |
+| --- | --- |
+| `mode` | `host` or `join`. |
+| `ports` | The UDP ports now carried. |
+| `busy` | Joiner only: ports of the host's that could not be bound on this computer. |
+| `voice` | The one of those ports that is for voice chat. Absent if the host named none. |
+| `code`, `message` | `udp_unavailable` in place of the ports, when UDP cannot be carried at all. |
+
+A host sends one whenever the set of carried ports changes. A joiner sends one when the
+ports it carries, the busy ones or the voice port change, and one with `udp_unavailable` if
+two attempts in a row to reach the host's control exchange fail (an older host, or a tunnel
+that is not up yet); it keeps trying, and once the host answers it sends a fresh event that
+replaces that one. `HelperEvent` reads the event strictly, like every other: `UdpEvent`
+refuses a `mode` that is neither, and ports or a voice port that are not JSON numbers, so
+such a line is skipped like any line that cannot be parsed.
+
+Every `udp` event goes through `eventWriter.sendUDP`, which drops it once the helper has
+begun its last events (`endStatus`), so none follows `error` or `stopped`. A host that is
+stopping admits no new control stream and no new flow, and it waits for its relays after
+`guests.farewell()` and before the Tailcat server closes. A guest's relays run under the
+context that `host_stopped` cancels, so its listeners close when the host says goodbye.
+
+`HelperSessions` feeds `UdpMonitor` the way it feeds `ConnectionMonitor`: under its lock,
+only with the current attempt's `ready` and `udp` events, and emptied when that attempt is
+stopped, fails or is replaced. The view names the attempt it came from, and
+`HelperSessions.send(session, line)` writes a command only while that attempt is still the
+current one, so neither a report nor a command crosses from one session to the next.
+`UdpForwarding` runs on the render thread only, from `ScreenState.tick`: it follows the
+view, sends a host's ports, and shows a guest's notice.
+
+The host is not trusted by a guest. However fast the host changes its list, a joiner
+keeps only the newest one, applies it at most once a second (the first change at once) and
+sends at most one event each time, and it logs a malformed line once and then only a
+count, at most once a minute. In the mod, `UdpNotices` decides when a guest's one notice
+is shown, replaced or taken down, and rations how often it is replaced; `UdpForwarding`
+applies each decision to the game's toasts. The notice is a toast of its own
+(`UdpForwarding.NOTICE_TOAST`) and not one of `Notices`, because it is replaced and taken
+down with the session and a failure toast is neither. The game has no call that removes
+one toast: `forceHide` makes a toast slide out over 0.6 seconds if it is on screen, and
+makes one that is still waiting for room on screen go as soon as its turn comes. Keep both
+bounds when changing either side.
+
+On the share screen the line about voice chat and UDP ports is drawn above the buttons
+(`ShareScreen.udpLineY`), below the copy confirmation, so that the guest list keeps the
+room under the buttons.
+
+The mod writes commands to the helper's stdin, one JSON object per line. The only command
+is `{"type":"udp","ports":[...],"voice":P}`, which replaces the UDP ports a host carries;
+`voice` is optional and names the one of them that is Simple Voice Chat's. The mod sends
+it when Simple Voice Chat's port appears or changes (`VoiceChatDetector`,
+`UdpForwarding`). A line that is not a valid command, or is longer than 1024 bytes, is
+logged and skipped, and the commands after it still work. One reader (`readCommands`)
+owns stdin: a new command is another case there, never a second reader, and the end of
+its input is what stops the helper. The `--udp PORT[=TARGET],...`
+flag sets ports that are always carried, and `=TARGET` relays to a different loopback port
+on the host, which only tests use.
+
+Inside the tunnel the host serves virtual TCP port 25565 (Minecraft), virtual TCP port
+25566 (the latency stream described above), virtual TCP port
+25567 (the UDP control exchange: the host writes `{"udp":[...],"voice":P}` lines, on
+connect and on every change, and closes the stream if the guest writes anything), and one
+virtual UDP port per carried port. `helper/internal/udprelay` relays datagrams: the guest
+end opens one tunnel flow per local sender, and the host end gives each flow its own
+socket connected to `127.0.0.1:<port>`, so a guest can only reach the carried loopback
+ports. Each carried port has its own lifetime on the host: when a command drops or
+replaces it, its listener closes and its flows and their loopback sockets are closed
+before the change is announced, because closing a Tailcat listener alone leaves accepted
+flows running. Never set Tailcat's `OnUDP` or `OnUDPForward` hooks: `OnUDPForward` admits
+datagrams to any destination.
+
+The list of ports a host carries is a state, not a queue: the host acts on the latest list
+only. A port that is removed and added again before the host has acted on the removal is
+never withdrawn, and its flows carry on. When the helper shuts down it waits for the relays
+to close their sockets, for at most two seconds (`udpShutdownWait`).
+
+Guests are not trusted by a host, and `udprelay.Host` bounds what they can make it spend.
+A flow takes a slot before anything is started for it (`Host.Admit`, called in the accept
+loop) and gives it back only when its sockets are closed and its goroutines have returned,
+so the caps count what is alive, flows that are being closed included:
+
+| Limit | Value | Reasoning |
+| --- | --- | --- |
+| Flows per guest | 16 | Two for each of the 8 ports. Simple Voice Chat uses one socket, so one flow, per player and port. |
+| Flows in all | 256 | 16 guests at their cap. About 17 MiB of buffers at most. |
+| New flows per guest | 32 at once, then 1 a second | A player opens a flow when the voice mod connects, and again after two silent minutes. Ending a flow to make room is charged like opening one, so 32 opens 16 flows and replaces each once. |
+| Datagrams from one guest | 2000 a second | A talking player sends 50 a second (one per 20 ms) and a keep-alive each second. |
+| Datagrams from all guests | 16000 a second | 320 players talking at once. |
+
+A guest at its cap that opens another flow is refused and loses its least recently used
+flow, so that a sender that has gone away cannot hold a slot for the two idle minutes. When
+the host is full, a newcomer is refused and the least recently used flow of the guest that
+keeps the most flows is closed, if that guest keeps at least two more than the newcomer;
+flows that have already been told to end are left out of that comparison. Room is made for
+a guest one flow at a time and is charged against its allowance of new flows, and the slot
+that comes free is kept for that guest for two seconds (`hostReserve`), so asking again and
+again while the host is full ends one flow and not several, and another guest does not take
+the slot. Datagrams over a rate are dropped and do not count as activity. Only the
+direction from guests to the host is rate limited; the other direction is what the host's
+own program sends. Guests are told apart by their Tailcat address, so several devices using
+one invitation each get the per-guest limits and share the total.
+
+What that means at the limits, stated plainly:
+
+- At the 16 flow cap of one guest, the newcomer's first datagram is dropped. The next
+  datagram after the least recently used flow has been torn down opens a flow. With the
+  guest's allowance of new flows used up that takes up to about two seconds: one for the
+  allowance to cover making room, and one for it to cover the new flow.
+- A flow that is ended while its sender is still active loses its loopback socket, and
+  with it the source address the host's program knew it by. The sender's next datagram
+  arrives from a new one; an active Simple Voice Chat stream may need to authenticate
+  again.
+- With all 256 slots taken and no guest keeping at least two more flows than the newcomer,
+  nothing is ended for the newcomer. It gets in when some flow has been silent for two
+  minutes, and there is no bound on that while every flow keeps sending. The total is
+  shared across identities; there is no fairness per invitation.
+- The control stream on port 25567 has caps on how many connections are open at once (64,
+  and 2 per guest), not a limit on how fast a guest connects. Neither rate limit bounds
+  Tailcat's own processing of a packet before the relay sees it.
+
+A guest helper in the host's own network namespace finds the forwarded port free on
+`127.0.0.1` when nothing listens on it, and binds it. The host then relays to the guest's
+listener, and each datagram comes back to the host from a new sender. The per-guest flow
+cap ends that: one datagram is relayed at most 16 times, and
+`TestDatagramDoesNotCirculateWhenTheGuestListensOnTheHostsTarget` holds the relay to it.
+That test joins the two relays with simulated tunnel connections; the loop has not been
+run through a real Tailcat tunnel in a test.
+The host does not probe whether something listens on a port before carrying it. A probe
+by binding is racy (the program can stop listening later, which is the same situation),
+and whether a bind beside an existing listener fails depends on the platform and on the
+addresses the two sockets bind, which has not been checked on Windows or macOS.
+
+The relay's limit stays at 1232 bytes (`MaxPayload`). Simple Voice Chat's default
+`mtu_size` of 1275 is above it. A larger datagram is dropped, not fragmented, and nothing
+is logged for it. Packets of ordinary speech are expected to be far smaller, so this should
+matter only at unusual sizes, but the two-client runs have no audio device and the size of
+real voice packets has not been measured here. Those runs prove that the voice mod's
+handshake and keep-alives cross the tunnel, not that audio does.
+
+Local sockets are read into buffers as large as a UDP datagram can be, and a datagram
+over the 1232 byte limit is dropped on its own. Do not shrink those buffers to the limit:
+on Windows a datagram larger than the buffer makes the read fail with `WSAEMSGSIZE`, which
+`udprelay` also treats as a dropped datagram rather than a broken socket.
+
 ### Failures
 
 Every failure carries a code. The player sees the translation for that code and nothing
@@ -262,6 +487,7 @@ else; the raw `message` is logged once, by `Notices`, on a `Meerkat failed (<cod
 | `unsupported_invite` | helper | The text is an intact invitation of another format version. |
 | `derp_unreachable` | helper | Host: the Tailcat server could not start (relay list or relay choice failed). Joiner: the relay map has no usable relay for the host's region. |
 | `host_unreachable` | helper, joiner | A dial through the tunnel failed. Sent **after** `ready`. |
+| `udp_unavailable` | helper | In a `udp` event, never an `error`: the session goes on without voice chat. A guest with Simple Voice Chat gets a notice; a host's share screen says the port could not be served. |
 | `host_stopped` | helper, joiner | The host said on the latency stream that it is stopping. Sent **after** `ready`, once the helper has closed the game's connection; the helper then exits. |
 | `helper_failed` | helper, mod | Anything else, including an exception that has no code. |
 | `unexpected_exit` | mod | The helper process ended without being asked to. |

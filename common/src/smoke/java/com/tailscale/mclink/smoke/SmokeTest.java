@@ -97,6 +97,8 @@ public final class SmokeTest {
     private RefusingServer refusing;
     private final QualitySmoke quality = new QualitySmoke(this::step,
             name -> screenshot(Minecraft.getInstance(), name));
+    private final VoiceSmoke voice = new VoiceSmoke(this::step,
+            name -> screenshot(Minecraft.getInstance(), name));
 
     private record Step(String name, Duration timeout, BooleanSupplier body) {}
 
@@ -251,6 +253,7 @@ public final class SmokeTest {
                     return true;
                 });
                 screenshot(client, "pause-menu-published");
+                voice.planExtraPorts(client);
                 String[] previous = {null};
                 step("the world can be shared again, and reopening the screen while it starts keeps the attempt", () -> {
                     check(helperPids().isEmpty(), "no helper is left from the session that failed");
@@ -277,6 +280,7 @@ public final class SmokeTest {
                     check(button(screen, "Copy Invitation").active, "the invitation can be copied");
                     return true;
                 });
+                voice.planLineAboveTheButtons(client, () -> invite);
                 quality.planGuestList(client);
                 step("Stop Sharing ends the session", () -> {
                     button(client.screen, "Stop Sharing").onPress();
@@ -286,6 +290,13 @@ public final class SmokeTest {
                     checkAuthentication(client, false);
                     return true;
                 });
+                voice.planLineEndsWithTheSession(client);
+                GuestNoticeSmoke notices = new GuestNoticeSmoke(client);
+                step("a guest's notice about UDP ports shows", notices::firstNoticeShows);
+                screenshot(client, "guest-notice");
+                step("a host that keeps changing its ports does not replace the notice early",
+                        notices::changesDoNotReplaceTheNoticeEarly);
+                step("the notice goes with the session and none follows", notices::noticeGoesWithTheSession);
                 quality.planGuestLine(client);
                 step("sharing after Stop Sharing starts a new session", () -> {
                     if (!(client.screen instanceof ShareScreen)) {
@@ -358,6 +369,7 @@ public final class SmokeTest {
                     republishInvitation();
                     return server.getPlayerCount() >= 2;
                 });
+                voice.planHostHearsGuest(client);
                 quality.planHostSeesGuest(client, () -> invite, directory);
                 screenshot(client, "host-with-guest");
                 step("joining client reports success", PEER_TIMEOUT, () -> Files.exists(directory.resolve("join.ok")));
@@ -371,6 +383,7 @@ public final class SmokeTest {
                 step("joining client reports that it was shown the kick", PEER_TIMEOUT,
                         () -> Files.exists(directory.resolve("join.kicked")));
                 quality.planHostStopsWithAGuest(client, () -> invite, directory);
+                voice.planHostStopped(client, () -> helperPids().isEmpty());
             }
             case "serve" -> {
                 step("previous serve files are cleared", () -> {
@@ -414,6 +427,7 @@ public final class SmokeTest {
                     check(!(client.screen instanceof DisconnectedScreen), "connection is not refused or dropped");
                     return client.level != null && client.player != null && client.getConnection() != null;
                 });
+                voice.planGuestIsTold(client);
                 step("connection is remote and stays up", () -> {
                     check(client.getSingleplayerServer() == null, "no integrated server on the joining client");
                     check(client.level != null && client.player != null, "still in the world");
@@ -450,6 +464,7 @@ public final class SmokeTest {
                     return true;
                 });
                 quality.planGuestIsToldWhenTheHostStops(client, () -> invite, directory);
+                voice.planGuestSessionEnded(client, () -> helperPids().isEmpty());
             }
             default -> throw new IllegalArgumentException("unknown MCLINK_SMOKE role: " + role);
         }
@@ -494,6 +509,7 @@ public final class SmokeTest {
             return true;
         });
         screenshot(client, "pause-menu");
+        voice.planSettings(client);
         step("Share with Meerkat opens the share screen", () -> {
             check(!client.getSingleplayerServer().isPublished(), "world is not published yet");
             onlineMode = client.getSingleplayerServer().usesAuthentication();
@@ -524,6 +540,7 @@ public final class SmokeTest {
             }
             return true;
         });
+        voice.planShareScreen(client);
         screenshot(client, "share-screen");
         step("share screen shows only the start of the invitation", () -> InviteSmoke.sharesOnlyThePreview(client, invite));
         step("Copy Invitation fills the clipboard and says so", () -> InviteSmoke.copyIsConfirmed(client, invite));

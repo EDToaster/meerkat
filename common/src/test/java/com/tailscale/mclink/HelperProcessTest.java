@@ -69,6 +69,29 @@ class HelperProcessTest {
         assertFalse(process.isAlive());
     }
 
+    @Test void sendsCommandsToARunningHelperOnly() throws Exception {
+        // The stand-in helper answers the command it expects with a udp event.
+        Path script = script("""
+                echo '{"type":"ready","mode":"host","invite":"mcl1_x"}'
+                read line
+                case "$line" in
+                    '{"type":"udp","ports":[24454]}') echo '{"type":"udp","mode":"host","ports":[24454]}' ;;
+                esac
+                cat >/dev/null
+                """);
+        List<HelperEvent> events = new CopyOnWriteArrayList<>();
+        String command = "{\"type\":\"udp\",\"ports\":[24454]}";
+        HelperProcess process = HelperProcess.start(script, List.of(), events::add);
+        try (process) {
+            process.ready(TIMEOUT).get();
+            assertTrue(process.send(command));
+            awaitAtLeast(events, 2);
+            assertEquals(List.of(24454), events.get(1).udp().ports(), "the helper received the command as one line");
+            assertTrue(process.isAlive(), "a command does not stop the helper");
+        }
+        assertFalse(process.send(command), "nothing is sent to a closed helper");
+    }
+
     @Test void helperErrorFailsReady() throws Exception {
         Path script = script("""
                 echo '{"type":"error","code":"invite","message":"bad invite"}'

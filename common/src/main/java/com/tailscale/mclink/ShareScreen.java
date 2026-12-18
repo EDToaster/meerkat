@@ -29,6 +29,9 @@ public final class ShareScreen extends Screen {
      */
     public String preview() { return invite == null ? "" : InviteCode.preview(invite); }
 
+    /** The top of the line about voice chat and UDP ports, which is above the buttons so that the guest list below them keeps its place. */
+    public int udpLineY() { return height / 2 + 23; }
+
     @Override
     protected void init() {
         copy = addRenderableWidget(Button.builder(copied.buttonLabel(), b -> {
@@ -87,6 +90,12 @@ public final class ShareScreen extends Screen {
         }
         if (copied.showing()) {
             graphics.drawCenteredString(font, copied.hint(), width / 2, height / 2 + 12, 0x55ff55);
+        }
+        UdpForwarding udp = McLinkClient.state().udp();
+        Component voice = udp.shareStatus();
+        if (voice != null) {
+            graphics.drawCenteredString(font, voice, width / 2, udpLineY(),
+                    udp.shareStatusIsWarning() ? 0xffaa55 : 0xaaaaaa);
         }
     }
 }

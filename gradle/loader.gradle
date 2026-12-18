@@ -89,7 +89,9 @@ tasks.register('verifyJar') {
              'Platform', 'ScreenState', 'ShareScreen', 'mixin/IntegratedServerAccessor',
              'CopyFeedback', 'InviteCode', 'InviteFeedback', 'InviteField', 'LegacyInvite',
              'ConnectionLabel', 'ConnectionMonitor', 'ConnectionStatus', 'GuestListWidget', 'GuestNames',
-             'GuestWindow', 'QualityText'].each {
+             'GuestWindow', 'QualityText',
+             'UdpEvent', 'UdpForwarding', 'UdpMonitor', 'UdpNotices', 'UdpSettings', 'UdpStatus',
+             'VoiceChatDetector'].each {
                 expect names.contains("com/tailscale/mclink/${it}.class".toString()), "missing common class ${it}"
             }
             expect names.any { it.startsWith("com/tailscale/mclink/${project.name}/") && it.endsWith('.class') },
@@ -138,8 +140,18 @@ ext.smokeArguments = ['--username', "Smoke${smokeRole.capitalize()}".toString(),
 
 // runSmoke loads the mod from the built JAR in the game directory's mods folder, exactly as a
 // player's install would, instead of from this project's class directories.
+//
+// MCLINK_SMOKE_MODS lists other mod JARs to install next to it, separated like PATH entries,
+// for example the Simple Voice Chat build that scripts/fetch-voice-mods.sh downloads. Relative
+// paths are taken from the repository root.
+def extraSmokeMods = (System.getenv('MCLINK_SMOKE_MODS') ?: '').split(File.pathSeparator)
+        .findAll { !it.isBlank() }.collect { rootProject.file(it) }
 def installSmokeMod = tasks.register('installSmokeMod', Sync) {
     from shipped
+    from extraSmokeMods
     into layout.projectDirectory.dir("${smokeDirectory}/mods")
+    doFirst {
+        extraSmokeMods.findAll { !it.isFile() }.each { throw new GradleException("MCLINK_SMOKE_MODS: ${it} is not a file") }
+    }
 }
 tasks.matching { it.name == 'runSmoke' }.configureEach { dependsOn installSmokeMod }
