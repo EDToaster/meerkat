@@ -158,12 +158,18 @@ jobs:
           path: common/src/main/resources/assets/mclink/native/
       - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          # Temurin 21 has no native Windows ARM64 build.
+          distribution: ${{ matrix.os == 'windows-11-arm' && 'microsoft' || 'temurin' }}
           java-version: 21
+          architecture: ${{ runner.arch == 'ARM64' && 'aarch64' || 'x64' }}
       - uses: gradle/actions/setup-gradle@v6
       - name: Exercise native loading, stdin, EOF and world identity resets
         shell: bash
-        run: ./gradlew :common:test --tests '*PackagedHelperTest' --tests '*WorldIdentityTest'
+        run: |
+          if [[ "$RUNNER_ARCH" == ARM64 ]]; then
+            java -XshowSettings:properties -version 2>&1 | grep -E 'os.arch = (aarch64|arm64)'
+          fi
+          ./gradlew :common:test --tests '*PackagedHelperTest' --tests '*WorldIdentityTest'
 
   smoke:
     name: In-game smoke test (${{ matrix.loader }})
