@@ -12,7 +12,7 @@ detail; this file is the short version for people and agents changing the code.
 | `common/src/main/java` | All mod logic. Compiles against vanilla Minecraft only, with Mojang's official names. |
 | `common/src/main/resources/assets/mclink/lang/en_us.json` | Every player-visible string. |
 | `common/src/test/java` | JUnit tests. They need no running game. |
-| `common/src/smoke/java` | `SmokeTest`, the in-game driver used by `runSmoke`. Never shipped. |
+| `common/src/smoke/java` | `SmokeTest`, the in-game driver used by `runSmoke`, and step files such as `PermanentCodeSmoke`. Never shipped. |
 | `fabric`, `neoforge` | Entrypoints and loader metadata only. |
 | `gradle/loader.gradle` | Build logic shared by both loaders: `verifyJar`, `installSmokeMod`, `runSmoke`. |
 | `helper/` | The Go helper (`cmd/mclink-helper`, `internal/...`). |
@@ -44,10 +44,13 @@ selects the role and each role has its own game directory, `<loader>/run-smoke-<
 
 | Role | What it does |
 | --- | --- |
-| `ui` (default) | Checks both buttons and what the join screen says about the text in its field and on the clipboard, creates a world, shares it, checks that neither screen draws or narrates the hidden part of an invitation, checks the guest list and the guest's connection line with made-up guests, stops sharing, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and an unreachable host. Except on Windows it then runs shell scripts in place of the helper (`FakeHelpers`) for cases the real helper cannot be made to produce on cue: a helper that cannot be launched, a helper that dies just before sharing restarts, joins that are replaced, cancelled or abandoned between `ready` (or a failure) and connecting, Paste and Connect followed by Cancel before and just after `ready`, and logins refused by the server (`RefusingServer`) while the helper fails. Screenshots in `screenshots/`. |
+| `ui` (default) | Checks both buttons and what the join screen says about the text in its field and on the clipboard, creates a world, shares it, checks that neither screen draws or narrates the hidden part of an invitation, checks the guest list and the guest's connection line with made-up guests, stops sharing, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and a host that is offline. With the world still open it runs the permanent-code steps (`PermanentCodeSmoke`): the same code on every share, Reset Code, an identity that is damaged, in use by a second helper or on a retired relay region, and a world ID that is not a file; after the world is left, the saved worlds screen with no, one and many entries. Except on Windows it then runs shell scripts in place of the helper (`FakeHelpers`) for cases the real helper cannot be made to produce on cue: a helper that cannot be launched, a helper that dies just before sharing restarts, joins that are replaced, cancelled or abandoned between `ready` (or a failure) and connecting, Paste and Connect followed by Cancel before and just after `ready`, and logins refused by the server (`RefusingServer`) while the helper fails. Screenshots in `screenshots/`. |
 | `host` | Shares a world, writes the invitation to `$MCLINK_SMOKE_DIR`, waits for a second player, checks that the share screen lists it by name with a path and latency, kicks them, waits for them to join again and for a round trip measured to them since, and presses Stop Sharing while they are in the world. |
 | `join` | Reads that invitation, puts it on the clipboard, joins with Paste and Connect, checks it is in the host's world and that its pause menu shows its path and latency, checks that the kick is shown as Minecraft reports it and that the helper stops by itself, then joins again and checks that it leaves the world within 10 seconds of the host stopping and that the toast that says the host stopped sharing is up on the disconnect screen and still up two seconds later. For that round it keeps Minecraft from noticing the closed connection until the helper's reason has reached the mod, which is the order that used to lose the toast; `MCLINK_SMOKE_LEAVE_ORDER_TO_CHANCE=1` leaves the order to chance, and the log line `guest was out of the world` says which it was. |
 | `serve` | Shares a world until `$MCLINK_SMOKE_DIR/stop` appears. |
+| `restart` | Run twice with one `$MCLINK_SMOKE_DIR`: records a world's code, then checks a new game process shows the same one. |
+| `rehost` | Host for `rejoin`: shares, stops, shares again (same code), then resets the code. Needs an empty `$MCLINK_SMOKE_DIR`. |
+| `rejoin` | Guest for `rehost`: joins, saves the world, sees host-offline, reconnects from saved worlds, leaves at the reset with the host-stopped toast up on the disconnect screen, and is refused with the old code afterwards. With Simple Voice Chat installed on both sides, voice chat must connect on every visit, the one under the new code included. |
 
 ```sh
 # One client, no display:
@@ -165,24 +168,96 @@ fails with `trustAnchors parameter must be non-empty`.
 
 ## How the pieces talk
 
-The mod starts the helper as a child process: `mclink-helper host --target 127.0.0.1:<port>`
-or `mclink-helper join --invite <code>`. The helper writes one JSON object per line to
+The mod starts the helper as a child process:
+`mclink-helper host --target 127.0.0.1:<port> --world <world folder> --identities <gameDir>/meerkat/identities`,
+`mclink-helper join`, or `mclink-helper reset --world <world folder> --identities <dir>`.
+The helper writes one JSON object per line to
 stdout, and nothing else. Diagnostics go to stderr, which the mod copies into the game log
 at INFO. So stderr carries only the helper's own messages, which must never name a node
 key, an invitation or a network endpoint. Tailcat's own logging names all three and is
 discarded unless the helper's environment has `MCLINK_HELPER_VERBOSE=1`
 (`cmd/mclink-helper/logging.go`). The message of an `error` event reaches the game log
 too and follows the same rule. A dial error carries the address that was dialled, and the
-host's virtual address embeds part of its key, so `host_unreachable` reports a failed dial
-through `dialCause`, which keeps the cause and drops the address. Current events:
+host's virtual address embeds part of its key, so `host_unreachable` and `host_offline`
+report a failed dial through `dialCause`, which keeps the cause and drops the address. A
+guest's helper does not name the relay region either, in a message or on stderr: the
+region's number is part of the invitation. Current events:
 
 | Event | Fields |
 | --- | --- |
-| `ready` | `mode` (`host` or `join`), and `invite` for a host or a loopback `address` for a joiner |
+| `ready` | `mode` (`host`, `join` or `reset`), and `invite` for a host or a loopback `address` for a joiner |
 | `error` | `code`, `message` |
 | `stopped` | none |
 | `status` | `mode`, then the connection quality described below |
 | `udp` | `mode`, then the UDP ports carried, described under "Voice chat and other UDP" |
+
+`join` reads the invitation from the first line of stdin, so that it never appears on a
+command line, which every local user can read. `join --invite <code>` still works for
+running the helper by hand and in the helper's own tests; the mod never passes it. In the
+mod, `HelperSessions.start(arguments, input)` writes that line once the process is up, and
+`ScreenState.join` is the one place that starts a join. Stdin is read through one buffered
+reader (`input` in `stdin.go`): what follows the invitation, and all of a host's input,
+goes to `readCommands` (see "Voice chat and other UDP"), and the end of input stops the
+helper in either case. `HelperProcess` also removes every `TS_DEBUG_*` variable from the helper's
+environment, because some of those make the Tailscale libraries log keys and the
+invitation.
+
+A world keeps one invitation because the helper stores its node key, session secret and
+relay region number (`helper/internal/identity`). The world folder holds only
+`meerkat/world-id`, 32 lowercase hexadecimal digits that are no secret; the identity is
+`<identities>/<id>.json` and records the world folder it belongs to. `Store.Claim` decides
+what a world gets: its own identity if the recorded folder is this one, the same identity
+if the recorded folder is gone (a moved world), and a new ID and identity if the recorded
+folder still exists with that ID (a copy). An ID is checked before any path is built from
+it, and one that fails the check is replaced. The helper never moves a stored identity to
+another relay region and never replaces an identity file whose contents it cannot use
+(`identity_corrupt`, which `reset` clears). An identity that is a link, has a second hard
+link or is otherwise not a plain file is not read at all and is `identity_io`: its contents
+may be another world's identity, so `reset` must not delete it.
+
+The store keeps three outcomes apart everywhere, and new code must too. Definitely absent
+(the file is not listed in a folder that could be read): a world without an ID gets one, an
+identity whose world folder is gone is adopted. Present with invalid content: a world ID is
+replaced, an identity is `identity_corrupt` and untouched. Anything else (permission
+denied, an I/O error, a missing parent of the recorded world folder, a link, pipe or
+hard-linked file where a plain one belongs) is `identity_io`: nothing is adopted, replaced
+or deleted, and `reset` fails unless it deleted the identity of the ID it read under the
+store lock. Files are opened relative to an open folder (`os.Root`, `dir.go`), after an
+`Lstat` and with a check that the opened file is the one that was looked at, is regular
+and has one link; `<world>/meerkat`, `<game>/meerkat` and the identities folder must be
+folders, not links (`Store.open` walks down from the game directory; `SavedWorlds` checks
+`<game>/meerkat` the same way before it reads or writes).
+The one exception to the missing-parent rule is a game directory moved as a whole
+(`moved.go`): the identity also records the world's place inside the game directory
+(`world_place`, as in `saves/New World`), and a world in that place below the store's own
+game directory, reached through plain folders only, is the owner.
+
+Everything that touches identities is in the helper, not in Java, so that one kind of file
+lock covers it: Java's file locks and Go's do not exclude each other on Linux.
+`<identities>/.lock` is held while a world is matched to an identity, and
+`<id>.json.lock`, the lease, is held for as long as a helper hosts with that identity.
+Lock files are never deleted, by `reset` or anything else: a helper that has opened one and
+is about to lock it must end up with the file the next helper opens. A
+second helper that wants a leased identity fails with `identity_in_use`, whether it wants
+to host or to reset. `reset` deletes the identity, keeps the world ID and answers
+`{"type":"ready","mode":"reset"}`; the mod stops its own helper before running it
+(`ResetCode`). `host --identity <file>` uses one file directly, with the same lease, for
+running the helper by hand; without any of these flags the session is new on every run
+(`newHostSession` in `permanent.go`). The identity stores the region's number only, and the
+region's servers come from the relay map each time, as they do for a guest. The identity
+package only keeps the values on disk; what they mean (secret to key, number to servers)
+stays in `permanent.go` and `address.go`.
+
+Files with secrets (`identity.Save` in Go, `PrivateFiles` in Java) are created with their
+final permissions before a secret is written, never opened through a link, and tightened on
+load. The Windows halves (`restrict_windows.go`, the ACL branch of `PrivateFiles`) are only
+compiled, vetted and unit-tested against a simulated file system here; nothing runs them
+on Windows.
+
+A joiner reports within `joinReadyBudget` (15 seconds: five for the relay map, ten for the
+host to answer, with the relay probe running alongside). Keep that under
+`ScreenState`'s startup timeout of 20 seconds, so a guest gets the specific error and not
+the mod's "took too long"; `join_timing_test.go` holds the slowest path to it.
 
 The helper exits when its stdin closes, which is how the mod stops it and how it dies with
 the game. Nothing else stops it short of an interrupt or TERM: SIGPIPE is ignored on Unix
@@ -384,8 +459,10 @@ is `{"type":"udp","ports":[...],"voice":P}`, which replaces the UDP ports a host
 it when Simple Voice Chat's port appears or changes (`VoiceChatDetector`,
 `UdpForwarding`). A line that is not a valid command, or is longer than 1024 bytes, is
 logged and skipped, and the commands after it still work. One reader (`readCommands`)
-owns stdin: a new command is another case there, never a second reader, and the end of
-its input is what stops the helper. The `--udp PORT[=TARGET],...`
+owns the commands: a new command is another case there, never a second reader, and the
+end of its input is what stops the helper. A joiner's invitation is the one line read
+before it, through the same buffer (`input` in `stdin.go`), so a command written straight
+after the invitation is not lost. The `--udp PORT[=TARGET],...`
 flag sets ports that are always carried, and `=TARGET` relays to a different loopback port
 on the host, which only tests use.
 
@@ -486,9 +563,15 @@ else; the raw `message` is logged once, by `Notices`, on a `Meerkat failed (<cod
 | `invalid_invite` | helper | The invitation cannot be decoded, or names a relay region that the current relay map does not have. |
 | `unsupported_invite` | helper | The text is an intact invitation of another format version. |
 | `derp_unreachable` | helper | Host: the Tailcat server could not start (relay list or relay choice failed). Joiner: the relay map has no usable relay for the host's region. |
+| `host_offline` | helper, joiner | The host did not answer through the relay within ten seconds. Sent **before** `ready`, so Minecraft is never pointed at a host that is not there. |
 | `host_unreachable` | helper, joiner | A dial through the tunnel failed. Sent **after** `ready`. |
 | `udp_unavailable` | helper | In a `udp` event, never an `error`: the session goes on without voice chat. A guest with Simple Voice Chat gets a notice; a host's share screen says the port could not be served. |
 | `host_stopped` | helper, joiner | The host said on the latency stream that it is stopping. Sent **after** `ready`, once the helper has closed the game's connection; the helper then exits. |
+| `relay_unreachable` | helper, host | The relay map lists the identity's relay region, but the region does not answer or its entry has no relay a guest would accept; stderr says which. |
+| `relay_retired` | helper, host | The relay map no longer lists the identity's region, so its code cannot work again. |
+| `identity_corrupt` | helper, host | The identity file does not hold a usable identity. It is left as it is; `reset` clears it. |
+| `identity_io` | helper, host and reset | What is stored for the world could not be established or written. The message says whether reading, storing or deleting failed and names no path; the path goes to stderr. |
+| `identity_in_use` | helper, host and reset | Another helper holds the identity's lease. |
 | `helper_failed` | helper, mod | Anything else, including an exception that has no code. |
 | `unexpected_exit` | mod | The helper process ended without being asked to. |
 | `startup_timeout` | mod | No `ready` within 20 seconds. |
@@ -604,6 +687,9 @@ when no other program takes it, so this works under a bare Xvfb display and on C
 - Every change comes with tests: Go tests for helper logic, JUnit for Java logic, and a
   `SmokeTest` step for anything a player can see or click. Run the two-client test for
   anything that touches the connection.
+- JUnit tests that need a Windows-like file system use Jimfs, a test-only dependency. The
+  test task sets `TS_DEBUG_MCLINK_TEST` so a test can see that the helper's environment
+  does not inherit it.
 - Put new logic in new files and keep edits to `ShareScreen`, `JoinRemoteScreen`,
   `ScreenState`, `HelperEvent`, `SmokeTest`, `en_us.json` and `main.go` small. Several
   changes usually touch those at once.
