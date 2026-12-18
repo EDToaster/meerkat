@@ -829,7 +829,7 @@ final class PermanentCodeSmoke {
             return true;
         });
         test.step("the join screen is opened for the new code", () -> {
-            button(client.screen, text("gui.back")).onPress();
+            click(client.screen, text("mclink.saved.back"));
             check(client.screen instanceof JoinRemoteScreen, "Back returns to the join screen");
             return true;
         });
