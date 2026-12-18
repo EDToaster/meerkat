@@ -40,6 +40,7 @@ public final class HelperSessions implements AutoCloseable {
     private final Duration startupTimeout;
     private final Queue<Ended> ended = new ConcurrentLinkedQueue<>();
     private final ConnectionMonitor connections = new ConnectionMonitor();
+    private final UdpMonitor udp = new UdpMonitor();
     private Attempt current;
 
     public HelperSessions(Launcher launcher, Duration startupTimeout) {
@@ -51,6 +52,7 @@ public final class HelperSessions implements AutoCloseable {
     public synchronized Attempt start(List<String> arguments) throws IOException {
         stop();
         connections.clear();
+        udp.clear();
         Attempt attempt = new Attempt();
         current = attempt;
         try {
@@ -91,6 +93,21 @@ public final class HelperSessions implements AutoCloseable {
      */
     public ConnectionMonitor connections() { return connections; }
 
+    /**
+     * What the current attempt's helper last reported about the UDP ports it carries. It is
+     * empty from the moment that attempt is stopped, fails or is replaced.
+     */
+    public UdpMonitor udp() { return udp; }
+
+    /**
+     * Writes one command line to the helper of {@code session}, which is a
+     * {@link UdpMonitor.View#session()}, if that is still the attempt running now. Returns
+     * whether the line was written.
+     */
+    public synchronized boolean send(Object session, String line) {
+        return session != null && current == session && current.process.send(line);
+    }
+
     /** Whether {@code attempt} is the one running now, rather than stopped, failed or replaced. */
     public synchronized boolean isCurrent(Attempt attempt) {
         return attempt != null && current == attempt;
@@ -112,6 +129,7 @@ public final class HelperSessions implements AutoCloseable {
     private void end(Attempt attempt) {
         current = null;
         connections.clear();
+        udp.clear();
         attempt.process.close();
     }
 
@@ -121,6 +139,7 @@ public final class HelperSessions implements AutoCloseable {
                 // Like a failure, a report from an attempt that is no longer running is dropped.
                 if (current == attempt) {
                     connections.accept(event);
+                    udp.accept(attempt, event);
                 }
             }
             return;

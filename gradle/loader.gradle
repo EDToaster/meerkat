@@ -89,7 +89,9 @@ tasks.register('verifyJar') {
              'Platform', 'ScreenState', 'ShareScreen', 'mixin/IntegratedServerAccessor',
              'CopyFeedback', 'InviteCode', 'InviteFeedback', 'InviteField', 'LegacyInvite',
              'ConnectionLabel', 'ConnectionMonitor', 'ConnectionStatus', 'GuestListWidget', 'GuestNames',
-             'GuestWindow', 'QualityText'].each {
+             'GuestWindow', 'QualityText',
+             'UdpEvent', 'UdpForwarding', 'UdpMonitor', 'UdpNotices', 'UdpSettings', 'UdpStatus',
+             'VoiceChatDetector'].each {
                 expect names.contains("com/tailscale/mclink/${it}.class".toString()), "missing common class ${it}"
             }
             expect names.any { it.startsWith("com/tailscale/mclink/${project.name}/") && it.endsWith('.class') },

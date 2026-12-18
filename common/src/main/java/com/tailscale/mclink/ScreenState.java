@@ -24,6 +24,7 @@ public final class ScreenState implements AutoCloseable {
 
     private final LoaderPlatform platform;
     private final HelperSessions sessions;
+    private final UdpForwarding udp;
     private Hosting hosting;
     private JoinWatch joining;
 
@@ -31,7 +32,11 @@ public final class ScreenState implements AutoCloseable {
         this.platform = platform;
         this.sessions = new HelperSessions(
                 (arguments, events) -> HelperProcess.start(platform, arguments, events), STARTUP_TIMEOUT);
+        this.udp = new UdpForwarding(platform, sessions);
     }
+
+    /** Voice chat and other UDP traffic carried alongside the current session. */
+    public UdpForwarding udp() { return udp; }
 
     /**
      * Shares the open world and completes with its invitation. While the world is already
@@ -134,6 +139,7 @@ public final class ScreenState implements AutoCloseable {
         if (joining != null && joining.tick(client, joinEnded)) {
             endJoin(client);
         }
+        udp.tick(client);
     }
 
     public void stop() {

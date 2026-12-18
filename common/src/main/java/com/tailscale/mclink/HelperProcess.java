@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -62,6 +63,24 @@ public final class HelperProcess implements AutoCloseable {
             throw new HelperFailure(ErrorMessages.START_FAILED, "could not start the helper: " + e, e);
         }
         return new HelperProcess(process, events);
+    }
+
+    /**
+     * Writes one command line to the helper's input. Returns false if the helper is closing or
+     * gone, which callers can ignore: there is then nothing left to command.
+     */
+    public synchronized boolean send(String line) {
+        if (closing.get()) {
+            return false;
+        }
+        try {
+            OutputStream input = process.getOutputStream();
+            input.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+            input.flush();
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     public CompletableFuture<HelperEvent> ready(Duration timeout) {
