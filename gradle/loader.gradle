@@ -94,6 +94,9 @@ tasks.register('verifyJar') {
              'VoiceChatDetector'].each {
                 expect names.contains("com/tailscale/mclink/${it}.class".toString()), "missing common class ${it}"
             }
+            ['ResetCode', 'SaveWorldPrompt', 'SavedWorldNameScreen', 'SavedWorlds', 'SavedWorldsScreen', 'WorldIdentity'].each {
+                expect names.contains("com/tailscale/mclink/${it}.class".toString()), "missing common class ${it}"
+            }
             expect names.any { it.startsWith("com/tailscale/mclink/${project.name}/") && it.endsWith('.class') },
                     "missing the ${project.name} entrypoint"
             expect !names.any { it.startsWith('com/tailscale/mclink/smoke/') }, 'contains smoke test classes'
@@ -133,7 +136,7 @@ tasks.named('check') { dependsOn 'verifyJar' }
 
 // ---- In-game smoke test -----------------------------------------------------------------
 
-// MCLINK_SMOKE=ui|host|join|serve selects what the runSmoke run does; see SmokeTest.
+// MCLINK_SMOKE=ui|host|join|serve|restart|rehost|rejoin selects what the runSmoke run does; see SmokeTest.
 ext.smokeRole = System.getenv('MCLINK_SMOKE') ?: 'ui'
 ext.smokeDirectory = "run-smoke-${smokeRole}".toString()
 ext.smokeArguments = ['--username', "Smoke${smokeRole.capitalize()}".toString(), '--width', '854', '--height', '480']

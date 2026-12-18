@@ -12,6 +12,7 @@ import net.minecraft.util.HttpUtil;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
@@ -27,6 +28,7 @@ public final class ScreenState implements AutoCloseable {
     private final UdpForwarding udp;
     private Hosting hosting;
     private JoinWatch joining;
+    private String joinInvite;
 
     public ScreenState(LoaderPlatform platform) {
         this.platform = platform;
@@ -85,7 +87,9 @@ public final class ScreenState implements AutoCloseable {
         }
         HelperSessions.Attempt attempt;
         try {
-            attempt = sessions.start(List.of("host", "--target", "127.0.0.1:" + port));
+            List<String> arguments = new ArrayList<>(List.of("host", "--target", "127.0.0.1:" + port));
+            arguments.addAll(WorldIdentity.hostArguments(platform, server));
+            attempt = sessions.start(arguments);
         } catch (IOException | RuntimeException e) {
             if (overridden) server.setUsesAuthentication(onlineMode);
             return CompletableFuture.failedFuture(e);
@@ -104,10 +108,12 @@ public final class ScreenState implements AutoCloseable {
         endJoin(client);
         HelperSessions.Attempt attempt;
         try {
-            attempt = sessions.start(List.of("join", "--invite", invitation.trim()));
+            // The invitation goes to the helper's input and never onto its command line.
+            attempt = sessions.start(List.of("join"), invitation.trim());
         } catch (IOException | RuntimeException e) {
             return CompletableFuture.failedFuture(e);
         }
+        joinInvite = invitation.trim();
         CompletableFuture<Void> connecting = new CompletableFuture<>();
         JoinWatch watch = new JoinWatch(attempt, parent, connecting);
         joining = watch;
@@ -153,6 +159,11 @@ public final class ScreenState implements AutoCloseable {
         return sessions.current() != null;
     }
 
+    /** The invitation this client is joining or has joined with, or null when there is no such join. */
+    public String joinedInvite() {
+        return joinInvite;
+    }
+
     /** The running helper's role and connection quality, for the screens to draw. */
     public ConnectionMonitor connections() {
         return sessions.connections();
@@ -180,6 +191,7 @@ public final class ScreenState implements AutoCloseable {
         sessions.stop(ended.attempt());
         deliverFailures(client);
         joining = null;
+        joinInvite = null;
         ended.settle(client);
     }
 

@@ -121,7 +121,8 @@ final class JoinWatch {
             return ++disconnectedTicks >= DISCONNECT_GRACE_TICKS;
         }
         // The player has left the screens of this join without Minecraft entering a world.
-        return !(client.screen instanceof JoinRemoteScreen || (connecting != null && client.screen == connecting));
+        return !(client.screen instanceof JoinRemoteScreen || client.screen instanceof SavedWorldsScreen
+                || (connecting != null && client.screen == connecting));
     }
 
     /** Shows a failure on Minecraft's disconnect screen if it belongs there, and says whether the wait for that screen is over. */

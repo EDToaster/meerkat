@@ -22,6 +22,7 @@ public final class JoinRemoteScreen extends Screen {
     private EditBox invite;
     private Button connect;
     private Button paste;
+    private Button saved;
     private String entered = "";
     private InviteCode.Check checked = InviteCode.check("");
     private InviteFeedback feedback = InviteFeedback.typed(checked);
@@ -56,6 +57,10 @@ public final class JoinRemoteScreen extends Screen {
         connect.active = false;
         addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> onClose())
                 .bounds(width / 2 + 78, height / 2 + 26, 72, 20).build());
+        saved = addRenderableWidget(Button.builder(Component.translatable("mclink.saved.open", McLinkClient.savedWorlds().list().size()),
+                        b -> minecraft.setScreen(new SavedWorldsScreen(this)))
+                // Below the status, which starts 52 below the middle and may take three lines.
+                .bounds(width / 2 - 150, height / 2 + 90, 300, 20).build());
         setInitialFocus(invite);
         invite.setValue(text);
         feedback = shown;
@@ -139,6 +144,7 @@ public final class JoinRemoteScreen extends Screen {
         connecting = value;
         invite.setEditable(!value);
         paste.active = !value;
+        saved.active = !value;
         connect.active = checked.valid() && !value;
     }
 

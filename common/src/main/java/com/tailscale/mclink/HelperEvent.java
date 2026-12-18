@@ -9,6 +9,7 @@ import java.util.Set;
 public record HelperEvent(String type, String mode, String invite, String address, String code, String message,
                           ConnectionStatus status, UdpEvent udp) {
     private static final Set<String> TYPES = Set.of("ready", "error", "stopped", "status", "udp");
+    private static final Set<String> MODES = Set.of("host", "join", "reset");
     private static final Set<String> FIELDS = Set.of("type", "mode", "invite", "address", "code", "message",
             "path", "relay", "latency_ms", "peers", "ports", "busy", "voice");
 
@@ -37,7 +38,7 @@ public record HelperEvent(String type, String mode, String invite, String addres
                     optional(o, "address"), optional(o, "code"), optional(o, "message"),
                     type.equals("status") ? ConnectionStatus.parse(o) : null,
                     type.equals("udp") ? UdpEvent.parse(o) : null);
-            if (type.equals("ready") && !("host".equals(e.mode) ^ "join".equals(e.mode))) {
+            if (type.equals("ready") && (e.mode == null || !MODES.contains(e.mode))) {
                 throw new IOException("invalid ready mode");
             }
             if (type.equals("ready") && "host".equals(e.mode) && e.invite == null) {

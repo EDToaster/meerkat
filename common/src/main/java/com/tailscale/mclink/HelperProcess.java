@@ -12,6 +12,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -56,9 +58,11 @@ public final class HelperProcess implements AutoCloseable {
         List<String> command = new ArrayList<>();
         command.add(executable.toString());
         command.addAll(arguments);
+        ProcessBuilder builder = new ProcessBuilder(command);
+        removeDebugSwitches(builder.environment());
         Process process;
         try {
-            process = new ProcessBuilder(command).start();
+            process = builder.start();
         } catch (IOException | RuntimeException e) {
             throw new HelperFailure(ErrorMessages.START_FAILED, "could not start the helper: " + e, e);
         }
@@ -66,8 +70,20 @@ public final class HelperProcess implements AutoCloseable {
     }
 
     /**
-     * Writes one command line to the helper's input. Returns false if the helper is closing or
-     * gone, which callers can ignore: there is then nothing left to command.
+     * Removes the networking library's debug switches from a helper's environment. The
+     * library reads them from variables whose names start with TS_DEBUG_, and some of them
+     * make it log keys or packets, which would put a world's secrets into the game's log.
+     */
+    static void removeDebugSwitches(Map<String, String> environment) {
+        environment.keySet().removeIf(name -> name.toUpperCase(Locale.ROOT).startsWith("TS_DEBUG_"));
+    }
+
+    /**
+     * Writes one line to the helper's input: a command, or the invitation, which is given
+     * this way because a command line can be read by every user on this machine and a
+     * permanent invitation stays valid for a long time. Returns false if the helper is
+     * closing or gone, which callers can ignore: there is then nothing left to command, and
+     * its exit is reported through {@link #ready}.
      */
     public synchronized boolean send(String line) {
         if (closing.get()) {

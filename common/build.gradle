@@ -26,6 +26,8 @@ dependencies {
     smokeCompileOnly 'org.spongepowered:mixin:0.8.5'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    // An in-memory file system that can stand in for a Windows one, with access control lists.
+    testImplementation 'com.google.jimfs:jimfs:1.3.0'
 }
 
 test {
@@ -37,6 +39,8 @@ test {
     def inviteVectors = rootProject.file('helper/internal/invite/testdata/vectors.json')
     inputs.file(inviteVectors).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty 'mclink.inviteVectors', inviteVectors.absolutePath
+    // A debug switch of the helper's networking library, which the mod must not pass on.
+    environment 'TS_DEBUG_MCLINK_TEST', 'set-by-the-build'
 }
 
 // The unit tests check the packaged helpers and run the one for this machine.

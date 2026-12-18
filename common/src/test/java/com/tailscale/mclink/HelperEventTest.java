@@ -8,6 +8,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class HelperEventTest {
     @Test void parsesHostReady() throws Exception { assertEquals("mcl1_x", HelperEvent.parse("{\"type\":\"ready\",\"mode\":\"host\",\"invite\":\"mcl1_x\"}").invite()); }
     @Test void rejectsUnknownFields() { assertThrows(IOException.class, () -> HelperEvent.parse("{\"type\":\"stopped\",\"extra\":1}")); }
+    @Test void parsesResetReady() throws Exception { assertEquals("reset", HelperEvent.parse("{\"type\":\"ready\",\"mode\":\"reset\"}").mode()); }
+    @Test void rejectsReadyWithoutAKnownMode() {
+        assertThrows(IOException.class, () -> HelperEvent.parse("{\"type\":\"ready\"}"));
+        assertThrows(IOException.class, () -> HelperEvent.parse("{\"type\":\"ready\",\"mode\":\"other\"}"));
+    }
     @Test void rejectsNonLoopbackJoin() { assertThrows(IOException.class, () -> HelperEvent.parse("{\"type\":\"ready\",\"mode\":\"join\",\"address\":\"0.0.0.0:1\"}")); }
     @Test void rejectsMalformed() { assertThrows(IOException.class, () -> HelperEvent.parse("not json")); }
 

@@ -40,12 +40,16 @@ public final class ShareScreen extends Screen {
                 copied.copied();
                 b.setMessage(copied.buttonLabel());
             }
-        }).bounds(width / 2 - 102, height / 2 + 34, 100, 20).build());
+        }).bounds(width / 2 - 154, height / 2 + 34, 100, 20).build());
         copy.active = invite != null;
         addRenderableWidget(Button.builder(Component.translatable("mclink.stop"), b -> {
             McLinkClient.state().stop();
             onClose();
-        }).bounds(width / 2 + 2, height / 2 + 34, 100, 20).build());
+        }).bounds(width / 2 - 50, height / 2 + 34, 100, 20).build());
+        // In the same row as the other two, so the guest list keeps the room below the buttons.
+        addRenderableWidget(Button.builder(Component.translatable("mclink.reset_code"),
+                        b -> minecraft.setScreen(ResetCode.confirm(minecraft, this, parent)))
+                .bounds(width / 2 + 54, height / 2 + 34, 100, 20).build());
         addRenderableWidget(GuestListWidget.below(this));
         if (!started) {
             started = true;
@@ -87,6 +91,11 @@ public final class ShareScreen extends Screen {
         Notices.drawCentered(graphics, font, status, width / 2, height / 2 - 34, width - 40, 0xdddddd);
         if (invite != null) {
             graphics.drawCenteredString(font, preview(), width / 2, height / 2 - 8, 0xaaaaaa);
+            if (!copied.showing()) {
+                // The copy confirmation takes this line while it is shown.
+                graphics.drawCenteredString(font, Component.translatable("mclink.permanent_code"),
+                        width / 2, height / 2 + 12, 0x808080);
+            }
         }
         if (copied.showing()) {
             graphics.drawCenteredString(font, copied.hint(), width / 2, height / 2 + 12, 0x55ff55);
