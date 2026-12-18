@@ -4,8 +4,7 @@
 > Meerkat is not an officially supported Tailscale product. It is a fork of
 > [`tailcat-for-minecraft`](https://github.com/tailscale/tailcat-for-minecraft),
 > which [@muradakh](https://github.com/muradakh) built at Tailscale as a demo
-> of [Tailcat](https://github.com/tailscale/tailcat). Thank you to Murad for
-> permission to redistribute this mod.
+> of [Tailcat](https://github.com/tailscale/tailcat).
 
 A Minecraft 1.21.1 client mod for Fabric and NeoForge that shares an integrated Minecraft world through
 [Tailcat](https://github.com/tailscale/tailcat)'s
