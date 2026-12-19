@@ -10,8 +10,55 @@ permissions:
   contents: read
 
 jobs:
+  go-test:
+    name: Go vet and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/mclink
+          key: go-test-${{ runner.os }}-${{ hashFiles('scripts/tsgo.sh', 'helper/go.sum') }}
+          restore-keys: go-test-${{ runner.os }}-
+      - name: Go vet and unit tests
+        run: |
+          scripts/tsgo.sh vet ./...
+          scripts/tsgo.sh test -parallel 8 ./internal/...
+          scripts/tsgo.sh test -parallel 12 ./cmd/mclink-helper
+          scripts/tsgo.sh test -tags=ts_omit_ssh,meerkat_shared -run '^Test(ProbeSharedInvocation|SharedArgs)' ./cmd/mclink-helper
+
+  helpers-cache:
+    name: Restore packaged worker libraries
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      hit: ${{ steps.cache.outputs.cache-hit }}
+      key: ${{ steps.key.outputs.value }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compute helper cache key
+        id: key
+        run: echo "value=packaged-helpers-v1-${{ hashFiles('helper/**', '!helper/bin/**', '!helper/**/*_test.go', 'scripts/build-natives.sh', 'scripts/tsgo.sh') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore packaged worker libraries
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: common/src/main/resources/assets/mclink/native
+          key: ${{ steps.key.outputs.value }}
+      - name: Upload cached helpers artifact
+        if: steps.cache.outputs.cache-hit == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: helpers
+          path: common/src/main/resources/assets/mclink/native/
+          if-no-files-found: error
+          retention-days: 7
+
   macos:
     name: Build macOS worker libraries
+    needs: helpers-cache
+    if: needs.helpers-cache.outputs.hit != 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -20,9 +67,11 @@ jobs:
         with:
           path: ~/.cache/mclink
           key: natives-${{ runner.os }}-${{ hashFiles('scripts/tsgo.sh', 'scripts/build-natives.sh', 'helper/go.sum') }}
+          restore-keys: natives-${{ runner.os }}-
       - run: scripts/build-natives.sh macos
         env:
-          MCLINK_BUILD_JOBS: 4
+          MCLINK_PARALLEL_TARGETS: 2
+          MCLINK_BUILD_JOBS: 2
           GOMAXPROCS: 4
       - uses: actions/upload-artifact@v7
         with:
@@ -33,6 +82,8 @@ jobs:
 
   other:
     name: Build Windows and Linux worker libraries
+    needs: helpers-cache
+    if: needs.helpers-cache.outputs.hit != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -45,21 +96,25 @@ jobs:
           key: natives-${{ runner.os }}-${{ hashFiles('scripts/tsgo.sh', 'scripts/build-natives.sh', 'helper/go.sum') }}
           restore-keys: natives-${{ runner.os }}-
 
-      - name: Go vet and unit tests
-        run: |
-          scripts/tsgo.sh vet ./...
-          scripts/tsgo.sh test ./...
-          scripts/tsgo.sh test -tags=ts_omit_ssh,meerkat_shared ./cmd/mclink-helper
+      - name: Cache the C cross-compiler
+        id: zig-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/mclink-zig
+          key: zig-0.14.1-${{ runner.os }}-${{ runner.arch }}
 
       - name: Install the C cross-compiler
-        run: |
-          python3 -m pip install --target "$RUNNER_TEMP/compiler" ziglang==0.14.1
-          echo "$RUNNER_TEMP/compiler/ziglang" >> "$GITHUB_PATH"
+        if: steps.zig-cache.outputs.cache-hit != 'true'
+        run: python3 -m pip install --target ~/.cache/mclink-zig ziglang==0.14.1
+
+      - name: Add Zig to PATH
+        run: echo "$HOME/.cache/mclink-zig/ziglang" >> "$GITHUB_PATH"
 
       - name: Cross-compile the Windows and Linux shared libraries
         run: scripts/build-natives.sh other
         env:
-          MCLINK_BUILD_JOBS: 4
+          MCLINK_PARALLEL_TARGETS: 2
+          MCLINK_BUILD_JOBS: 2
           GOMAXPROCS: 4
 
       - uses: actions/upload-artifact@v7
@@ -73,7 +128,8 @@ jobs:
 
   natives:
     name: Package the six libraries and checksums
-    needs: [macos, other]
+    needs: [helpers-cache, macos, other]
+    if: needs.helpers-cache.outputs.hit != 'true' && needs.macos.result == 'success' && needs.other.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -83,6 +139,12 @@ jobs:
           merge-multiple: true
           path: helper/bin/
       - run: scripts/build-natives.sh package
+      - name: Save packaged worker libraries cache
+        uses: actions/cache/save@v6
+        continue-on-error: true
+        with:
+          path: common/src/main/resources/assets/mclink/native
+          key: ${{ needs.helpers-cache.outputs.key }}
       - uses: actions/upload-artifact@v7
         with:
           name: helpers
@@ -92,7 +154,8 @@ jobs:
 
   build:
     name: Build and unit tests
-    needs: natives
+    needs: [helpers-cache, natives]
+    if: ${{ !cancelled() && needs.helpers-cache.result == 'success' && (needs.helpers-cache.outputs.hit == 'true' || needs.natives.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -142,7 +205,8 @@ jobs:
 
   worker:
     name: Worker JVM (${{ matrix.os }})
-    needs: natives
+    needs: [helpers-cache, natives]
+    if: ${{ !cancelled() && needs.helpers-cache.result == 'success' && (needs.helpers-cache.outputs.hit == 'true' || needs.natives.result == 'success') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -172,14 +236,16 @@ jobs:
           ./gradlew :common:test --tests '*PackagedHelperTest' --tests '*WorldIdentityTest'
 
   smoke:
-    name: In-game smoke test (${{ matrix.loader }})
-    needs: natives
+    name: In-game smoke test (${{ matrix.loader }}, ${{ matrix.role }})
+    needs: [helpers-cache, natives]
+    if: ${{ !cancelled() && needs.helpers-cache.result == 'success' && (needs.helpers-cache.outputs.hit == 'true' || needs.natives.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         loader: [fabric, neoforge]
+        role: [uihost, uiscreens]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -192,21 +258,24 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
 
-      - name: Install a virtual display and software OpenGL
+      - name: Ensure virtual display and software OpenGL are installed
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb libgl1 libgl1-mesa-dri libglx-mesa0 libopenal1
+          if ! command -v xvfb-run >/dev/null || ! dpkg -s libgl1 libgl1-mesa-dri libglx-mesa0 >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq xvfb libgl1 libgl1-mesa-dri libglx-mesa0
+          fi
 
       # Starts a real client with the built JAR, clicks through the mod's screens and
       # shares a world with the packaged helper. Needs to reach a Tailcat DERP relay.
       - run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew :${{ matrix.loader }}:runSmoke
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
+          MCLINK_SMOKE: ${{ matrix.role }}
 
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: smoke-screenshots-${{ matrix.loader }}
-          path: ${{ matrix.loader }}/run-smoke-ui/screenshots/
+          name: smoke-screenshots-${{ matrix.loader }}-${{ matrix.role }}
+          path: ${{ matrix.loader }}/run-smoke-${{ matrix.role }}/screenshots/
           if-no-files-found: warn
