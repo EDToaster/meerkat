@@ -21,6 +21,8 @@ public final class McLinkClient {
     private static LoaderPlatform platform;
     private static ScreenState state;
     private static SavedWorlds savedWorlds;
+    private static HostSettings hostSettings;
+    private static final AutoShare autoShare = new AutoShare();
 
     private McLinkClient() {}
 
@@ -28,6 +30,7 @@ public final class McLinkClient {
         McLinkClient.platform = Objects.requireNonNull(platform);
         state = new ScreenState(platform);
         savedWorlds = new SavedWorlds(SavedWorlds.fileIn(platform.gameDirectory()));
+        hostSettings = new HostSettings(platform.gameDirectory());
     }
 
     public static LoaderPlatform platform() { return platform; }
@@ -35,6 +38,8 @@ public final class McLinkClient {
     public static ScreenState state() { return state; }
 
     public static SavedWorlds savedWorlds() { return savedWorlds; }
+
+    public static HostSettings hostSettings() { return hostSettings; }
 
     /** Call after a screen has been initialized. {@code addButton} must register the widget with that screen. */
     public static void afterScreenInit(Minecraft client, Screen screen, Consumer<AbstractWidget> addButton) {
@@ -52,6 +57,8 @@ public final class McLinkClient {
 
     public static void endClientTick(Minecraft client) {
         state.tick(client);
+        HostControls.tick(client);
+        autoShare.tick(client, state);
         SaveWorldPrompt.tick(client);
         SnapshotCapture.tick(client);
     }

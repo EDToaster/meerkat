@@ -46,9 +46,11 @@ selects the role and each role has its own game directory, `<loader>/run-smoke-<
 
 | Role | What it does |
 | --- | --- |
-| `ui` (default) | Checks both buttons and what the join screen says about the text in its field and on the clipboard, creates a world, shares it, checks that neither screen draws or narrates the hidden part of an invitation, checks the guest list and the guest's connection line with made-up guests, stops sharing, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and a host that is offline. With the world still open it runs the permanent-code steps (`PermanentCodeSmoke`): the same code on every share, Reset Code, an identity that is damaged, in use by a second helper or on a retired relay region, and a world ID that is not a file; after the world is left, the saved worlds screen with no, one and many entries, and Update Code after a real `host_offline` on a saved world. Before a world exists, `UpdateCodeSmoke` checks Update Code on the saved worlds screen (hidden code, the world's own code and another world's code refused, name and last-joined date kept) and the Update Code offer below a refused recent world on the join screen, that the field keeps the keyboard focus, that a click on the save button right after the screen opened is ignored, and that a refusal and its offer do not outlast the code they were about. A key that is held down cannot be produced in the game; `SubmitGuardTest` covers it. Except on Windows it then runs shell scripts in place of the helper (`FakeHelpers`) for cases the real helper cannot be made to produce on cue: a helper that cannot be launched, a helper that dies just before sharing restarts, joins that are replaced, cancelled or abandoned between `ready` (or a failure) and connecting, Paste and Connect followed by Cancel before and just after `ready`, and logins refused by the server (`RefusingServer`) while the helper fails. Screenshots in `screenshots/`. |
+| `ui` (default) | Checks both buttons and what the join screen says about the text in its field and on the clipboard, creates a world, shares it, checks that neither screen draws or narrates the hidden part of an invitation, checks the guest list and the guest's connection line with made-up guests, checks the Kick action of a guest's line (also after the guest list changed under a drawn frame) and the host settings screen, a change that cannot be saved, and asks the server whether players the settings turn away could log in (`HostControlsSmoke`), stops sharing, checks that a share with commands on gives the world back no commands and its own game mode when it stops, checks that reopening the share screen keeps the session (same invitation, same helper process), and checks the message for a refused invitation, a dead helper and a host that is offline. With the world still open it runs the permanent-code steps (`PermanentCodeSmoke`): the same code on every share, Reset Code, an identity that is damaged, in use by a second helper or on a retired relay region, and a world ID that is not a file; then turns Auto-share on, leaves the world, cuts the settings file short and checks that the world is then shared neither by itself nor from the share screen until Reset Settings, and that commands the host switches off in a world they opened to LAN with commands stay off when it is stopped and shared again, opens it again with the file intact and checks that it is shared by itself, once; after the world is left, the saved worlds screen with no, one and many entries, and Update Code after a real `host_offline` on a saved world. Before a world exists, `UpdateCodeSmoke` checks Update Code on the saved worlds screen (hidden code, the world's own code and another world's code refused, name and last-joined date kept) and the Update Code offer below a refused recent world on the join screen, that the field keeps the keyboard focus, that a click on the save button right after the screen opened is ignored, and that a refusal and its offer do not outlast the code they were about (`SubmitGuardTest` covers held keys), and `SnapshotSmoke` checks postcard photo loading (>64 KiB PNG), illustration fallback, and dynamic texture release on Forget. Except on Windows it then runs shell scripts in place of the helper (`FakeHelpers`) for cases the real helper cannot be made to produce on cue: a helper that cannot be launched, a helper that dies just before sharing restarts, joins that are replaced, cancelled or abandoned between `ready` (or a failure) and connecting, Paste and Connect followed by Cancel before and just after `ready`, and logins refused by the server (`RefusingServer`) while the helper fails. Screenshots in `screenshots/`. |
 | `host` | Shares a world, writes the invitation to `$MCLINK_SMOKE_DIR`, waits for a second player, checks that the share screen lists it by name with a path and latency, kicks them, waits for them to join again and for a round trip measured to them since, and presses Stop Sharing while they are in the world. |
 | `join` | Reads that invitation, puts it on the clipboard, joins with Paste and Connect, checks it is in the host's world and that its pause menu shows its path and latency, checks that the kick is shown as Minecraft reports it and that the helper stops by itself, then joins again and checks that it leaves the world within 10 seconds of the host stopping and that the toast that says the host stopped sharing is up on the disconnect screen and still up two seconds later. For that round it keeps Minecraft from noticing the closed connection until the helper's reason has reached the mod, which is the order that used to lose the toast; `MCLINK_SMOKE_LEAVE_ORDER_TO_CHANCE=1` leaves the order to chance, and the log line `guest was out of the world` says which it was. |
+| `controls` | Host for `visitor`: shares a world with the allowlist on and empty, Adventure for guests and room for two, waits for the visitor to be turned away, adds its name in the settings screen (in other letter case), checks that it gets in and plays in Adventure and that the server has no room for a third listed player, clicks Kick on the visitor's line and checks that the host is told. |
+| `visitor` | Guest for `controls`: is turned away with the allowlist's reason on Minecraft's disconnect screen, joins with the same invitation once it is listed, checks its game mode, and is shown the host's reason when it is kicked. Neither is reported as a Meerkat failure. |
 | `serve` | Shares a world until `$MCLINK_SMOKE_DIR/stop` appears. |
 | `restart` | Run twice with one `$MCLINK_SMOKE_DIR`: records a world's code, then checks a new game process shows the same one. |
 | `rehost` | Host for `rejoin`: shares, stops, shares again (same code), then resets the code. Needs an empty `$MCLINK_SMOKE_DIR`. |
@@ -67,7 +69,9 @@ MCLINK_SMOKE=join xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon :
 `$MCLINK_SMOKE_DIR` can be used again without being emptied, and the two clients can start
 in either order. A joiner deletes `invite.txt` and its own `join.ok` and `join.kicked` when
 it starts, and a `host` or `serve` run that is up writes its invitation again, so a joiner
-never reads the invitation of a world that is gone.
+never reads the invitation of a world that is gone. The `controls` and `visitor` pair is
+run the same way and uses files of its own (`controls-*.txt`, `visitor-*.txt`), each
+holding the invitation of the pair that wrote it.
 
 Sharing needs outbound access to a Tailcat DERP relay. Do not start a second Gradle build in
 a checkout where a game is already running through Gradle; use a second worktree. The
@@ -325,6 +329,70 @@ fails or is replaced. The monitor holds one immutable view that the helper's rea
 swaps and the render thread reads; `GuestListWidget` (share screen) and `ConnectionLabel`
 (a guest's pause menu) draw from it on every frame.
 
+### Host controls
+
+`HostSettings` keeps what a host chose for a world (game mode and commands for guests,
+player limit, auto-share, allowlist) in `<game>/meerkat/host-settings.json`, with the same
+care as `SavedWorlds`: plain folder and file only, bounded size, a lock file and an atomic
+replace. Unlike `SavedWorlds` it fails closed: a file that cannot be read (damaged, too
+big, not a plain file, an I/O error) makes `find` throw `UnreadableException`, which is
+never treated as "nothing chosen", because the file may hold an allowlist. Reading never
+moves or rewrites the file, and `save` refuses to write over one it cannot read. Only
+`reset()`, which the host asks for with **Reset Settings** on the share screen, sets the
+file aside as `host-settings.json.unreadable`. A world goes by its folder's place in
+the game directory (`saves/New World`), which exists before the first share, together with
+a stamp made from its seed, so a new world created under an old name starts from the
+defaults (unless it was given the same seed). Nothing is added to the world folder; `meerkat/world-id` stays the only file
+there. Settings equal to the defaults are not stored at all. The file holds player names
+and no invitation or key.
+
+`HostControls` joins the file to the open world. `OpenWorldSettings` reads the settings
+once per `IntegratedServer` and keeps them for as long as that world is open, so a share
+starts from one snapshot (`AutoShare` hands its own to `ScreenState.share`), and a change
+that could not be written down still holds when the settings screen is reopened or the
+world is shared again; it is dropped when the world is left. A failed read is not kept.
+A change is held as chosen even when it equals the defaults (which the file keeps by
+keeping nothing): "nothing chosen" shares a world the host opened to LAN as it was opened,
+and would hand back commands the host had just switched off.
+When the settings cannot be read, `AutoShare` shares nothing and shows the
+`host_settings_unreadable` failure toast once, and `ScreenState.share` fails with the same
+code before anything is opened; `ShareScreen` then offers Reset Settings in place of
+Settings.
+
+`HostAccess` holds the rules of the one server Meerkat is sharing; `HostSessions` (no
+Minecraft types beyond `GameType`, so it is unit tested) keeps the order. Each host attempt
+is a session with its own number, held as one immutable value behind an atomic reference:
+the login check reads it on the server thread, the screens replace it on the render
+thread. `ScreenState.startSharing` begins the session, which records what the world gave
+LAN players before (game mode and commands; no commands and the world's own mode for a
+world Meerkat opens itself) and puts the rules in place, and only then calls
+`publishServer`. Work queued for the server thread carries the session's number and does
+nothing once that session is over. Every end (`forgetHosting`: Stop Sharing, a helper that
+never started or died, a publish that failed) restores the recorded game mode and commands
+on the server thread and only then lets the rules go, because Minecraft cannot close a
+world to LAN again. After that the world behaves as Minecraft does for one that is open to
+LAN. `PlayerListMixin` is the only hook and keeps no state: `canPlayerLogin` asks
+`HostAccess.loginDenial` first (owner always in, then the allowlist, then the limit),
+`canBypassPlayerLimit` is true while hosting so that the integrated server's fixed limit of
+8 does not cut a higher one short, and `getMaxPlayers` reports the host's limit. The game
+mode is applied through `IntegratedServer.publishedGameType` (what Minecraft itself uses
+for a LAN world), not `setDefaultGameType`, which would be saved with the world; guests
+who are in the world change mode only when the mode for guests changed, and the host
+never does. The reasons a player is given use `translatableWithFallback`, because a
+player who came in over the LAN may not have the mod. Changing the allowlist or the limit
+never removes a player who is already in; Kick does that.
+
+`AutoShare` runs from `McLinkClient.endClientTick`. It looks at each integrated server
+once, when the host's player is in the world, and never again for that server, so Stop
+Sharing is final until the world is next opened. `HostNotice` is the toast for things that
+went as asked (shared automatically, kicked a guest). It is not one of `Notices`, whose
+`lastToast` the tests read as "a failure was reported".
+
+Kick (`GuestNames.kick`) looks the player up again on the server thread, by the helper's
+loopback port and by name, and never removes the world's owner. `GuestListWidget` records
+where each frame drew a Kick action and for whom (`KickTargets`); a click is tested against
+those and never against the live guest list, which may have lost a line since the frame.
+
 `ScreenState.share` reuses the attempt that is sharing, or starting to share, the open
 world, so opening the share screen again never drops guests or changes the invitation. A
 new attempt starts only after `stop` or a failure. A share that fails before any helper
@@ -496,6 +564,8 @@ bounds when changing either side.
 
 On the share screen the voice and UDP status starts at `ShareScreen.udpLineY` below
 the invitation. The guest list uses the space between the wrapped status and the footer.
+Every line of the list keeps a column free at its right end for the Kick action, whether
+or not the line has one, so the connection text never runs under it.
 
 The mod writes commands to the helper's stdin, one JSON object per line. The only command
 is `{"type":"udp","ports":[...],"voice":P}`, which replaces the UDP ports a host carries;
@@ -625,6 +695,7 @@ else; the raw `message` is logged once, by `Notices`, on a `Meerkat failed (<cod
 | `extract_failed` | mod | The helper could not be written to the game directory. |
 | `start_failed` | mod | The OS refused to run the helper. |
 | `publish_failed` | mod | Minecraft could not publish the world to LAN. |
+| `host_settings_unreadable` | mod | `host-settings.json` cannot be read, so the world is not shared. |
 
 The helper does not write the cause of an `error` event to stderr as well, so each failure
 appears in the game log once.

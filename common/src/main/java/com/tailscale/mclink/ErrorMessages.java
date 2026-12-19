@@ -43,6 +43,8 @@ public final class ErrorMessages {
     public static final String EXTRACT_FAILED = "extract_failed";
     public static final String START_FAILED = "start_failed";
     public static final String PUBLISH_FAILED = "publish_failed";
+    /** The host's settings may hold an allowlist and cannot be read, so the world is not shared. */
+    public static final String HOST_SETTINGS_UNREADABLE = "host_settings_unreadable";
 
     /** The translation key for a code, and whether its text has a {@code %s} for a detail. */
     public record Message(String key, boolean usesDetail) {}
@@ -78,7 +80,8 @@ public final class ErrorMessages {
             Map.entry(HELPER_CORRUPT, new Message("mclink.error.helper_corrupt", false)),
             Map.entry(EXTRACT_FAILED, new Message("mclink.error.extract_failed", false)),
             Map.entry(START_FAILED, new Message("mclink.error.start_failed", false)),
-            Map.entry(PUBLISH_FAILED, new Message("mclink.error.publish_failed", false)));
+            Map.entry(PUBLISH_FAILED, new Message("mclink.error.publish_failed", false)),
+            Map.entry(HOST_SETTINGS_UNREADABLE, new Message("mclink.error.host_settings_unreadable", false)));
 
     private static final Pattern PLAIN_CODE = Pattern.compile("[a-z0-9_]{1,40}");
     private static final int MAX_DETAIL_LENGTH = 40;

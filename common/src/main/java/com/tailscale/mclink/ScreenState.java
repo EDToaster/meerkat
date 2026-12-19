@@ -9,11 +9,13 @@ import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.util.HttpUtil;
+import net.minecraft.world.level.GameType;
 
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -45,14 +47,25 @@ public final class ScreenState implements AutoCloseable {
      * shared, or sharing is still starting, this returns that attempt's result instead of
      * starting again, so reopening the share screen keeps guests and the invitation. A new
      * attempt starts only after {@link #stop} or a failure.
+     *
+     * <p>The world is shared under the settings its host chose. When those cannot be read,
+     * nothing is shared and the result fails with {@link ErrorMessages#HOST_SETTINGS_UNREADABLE}.
      */
     public CompletableFuture<String> share(Minecraft client) {
+        return share(client, null);
+    }
+
+    /**
+     * Shares the open world under {@code chosen}, the settings the caller has already read for
+     * it, so that they are not read a second time while sharing starts. Null reads them here.
+     */
+    CompletableFuture<String> share(Minecraft client, Optional<HostSettings.Settings> chosen) {
         IntegratedServer server = client.getSingleplayerServer();
         if (hosting != null && hosting.server == server && sessions.isCurrent(hosting.attempt)) {
             return hosting.invite;
         }
         endJoin(client);
-        CompletableFuture<String> invite = startSharing(server);
+        CompletableFuture<String> invite = startSharing(server, chosen);
         // Every open share screen shows the failure itself. This reports it once, to the log
         // and to a player who has closed the screen while sharing was still starting. A start
         // that failed at once is reported the same way, before this method returns.
@@ -67,35 +80,53 @@ public final class ScreenState implements AutoCloseable {
     }
 
     /** Starts a host attempt. The result has already failed when no helper could be started. */
-    private CompletableFuture<String> startSharing(IntegratedServer server) {
+    private CompletableFuture<String> startSharing(IntegratedServer server, Optional<HostSettings.Settings> read) {
         if (server == null) {
             return CompletableFuture.failedFuture(
                     new HelperFailure(ErrorMessages.PUBLISH_FAILED, "No integrated server is running"));
         }
         // An attempt that is being replaced gives back the authentication setting before it is read here.
         forgetHosting();
+        // The settings are read once, before anything is opened, and hold for the whole start.
+        Optional<HostSettings.Settings> chosen = read;
+        if (chosen == null) {
+            try {
+                chosen = HostControls.chosen(server);
+            } catch (IOException e) {
+                // They may hold an allowlist. Sharing without them would let everybody in.
+                return CompletableFuture.failedFuture(new HelperFailure(ErrorMessages.HOST_SETTINGS_UNREADABLE,
+                        "the host settings cannot be read"));
+            }
+        }
         boolean onlineMode = server.usesAuthentication();
         boolean overridden = enableDevelopmentOfflineAuth(server);
+        // The host's rules are in place before the world is open to anybody.
+        HostSessions.Session session = HostControls.sharingBegins(server, chosen);
         int port = ((IntegratedServerAccessor) server).mclink$getLanPort();
         if (port <= 0) {
             port = HttpUtil.getAvailablePort();
-            if (!server.publishServer(server.getDefaultGameType(), false, port)) {
+            GameType mode = session.gameMode() != null ? session.gameMode() : server.getDefaultGameType();
+            if (!server.publishServer(mode, session.allowCommands(), port)) {
+                HostAccess.end(session.id());
                 if (overridden) server.setUsesAuthentication(onlineMode);
                 return CompletableFuture.failedFuture(
                         new HelperFailure(ErrorMessages.PUBLISH_FAILED, "Minecraft could not publish this world"));
             }
         }
+        HostAccess.apply(session.id());
         HelperSessions.Attempt attempt;
         try {
             List<String> arguments = new ArrayList<>(List.of("host", "--target", "127.0.0.1:" + port));
             arguments.addAll(WorldIdentity.hostArguments(platform, server));
             attempt = sessions.start(arguments);
         } catch (IOException | RuntimeException e) {
+            // The world stays open to LAN, so it is given back what it had before.
+            HostAccess.end(session.id());
             if (overridden) server.setUsesAuthentication(onlineMode);
             return CompletableFuture.failedFuture(e);
         }
         CompletableFuture<String> invite = attempt.ready().thenApply(HelperEvent::invite);
-        hosting = new Hosting(attempt, server, invite, overridden ? onlineMode : null);
+        hosting = new Hosting(attempt, server, invite, overridden ? onlineMode : null, session.id());
         return invite;
     }
 
@@ -207,13 +238,19 @@ public final class ScreenState implements AutoCloseable {
     }
 
     /**
-     * Forgets the host attempt. If sharing switched the server's authentication off, the
+     * Forgets the host attempt: it was stopped, its helper never started, or its helper died.
+     * If sharing switched the server's authentication off, the
      * setting it had is put back here, on the thread that read it, and not by the helper's
      * threads, so that the next attempt reads the real setting.
      */
     private void forgetHosting() {
         if (hosting != null && hosting.onlineModeBefore != null) {
             hosting.server.setUsesAuthentication(hosting.onlineModeBefore);
+        }
+        if (hosting != null) {
+            // The host's rules hold only while the world is shared. Ending the session also
+            // gives the world back the game mode and commands it had before.
+            HostAccess.end(hosting.session);
         }
         hosting = null;
     }
@@ -228,7 +265,10 @@ public final class ScreenState implements AutoCloseable {
         return false;
     }
 
-    /** @param onlineModeBefore the server's authentication setting before sharing switched it off, or null if it did not */
+    /**
+     * @param onlineModeBefore the server's authentication setting before sharing switched it off, or null if it did not
+     * @param session          the {@link HostAccess} session, which ends when this is forgotten
+     */
     private record Hosting(HelperSessions.Attempt attempt, IntegratedServer server, CompletableFuture<String> invite,
-                           Boolean onlineModeBefore) {}
+                           Boolean onlineModeBefore, long session) {}
 }

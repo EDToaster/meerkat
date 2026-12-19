@@ -42,7 +42,8 @@ class ErrorMessagesTest {
                 ErrorMessages.DERP_UNREACHABLE, ErrorMessages.HOST_UNREACHABLE, ErrorMessages.HOST_STOPPED,
                 ErrorMessages.UNEXPECTED_EXIT,
                 ErrorMessages.STARTUP_TIMEOUT, ErrorMessages.UNSUPPORTED_PLATFORM, ErrorMessages.HELPER_CORRUPT,
-                ErrorMessages.EXTRACT_FAILED, ErrorMessages.START_FAILED, ErrorMessages.PUBLISH_FAILED);
+                ErrorMessages.EXTRACT_FAILED, ErrorMessages.START_FAILED, ErrorMessages.PUBLISH_FAILED,
+                ErrorMessages.HOST_SETTINGS_UNREADABLE);
         Set<String> keys = new TreeSet<>();
         for (String code : actionable) keys.add(ErrorMessages.forCode(code).key());
         assertEquals(actionable.size(), keys.size(), "each of these causes needs its own advice: " + keys);
