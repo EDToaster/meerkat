@@ -12,7 +12,7 @@ standard userspace WireGuard, magicsock direct NAT traversal, and DERP fallback.
 It creates no TUN interface and requires no Tailscale installation. Java owns
 Minecraft UI/process lifecycle; a Go shared library owns networking and
 encryption. Meerkat starts a separate worker JVM using Minecraft's Java runtime
-for each share, join or code reset. Only the worker loads the library. The mod
+for each share, join, code reset or saved-world status check. Only the worker loads the library. The mod
 uses Minecraft's JNA and Gson libraries, with no companion program to install
 and no executable to download at runtime.
 
@@ -130,7 +130,10 @@ shared again, that Reset Code replaces it, that an identity which is damaged,
 in use by another game or names a relay region that no longer exists is
 reported in words and left alone, and that the saved worlds screen works with
 no, one and many entries. It pages through postcards by button, keyboard and
-wheel, then joins from a recent world without replacing the typed code.
+wheel, joins from a recent world without replacing the typed code, checks
+saved-world snapshots, online/offline status badges and **Update Code**, exercises
+**Host settings** (game mode, commands, max players, auto-share, allowlist and
+unreadable-settings recovery), and verifies the mod-mismatch preflight screen.
 On Linux and macOS it also runs small shell scripts in
 place of the helper to check a helper that cannot be started, a join cancelled
 while it starts or just as it becomes ready, and a login that the host's server
@@ -209,6 +212,17 @@ MCLINK_SMOKE=rehost ./gradlew :fabric:runSmoke &
 MCLINK_SMOKE=rejoin ./gradlew :neoforge:runSmoke
 ```
 
+The `controls` and `visitor` roles test host access controls live across two
+clients: the host turns on the allowlist, verifies an unlisted visitor is
+refused, adds the visitor, applies game mode and max-players limits, and removes
+the visitor with the inline **Kick** button:
+
+```sh
+export MCLINK_SMOKE_DIR=$(mktemp -d) MCLINK_DEV_OFFLINE_AUTH=1
+MCLINK_SMOKE=controls ./gradlew :fabric:runSmoke &
+MCLINK_SMOKE=visitor ./gradlew :neoforge:runSmoke
+```
+
 The `restart` role checks that a code survives a restart of the game. Run it
 twice with the same scratch directory: the first run shares a new world and
 records its code, and the second opens that world again in a new process and
@@ -258,7 +272,9 @@ still holds the whole code.
 Possession of the unguessable invitation authorizes access whenever the world
 is being shared, until the host resets the code. The host's helper accepts two virtual TCP ports inside the
 tunnel and nothing else. Port 25565 is forwarded to the Minecraft server on
-loopback. Port 25566 is the helper's own service for measuring latency: it is
+loopback. Port 25566 is the helper's own service inside the tunnel for
+measuring latency, exchanging voice-chat port lists, and answering mod-preflight
+queries before Minecraft connects: it is
 answered by the helper itself, is never forwarded to Minecraft or to anything
 else, and is not a port the operating system listens on, so it cannot be
 reached from outside the tunnel. The helper binds join listeners only to
@@ -326,6 +342,52 @@ Minecraft shows in the player list. A host running a version without this
 feature still accepts guests; they see their own path and latency, without the
 relay's name.
 
+### Host controls
+
+Click **Settings** on the share screen to configure how this world is shared
+without leaving Meerkat:
+
+- **LAN settings:** choose the default **Game mode** (Survival, Creative,
+  Adventure or Spectator), toggle **Allow commands**, and set **Max players**
+  (from 2 to 20). Changes apply to the shared world and are remembered per
+  world.
+- **Auto-share:** when turned on, Meerkat starts sharing the world automatically
+  as soon as you open it and shows a short toast confirming it is live.
+- **Allowlist:** turn **Allowlist** on to restrict logins to listed Minecraft
+  player names (up to 100 names per world, matched case-insensitively). Anyone
+  not on the list is turned away at login with a message asking the host to add
+  them. Guests who are already in the world have a one-click **Allow** button
+  inside **Host settings**, and each row on the share screen's guest list has an
+  inline **Kick** button to remove a player immediately.
+
+Per-world host settings are stored in `meerkat/host-settings.json` in the game
+directory (up to 500 worlds, owner-only permissions). If that file cannot be
+read — because it is damaged, inaccessible or not a plain file — Meerkat refuses
+to share the world (`host_settings_unreadable`) rather than opening it without
+its allowlist. Click **Reset Settings** on the share screen to move the
+unreadable file aside as `host-settings.json.unreadable` and start again from
+the defaults (allowlist off, auto-share off).
+
+### Mod preflight
+
+Before Minecraft connects, the guest helper queries virtual TCP port `25566` on
+the host helper for the host's Minecraft version and installed mods (capped at
+512 mods and 48 KiB). If the Minecraft version differs, the host runs mods the
+guest does not have, or both sides have a mod in different versions, Meerkat
+pauses on **Before you join** and lists the differences, with **Copy List** to
+share them and **Join Anyway** to proceed.
+
+Preflight is a warning, not a gate:
+
+- Mods installed only on the guest are not flagged, since client-only mods
+  rarely block joining.
+- Mod loaders and their API libraries (such as Fabric API and NeoForge) are
+  excluded so Fabric and NeoForge clients play together without false warnings,
+  and Meerkat itself is excluded.
+- If a host runs an older Meerkat that does not answer preflight queries, or if
+  either loader cannot report its mod list, joining continues normally without
+  the warning.
+
 ### When something goes wrong
 
 Meerkat says what happened and what to try, in the game's language. The join
@@ -369,6 +431,7 @@ so the invitation can be found again and sharing can be restarted after it stops
 | Meerkat could not unpack its files. Check that the game folder can be written to. | `extract_failed` | The helper could not be written under `<game directory>/meerkat`. |
 | Meerkat could not start its helper program. Check that antivirus or security software is not blocking it, then try again. | `start_failed` | The operating system refused to run the helper. |
 | Minecraft could not open this world to other players. Try again. | `publish_failed` | Minecraft's own "Open to LAN" step failed. |
+| Meerkat could not read your host settings, so this world is not shared. Use Reset Settings under Share with Meerkat to start again from the defaults. | `host_settings_unreadable` | `meerkat/host-settings.json` is damaged, unreadable or not a plain file; Meerkat fails closed instead of sharing without its allowlist. |
 | Meerkat ran into a problem. Try again, and check the game log if it keeps happening. | `helper_failed`, `usage` | An internal error. A code that this version does not know is shown the same way, with the code in brackets. |
 
 ### Troubleshooting
@@ -521,9 +584,32 @@ not the contents of the invitation field.
 
 **All saved worlds** opens the full collection, three postcards per page.
 Use the arrows, scroll wheel or Page Up and Page Down to browse. Click **Join**
-on a card to connect, or select its picture or **…** for **Rename** and
-**Forget**. The illustrations are local decorations chosen by world name.
-They aren't screenshots: no one needs to send, capture or upload a world preview.
+on a card to connect, or select its picture or **…** for **Update Code**,
+**Rename** and **Forget**.
+
+- **Online/offline status:** Opening **Connect with Meerkat** (for the two
+  recent worlds) or **Saved Worlds** (for the visible page, up to 6 worlds per
+  batch) checks each world over its DERP relay and displays **Online** (with
+  relay round-trip time in milliseconds), **Offline**, **Checking…** or
+  **Unknown** when the relay cannot be reached or the code cannot be checked.
+  Results are cached for 60 seconds and **Refresh** rechecks the visible page.
+  Status checks send a bare `MEOW`/`MEOWED` exchange over DERP without starting
+  a WireGuard tunnel, logging into Minecraft or advertising local network
+  endpoints; opening either screen does contact those hosts' relays and helpers.
+- **World snapshots:** After you join a saved world and return to play, Meerkat
+  captures one local 240×136 PNG thumbnail of the live world and stores it under
+  `meerkat/snapshots/<id>.png` in the game directory so its postcard shows the
+  world you visited. Snapshots stay on your computer and are never sent over the
+  network; worlds without a snapshot yet (or whose snapshot cannot be read) fall
+  back to the local Field Guide illustrations. A world keeps its snapshot across
+  renames and code updates, and forgetting a world deletes its snapshot.
+- **Update Code:** When a host resets a world's code, you do not have to forget
+  and re-save it. Select the world on **Saved Worlds** and click **Update
+  Code**, or follow the **Update Code** button offered inline after a failed
+  join on **Connect with Meerkat** or **Saved Worlds**. Paste the host's new
+  code and choose **Save Code** or **Save and Join**; the world keeps its name,
+  visit date and snapshot, while codes already assigned to another saved world
+  are refused.
 
 If the host is not sharing the world at that moment, or has reset its code,
 joining ends after about ten seconds with a message that the host is offline.
