@@ -52,7 +52,7 @@ final class PreflightSmoke {
             check(host != null, "the host's game was reported");
             ModInventory own = ModInventory.of(McLinkClient.platform());
             List<String> ids = host.mods().stream().map(ModInfo::id).toList();
-            check(List.of("fabric", "neoforge").contains(host.loader()), "the host's loader is named: " + host.loader());
+            check(List.of("fabric", "neoforge", "forge").contains(host.loader()), "the host's loader is named: " + host.loader());
             check(host.minecraft().equals(own.minecraft()), "the host runs this Minecraft version: " + host.minecraft());
             check(host.meerkat().equals(own.meerkat()), "the host runs this version of Meerkat: " + host.meerkat());
             check(ids.contains("meerkat"), "Meerkat is among the host's mods: " + ids);
@@ -76,7 +76,7 @@ final class PreflightSmoke {
             check(own.meerkat().equals(McLinkClient.platform().modVersion()), "Meerkat's version is the mod's");
             check(ids.contains("meerkat"), "Meerkat is among the mods: " + ids);
             for (String id : ids) {
-                check(!List.of("minecraft", "java", "fabricloader", "neoforge", "mixinextras").contains(id)
+                check(!List.of("minecraft", "java", "fabricloader", "neoforge", "forge", "mixinextras").contains(id)
                                 && (!id.startsWith("fabric-") || id.equals("fabric-api")),
                         "the game, the loader and the modules of Fabric API are not listed as mods: " + ids);
             }
