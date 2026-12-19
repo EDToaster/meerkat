@@ -572,7 +572,9 @@ public final class SmokeTest {
         step("pause menu shows Share with Meerkat", () -> {
             McCompat.setScreen(client, new PauseScreen(true));
             button(McCompat.currentScreen(client), "Share with Meerkat");
-            button(McCompat.currentScreen(client), "Open to LAN");
+            check(hasButton(McCompat.currentScreen(client), "Open to LAN")
+                            || hasButton(McCompat.currentScreen(client), "World Options..."),
+                    "pause menu shows Open to LAN or World Options...");
             checkLayout(McCompat.currentScreen(client));
             return true;
         });
@@ -1012,6 +1014,11 @@ public final class SmokeTest {
                         .map(candidate -> ((Button) candidate).getMessage().getString()).toList()));
     }
 
+    private static boolean hasButton(Screen screen, String label) {
+        return screen != null && screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                .anyMatch(candidate -> candidate.getMessage().getString().equals(label));
+    }
+
     /** Dispatch through the screen so a hidden, covered or disabled button cannot pass. */
     static void click(Screen screen, String label) {
         Button target = button(screen, label);
@@ -1079,8 +1086,11 @@ public final class SmokeTest {
             check(a.getX() >= 0 && a.getY() >= 0 && McCompat.right(a) <= screen.width && McCompat.bottom(a) <= screen.height,
                     "\"" + a.getMessage().getString() + "\" is inside the screen");
             // Minecraft scrolls a label that leaves less than two pixels on each side.
-            check(Minecraft.getInstance().font.width(a.getMessage()) <= a.getWidth() - 4,
-                    "\"" + a.getMessage().getString() + "\" fits its button");
+            // Vanilla 26.4+ pause screens include 20x20 icon-only SpriteIconButtons whose message is narration text.
+            if (!(screen instanceof PauseScreen && a.getWidth() == 20 && a.getHeight() == 20)) {
+                check(Minecraft.getInstance().font.width(a.getMessage()) <= a.getWidth() - 4,
+                        "\"" + a.getMessage().getString() + "\" fits its button");
+            }
             for (Button b : buttons) {
                 if (a == b) continue;
                 boolean apart = McCompat.right(a) <= b.getX() || McCompat.right(b) <= a.getX()

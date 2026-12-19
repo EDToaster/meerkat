@@ -73,9 +73,9 @@ public final class McLinkClient {
 
     private static void addShareButton(Minecraft client, Screen screen, Consumer<? super Button> addButton) {
         List<Button> buttons = buttons(screen);
-        // Once the world is published the pause menu shows Player Reporting in the Open to LAN slot.
-        Button openToLan = findButton(buttons, "menu.shareToLan");
-        Button lan = openToLan != null ? openToLan : findButton(buttons, "menu.playerReporting");
+        // Once the world is published, pre-26.x pause menus show Player Reporting in the Open to LAN slot.
+        // In 26.4+, PauseScreen replaced Open to LAN with World Options (options.worldOptions.button).
+        Button lan = findFirstButton(buttons, "menu.shareToLan", "options.worldOptions.button", "menu.playerReporting");
         if (lan == null) return;
         int newY = lan.getY() + lan.getHeight() + 4;
         // The label does not fit a half-width button in every language, so the button spans the row.
@@ -103,6 +103,14 @@ public final class McLinkClient {
 
     private static List<Button> buttons(Screen screen) {
         return screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast).toList();
+    }
+
+    private static Button findFirstButton(List<Button> buttons, String... translationKeys) {
+        for (String key : translationKeys) {
+            Button found = findButton(buttons, key);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     private static Button findButton(List<Button> buttons, String translationKey) {
