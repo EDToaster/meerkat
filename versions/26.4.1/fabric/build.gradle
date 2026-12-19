@@ -1,0 +1,34 @@
+// The 26.x game ships with Mojang's names: no mappings, remapping or refmap.
+plugins { id 'net.fabricmc.fabric-loom' }
+
+apply from: rootProject.file('gradle/loader.gradle')
+
+dependencies {
+    minecraft "com.mojang:minecraft:${vp.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${vp.fabric_loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${vp.fabric_api_version}"
+}
+
+loom {
+    mods {
+        meerkat { sourceSet sourceSets.main }
+        'mclink-smoke' { sourceSet sourceSets.smoke }
+    }
+    runs {
+        client {
+            client()
+            runDir 'run'
+        }
+        smoke {
+            client()
+            source sourceSets.smoke
+            runDir smokeDirectory
+            programArgs smokeArguments
+            // RenderPearl skips Mesa's software Vulkan device by default.
+            if (System.getenv('LIBGL_ALWAYS_SOFTWARE') == '1') {
+                vmArg '-Drenderpearl.vulkan.allowcpudevice=true'
+            }
+            ideConfigGenerated false
+        }
+    }
+}

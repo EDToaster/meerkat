@@ -1,0 +1,15 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "BSD-3-Clause"
+
+[[mods]]
+modId = "mclink_smoke"
+version = "0.0.0"
+displayName = "Meerkat smoke test"
+
+[[dependencies.mclink_smoke]]
+modId = "meerkat"
+type = "required"
+versionRange = "[0,)"
+ordering = "AFTER"
+side = "CLIENT"

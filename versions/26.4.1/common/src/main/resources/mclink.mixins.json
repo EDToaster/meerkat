@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "package": "com.tailscale.mclink.mixin",
+  "compatibilityLevel": "${mixin_compat_level}",
+  "client": [
+    "IntegratedServerAccessor",
+    "IntegratedServerMixin",
+    "JoinMultiplayerScreenMixin",
+    "PlayerListMixin",
+    "ServerPlayerMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}
