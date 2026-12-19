@@ -9,12 +9,14 @@ detail; this file is the short version for people and agents changing the code.
 
 | Path | Contents |
 | --- | --- |
-| `common/src/main/java` | All mod logic. Compiles against vanilla Minecraft only, with Mojang's official names. |
-| `common/src/main/resources/assets/mclink/lang/en_us.json` | Every player-visible string. |
-| `common/src/test/java` | JUnit tests. They need no running game. |
+| `core/src/main/java` | Mod logic that needs no game: the helper process and its protocol, invitations, saved worlds, connection and UDP state, the mod preflight. Plain Java 17 with Gson, SLF4J and JNA only; never imports `net.minecraft`, `com.mojang` or Mixin. Same package as `common`. |
+| `core/src/test/java` | JUnit tests of `core`, the packaged-helper, language-file and error-code checks among them. They run without Minecraft on the class path. |
+| `common/src/main/java` | Mod logic that uses the game: screens, widgets, mixins, host settings. Compiles against vanilla Minecraft only, with Mojang's official names. |
+| `common/src/main/resources/assets/mclink/lang/en_us.json` | Every player-visible string. The `core` tests read these resources too. |
+| `common/src/test/java` | JUnit tests of code that needs Minecraft's classes. They need no running game. |
 | `common/src/smoke/java` | `SmokeTest`, the in-game driver used by `runSmoke`, and step files such as `PermanentCodeSmoke`. Never shipped. |
 | `fabric`, `neoforge` | Entrypoints and loader metadata only. |
-| `gradle/loader.gradle` | Build logic shared by both loaders: `verifyJar`, `installSmokeMod`, `runSmoke`. |
+| `gradle/loader.gradle` | Build logic shared by both loaders: compiling `core` and `common` into one JAR, `verifyJar`, `installSmokeMod`, `runSmoke`. |
 | `helper/` | The Go helper (`cmd/mclink-helper`, `internal/...`). |
 | `scripts/` | `build-natives.sh` and the `tsgo.sh` toolchain wrapper; `fetch-voice-mods.sh` and `netns-run.sh` for voice chat tests, and `netns-run-test.sh`, which tests the latter. |
 

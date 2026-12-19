@@ -5,7 +5,9 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -16,7 +18,7 @@ final class Sources {
     /** The repository root, found by walking up from the directory the tests run in. */
     static Path root() {
         for (Path directory = Path.of("").toAbsolutePath(); directory != null; directory = directory.getParent()) {
-            if (Files.isRegularFile(directory.resolve("helper/go.mod")) && Files.isDirectory(directory.resolve("common"))) {
+            if (Files.isRegularFile(directory.resolve("helper/go.mod")) && Files.isDirectory(directory.resolve("core"))) {
                 return directory;
             }
         }
@@ -41,7 +43,32 @@ final class Sources {
         return sources;
     }
 
+    /**
+     * The text of every Java file that goes into the mod: the game-independent classes in
+     * {@code core}, the classes in {@code common} that use the game, and those of any
+     * Minecraft-version-specific project under {@code versions}.
+     */
     static Map<Path, String> modJava() {
-        return read(root().resolve("common/src/main/java"), ".java");
+        Path root = root();
+        Map<Path, String> sources = new LinkedHashMap<>();
+        for (Path directory : modJavaDirectories(root)) {
+            sources.putAll(read(directory, ".java"));
+        }
+        return sources;
+    }
+
+    private static List<Path> modJavaDirectories(Path root) {
+        List<Path> directories = new ArrayList<>(List.of(
+                root.resolve("core/src/main/java"), root.resolve("common/src/main/java")));
+        Path versions = root.resolve("versions");
+        if (Files.isDirectory(versions)) {
+            try (Stream<Path> projects = Files.list(versions)) {
+                projects.sorted().map(project -> project.resolve("src/main/java"))
+                        .filter(Files::isDirectory).forEach(directories::add);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        return directories;
     }
 }

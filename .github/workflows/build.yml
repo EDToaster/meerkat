@@ -256,8 +256,7 @@ jobs:
             ${{ runner.temp }}/gradle-home/caches
             !${{ runner.temp }}/gradle-home/caches/**/*.lock
             ${{ runner.temp }}/gradle-home/wrapper
-            common/build/moddev
-          key: gradle-worker-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle.properties', 'settings.gradle', 'build.gradle', 'common/build.gradle', 'gradle/wrapper/**') }}
+          key: gradle-worker-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle.properties', 'settings.gradle', 'build.gradle', 'core/build.gradle', 'gradle/wrapper/**') }}
           restore-keys: gradle-worker-v2-${{ runner.os }}-${{ runner.arch }}-
       - uses: gradle/actions/setup-gradle@v6
         with:
@@ -268,7 +267,7 @@ jobs:
           if [[ "$RUNNER_ARCH" == ARM64 ]]; then
             java -XshowSettings:properties -version 2>&1 | grep -E 'os.arch = (aarch64|arm64)'
           fi
-          ./gradlew --no-daemon :common:test --tests '*PackagedHelperTest' --tests '*WorldIdentityTest'
+          ./gradlew --no-daemon :core:test --tests '*PackagedHelperTest' --tests '*WorldIdentityTest'
 
   smoke:
     name: In-game smoke test (${{ matrix.loader }}, ${{ matrix.role }})

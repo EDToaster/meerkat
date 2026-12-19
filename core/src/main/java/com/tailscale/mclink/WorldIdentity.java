@@ -1,8 +1,5 @@
 package com.tailscale.mclink;
 
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.level.storage.LevelResource;
-
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -30,14 +27,12 @@ public final class WorldIdentity {
         return gameDirectory.toAbsolutePath().normalize().resolve("meerkat").resolve("identities");
     }
 
-    public static Path worldDirectory(MinecraftServer server) {
-        // The integrated server reports its world folder with a trailing ".".
-        return server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
-    }
-
-    /** The helper arguments that say which world to share and where its identity is kept. */
-    public static List<String> hostArguments(LoaderPlatform platform, MinecraftServer server) {
-        return locations(worldDirectory(server), identitiesIn(platform.gameDirectory()));
+    /**
+     * The helper arguments that say which world to share and where its identity is kept.
+     * {@code worldDirectory} is the world's folder, as {@link WorldFolders} finds it.
+     */
+    public static List<String> hostArguments(LoaderPlatform platform, Path worldDirectory) {
+        return locations(worldDirectory, identitiesIn(platform.gameDirectory()));
     }
 
     /**

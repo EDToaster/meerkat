@@ -46,7 +46,7 @@ public final class WorldPresence implements AutoCloseable {
     }
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor(
-            Thread.ofVirtual().name("mclink-presence").factory());
+            Threads.factory("mclink-presence"));
     private final Map<String, Cached> cache = new HashMap<>();
     private final LongSupplier now;
     private final Worker worker;
@@ -179,7 +179,8 @@ public final class WorldPresence implements AutoCloseable {
     }
 
     public synchronized void overrideForTest(Worker replacement) {
-        if (!McLinkClient.platform().isDevelopmentEnvironment()) throw new IllegalStateException();
+        LoaderPlatform platform = ActivePlatform.get();
+        if (platform == null || !platform.isDevelopmentEnvironment()) throw new IllegalStateException();
         cancel();
         cache.clear();
         override = replacement;
@@ -191,6 +192,6 @@ public final class WorldPresence implements AutoCloseable {
             cancel();
             executor.shutdown();
         }
-        executor.close();
+        Threads.close(executor);
     }
 }

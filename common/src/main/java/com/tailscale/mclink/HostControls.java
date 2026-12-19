@@ -35,7 +35,7 @@ public final class HostControls {
     private HostControls() {}
 
     public static HostSettings.World world(IntegratedServer server) {
-        return McLinkClient.hostSettings().world(WorldIdentity.worldDirectory(server),
+        return McLinkClient.hostSettings().world(WorldFolders.worldDirectory(server),
                 server.getWorldData().worldGenOptions().seed());
     }
 

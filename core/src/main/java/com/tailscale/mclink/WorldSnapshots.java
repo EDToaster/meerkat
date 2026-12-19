@@ -1,7 +1,5 @@
 package com.tailscale.mclink;
 
-import com.mojang.blaze3d.platform.NativeImage;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -122,21 +120,13 @@ public final class WorldSnapshots {
         if (width <= 0 || height <= 0 || targetWidth <= 0 || targetHeight <= 0) {
             throw new IllegalArgumentException("image dimensions must be positive");
         }
-        int w = Math.clamp((long) height * targetWidth / targetHeight, 1, width);
-        int h = Math.clamp((long) width * targetHeight / targetWidth, 1, height);
+        int w = clamp((long) height * targetWidth / targetHeight, 1, width);
+        int h = clamp((long) width * targetHeight / targetWidth, 1, height);
         return new Crop((width - w) / 2, (height - h) / 2, w, h);
     }
 
-    /** The caller owns the result. NativeImage's filtered resize needs no OpenGL context. */
-    public static NativeImage cropAndResize(NativeImage source, int targetWidth, int targetHeight) {
-        Crop crop = crop(source.getWidth(), source.getHeight(), targetWidth, targetHeight);
-        NativeImage thumbnail = new NativeImage(source.format(), targetWidth, targetHeight, false);
-        try {
-            source.resizeSubRectTo(crop.x(), crop.y(), crop.width(), crop.height(), thumbnail);
-            return thumbnail;
-        } catch (RuntimeException | Error e) {
-            thumbnail.close();
-            throw e;
-        }
+    /** {@code Math.clamp}, which Java 17 lacks. */
+    private static int clamp(long value, int min, int max) {
+        return (int) Math.min(Math.max(value, min), max);
     }
 }

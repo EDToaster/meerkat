@@ -117,7 +117,7 @@ public final class ScreenState implements AutoCloseable {
         HelperSessions.Attempt attempt;
         try {
             List<String> arguments = new ArrayList<>(List.of("host", "--target", "127.0.0.1:" + port));
-            arguments.addAll(WorldIdentity.hostArguments(platform, server));
+            arguments.addAll(WorldIdentity.hostArguments(platform, WorldFolders.worldDirectory(server)));
             // The helper answers guests that ask what this game runs.
             attempt = ModPreflight.startHost(sessions, arguments, platform);
         } catch (IOException | RuntimeException e) {

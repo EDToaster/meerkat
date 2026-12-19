@@ -14,6 +14,7 @@ import com.tailscale.mclink.SavedWorldNameScreen;
 import com.tailscale.mclink.SavedWorlds;
 import com.tailscale.mclink.SavedWorldsScreen;
 import com.tailscale.mclink.ShareScreen;
+import com.tailscale.mclink.WorldFolders;
 import com.tailscale.mclink.WorldIdentity;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -278,7 +279,7 @@ final class PermanentCodeSmoke {
         test.step("another running game starts to share the same world", () -> {
             IntegratedServer server = client.getSingleplayerServer();
             List<String> arguments = new ArrayList<>(List.of("host", "--target", "127.0.0.1:" + server.getPort()));
-            arguments.addAll(WorldIdentity.hostArguments(McLinkClient.platform(), server));
+            arguments.addAll(WorldIdentity.hostArguments(McLinkClient.platform(), WorldFolders.worldDirectory(server)));
             try {
                 stored[0] = Files.readAllBytes(identityFile());
                 // The helper stops when its input closes, which it does when this game exits.
@@ -1123,7 +1124,7 @@ final class PermanentCodeSmoke {
     private Path worldFolder() {
         IntegratedServer server = client.getSingleplayerServer();
         check(server != null, "a world is open");
-        Path world = WorldIdentity.worldDirectory(server);
+        Path world = WorldFolders.worldDirectory(server);
         Path expected = client.gameDirectory.toPath().resolve("saves").resolve(WORLD);
         check(world.equals(expected.toAbsolutePath().normalize()), "the world is the smoke world (" + world + ")");
         return world;

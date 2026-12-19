@@ -179,7 +179,7 @@ class WorldSnapshotsTest {
             for (int x = 2; x < 6; x++) {
                 source.fillRect(x, 0, 1, 4, x % 2 == 0 ? 0xff000000 : 0xff00ff00);
             }
-            try (NativeImage result = WorldSnapshots.cropAndResize(source, 2, 2)) {
+            try (NativeImage result = SnapshotImages.cropAndResize(source, 2, 2)) {
                 assertEquals(2, result.getWidth());
                 assertEquals(2, result.getHeight());
                 for (int pixel : result.getPixelsRGBA()) {

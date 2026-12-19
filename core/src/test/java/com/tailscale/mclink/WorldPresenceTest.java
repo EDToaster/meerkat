@@ -202,6 +202,6 @@ class WorldPresenceTest {
             assertFalse(batch.stop.isDone(), "resizing does not restart a check");
         }
         assertTrue(batch.stop.isDone());
-        assertEquals(UNKNOWN, presence.state(idFor(library.getFirst())).status());
+        assertEquals(UNKNOWN, presence.state(idFor(library.get(0))).status());
     }
 }

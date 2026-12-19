@@ -64,7 +64,7 @@ final class SnapshotCapture {
         }
         try {
             Util.ioPool().execute(() -> {
-                try (frame; NativeImage thumbnail = WorldSnapshots.cropAndResize(frame, WorldSnapshots.WIDTH, WorldSnapshots.HEIGHT)) {
+                try (frame; NativeImage thumbnail = SnapshotImages.cropAndResize(frame, WorldSnapshots.WIDTH, WorldSnapshots.HEIGHT)) {
                     McLinkClient.savedWorlds().saveSnapshot(entry, thumbnail.asByteArray());
                 } catch (IOException | RuntimeException | OutOfMemoryError e) {
                     LOG.warn("Could not save the postcard snapshot");
