@@ -6,7 +6,7 @@
 > which [@muradakh](https://github.com/muradakh) built at Tailscale as a demo
 > of [Tailcat](https://github.com/tailscale/tailcat).
 
-A Minecraft 1.21.1 client mod for Fabric and NeoForge that shares an integrated Minecraft world through
+A Minecraft client mod for Fabric, NeoForge and Forge that shares an integrated Minecraft world through
 [Tailcat](https://github.com/tailscale/tailcat)'s
 standard userspace WireGuard, magicsock direct NAT traversal, and DERP fallback.
 It creates no TUN interface and requires no Tailscale installation. Java owns
@@ -43,11 +43,28 @@ event doesn't mean a player has joined the world. See the
 
 https://github.com/user-attachments/assets/18cb9999-c6bc-482b-b4e8-5d37423a6259
 
+## Supported versions
+
+| Minecraft | Loads on | Mod loaders (minimum) | Java (class major) | Mappings / runtime | PR smoke coverage |
+| --- | --- | --- | --- | --- | --- |
+| **1.20.1** | `1.20.1` | Fabric (`>=0.16.10` + Fabric API), Forge (`>=47`) | Java 17 (`61`) | Obfuscated (Intermediary / SRG, mixin refmap) | `uihost` (both loaders) |
+| **1.21.1** | `1.21.1` | Fabric (`>=0.16.10` + Fabric API), NeoForge (`>=21.1`) | Java 21 (`65`) | Obfuscated (Intermediary / Mojang, mixin refmap) | Full suite: `uihost`, `uicode`, `uisaved`, `uiscreens` |
+| **1.21.11** | `1.21.11` | Fabric (`>=0.18.4` + Fabric API), NeoForge (`>=21.11`) | Java 21 (`65`) | Obfuscated (Intermediary / Mojang, mixin refmap) | `uihost` (both loaders) |
+| **26.4.1** | `26.4`, `26.4.1` | Fabric (`>=0.20.1` + Fabric API), NeoForge (`>=26.4`) | Java 25 (`69`) | Unobfuscated (official names, no refmap; Vulkan / RenderPearl) | `uihost` (both loaders) |
+
+Notes for players and developers:
+
+- **Cross-loader play:** Hosts and guests on different loaders for the same Minecraft version connect directly without extra setup (Fabric ↔ Forge on 1.20.1; Fabric ↔ NeoForge on 1.21.1, 1.21.11 and 26.4.1). Mod preflight ignores loader and API IDs so cross-loader joins never trigger false warnings.
+- **Shared wire format and native helpers:** Every version uses the exact same Go networking helper, invitation code format (`2...` and legacy `mcl1_...`), permanent world identities, and `saved-worlds.json` schema. Each shipped JAR bundles checksummed native libraries for 64-bit Windows, macOS and Linux (x86-64 and ARM64).
+- **CI and release verification:** Pull requests run the full four-role headless in-game smoke suite on 1.21.1 and the fast `uihost` smoke role on every other version; pushes to `main` and `v*` release tags run all four smoke roles on every version and loader (32 smoke runs total). `verifyJar` also enforces each version's maximum class-file major version so newer JDK bytecode cannot leak into older Minecraft JARs.
+- **Building one or all versions:** Gradle runs on JDK 25 and uses Java toolchains (17, 21, 25) per target version. Pass `-PmcVersion=1.20.1` (or `1.21.1`, `1.21.11`, `26.4.1`) to build a single version, `-PmcVersion=all` to build every version under `versions/`, or `-PmcVersion=none` to run pure-Java `:core:test` without touching Minecraft artifacts.
+- **Adding another version:** Each target lives in its own `versions/<ver>/` directory (`version.properties`, explicit `com.tailscale.mclink.compat` adapter classes, and loader subprojects — no source preprocessor). Both `settings.gradle` and `scripts/ci-matrix.py` auto-discover every `versions/*/version.properties` directory.
+
 ## Build
 
-Requirements are JDK 25 to run Gradle, the JDK of each Minecraft version built (21 for
-1.21.1; see `java_version` in `versions/<ver>/version.properties`), `curl`, `tar` and
-Python 3.8+ on Linux or macOS.
+Requirements are JDK 25 to run Gradle, the JDK of each Minecraft version built (17 for 1.20.1,
+21 for 1.21.1 and 1.21.11, 25 for 26.4.1; see `java_version` in `versions/<ver>/version.properties`),
+`curl`, `tar` and Python 3.8+ on Linux or macOS.
 Linux and Windows targets use Zig 0.14.1 as the C cross-compiler (`zig` on PATH).
 The macOS targets require Xcode Command Line Tools on a Mac for Apple's
 CoreFoundation and Security frameworks. The build script downloads the pinned
@@ -82,13 +99,16 @@ run takes a few minutes. Set `MCLINK_BUILD_JOBS` to compile more packages at
 once on a machine with memory to spare (the default is 1). To run the helper's
 own tests with the same toolchain, use `scripts/tsgo.sh test ./...`.
 
-That writes one JAR per mod loader. Each contains checksummed shared libraries
-for Windows, macOS and Linux (x86-64 and ARM64), not standalone helper executables:
+That writes one JAR (plus a `.manifest.json` release sidecar) per Minecraft version and mod loader under
+`versions/<mc>/<loader>/build/libs/meerkat-<loader>-<mc>-<version>.jar`. Each JAR contains checksummed
+shared libraries for Windows, macOS and Linux (x86-64 and ARM64), not standalone helper executables.
+Build a single version with `-PmcVersion=<mc>` (default `1.21.1`), or every version with `-PmcVersion=all`:
 
-| Loader | JAR | Also needs |
-| --- | --- | --- |
-| Fabric | `versions/1.21.1/fabric/build/libs/meerkat-fabric-1.21.1-<version>.jar` | Fabric Loader 0.16.10 or newer, Fabric API |
-| NeoForge | `versions/1.21.1/neoforge/build/libs/meerkat-neoforge-1.21.1-<version>.jar` | NeoForge 21.1 |
+```sh
+./gradlew -PmcVersion=1.20.1 build
+./gradlew -PmcVersion=26.4.1 build
+./gradlew -PmcVersion=all build
+```
 
 For Java-only development, `scripts/tsgo.sh build -o /tmp/mclink-helper ./cmd/mclink-helper`
 builds a standalone CLI. Set `MCLINK_HELPER=/tmp/mclink-helper` only to test
@@ -98,17 +118,18 @@ that CLI in development. Leave it unset to test the packaged worker.
 
 | Module | Contents |
 | --- | --- |
-| `common` | Everything that does not depend on a mod loader: helper process handling, invitation events, the screens, the saved worlds store, the mixin, the packaged helpers, and the unit tests. It compiles against vanilla Minecraft with Mojang's official names. |
-| `fabric` | The Fabric entrypoint and `fabric.mod.json`. |
-| `neoforge` | The NeoForge entrypoint and `neoforge.mods.toml`. |
+| `core` | Pure-Java, game-independent logic compiled with `--release 17`: helper process and protocol, invitation codes, saved worlds, host settings, connection/UDP state, mod preflight, and unit tests. Shared unchanged across every Minecraft version. |
+| `common` | Version-independent Minecraft UI, screens, lifecycle (`McLinkClient`), resources, localization, packaged native helpers, and shared smoke tests. Calls version-sensitive game APIs only through `com.tailscale.mclink.compat`. |
+| `versions/<ver>/common` | Explicit version adapter (`McCompat`, `McScreen`, `McCanvas`, `McButton`, `McEditBox`, `McWidget`, `McKeys`, `McTextureId`, `SmokeCompat`) and mixins for that Minecraft version, plus unit tests compiled against vanilla Minecraft. |
+| `versions/<ver>/<loader>` | Thin loader entrypoint (`fabric`, `neoforge`, or `forge`), loader metadata (`fabric.mod.json`, `neoforge.mods.toml`, or `META-INF/mods.toml`), `verifyJar`, and `runSmoke`. |
 
-The loader modules compile the `common` sources into their own JARs, so each
-JAR is self-contained and `common` is never shipped by itself. Loader-specific
-facts (game directory, mod version, development environment) reach the shared
-code through the small `LoaderPlatform` interface, and each entrypoint forwards
-its loader's screen, tick, and shutdown events to `McLinkClient`.
+Each loader module compiles `core`, `common`, and its version's adapter sources into its own
+self-contained JAR, so neither `core` nor `common` is ever shipped by itself. Loader-specific
+facts (game directory, mod version, installed mods, development environment) reach shared code
+through `LoaderPlatform`, and each entrypoint forwards its loader's screen, tick, and shutdown
+events to `McLinkClient`.
 
-The mod ID is `meerkat` on both loaders.
+The mod ID is `meerkat` on every loader and Minecraft version.
 
 ## Test
 
@@ -238,11 +259,24 @@ appears in that directory:
 MCLINK_SMOKE=serve MCLINK_SMOKE_DIR=/tmp/mclink-serve ./gradlew :versions:1.21.1:fabric:runSmoke
 ```
 
-Every push to `main` and every pull request builds the helpers from source and
-runs the Go tests, the Gradle build, the unit tests and the smoke test for both
-loaders in GitHub Actions. The two mod JARs are attached
-to each [Build run](https://github.com/EDToaster/meerkat/actions/workflows/build.yml)
-as artifacts.
+Every push to `main` and every pull request builds the helpers from source once
+and runs the Go tests and the game-independent tests in GitHub Actions, then
+builds and tests each Minecraft version under `versions/` on its own runner
+(`scripts/ci-matrix.py` finds them). Pull requests run all four smoke roles
+(`uihost`, `uicode`, `uisaved`, `uiscreens`) for every loader of 1.21.1 and the
+quick `uihost` for every other version; pushes to `main`, tags and a manual run
+with **full_smoke** run all four everywhere. Every mod JAR is attached to each
+[Build run](https://github.com/EDToaster/meerkat/actions/workflows/build.yml)
+as an artifact, next to `manifests-<version>` with each JAR's `.manifest.json`.
+
+Pushing a `v*` tag runs the
+[Release workflow](https://github.com/EDToaster/meerkat/actions/workflows/release.yml):
+the same build with every smoke role, then a GitHub release with every JAR, and
+uploads to Modrinth (with the `MODRINTH_TOKEN` secret; `MODRINTH_PROJECT_ID`
+defaults to `meerkat`) and CurseForge (with `CURSEFORGE_TOKEN` and
+`CURSEFORGE_PROJECT_ID`). A store whose secrets are missing is skipped. The tag
+must match `mod_version` in `gradle.properties`. Run the workflow by hand with
+the tag to retry, optionally for one Minecraft version.
 
 ## Use
 

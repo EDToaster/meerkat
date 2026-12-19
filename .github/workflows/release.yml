@@ -1,0 +1,231 @@
+name: Release
+
+# Builds every Minecraft version and loader at a v* tag through build.yml (with every smoke
+# test), then publishes the JARs: a GitHub release first, then Modrinth and CurseForge when
+# their secrets are set. Each JAR's .manifest.json, written by verifyJar, says which loader,
+# Minecraft versions and mod version it is for.
+#
+# Secrets: MODRINTH_TOKEN (scope: create versions); CURSEFORGE_TOKEN and CURSEFORGE_PROJECT_ID.
+# MODRINTH_PROJECT_ID (secret or variable) defaults to `meerkat`. A store without its secrets
+# is skipped with a notice.
+#
+# To retry, run this workflow by hand with the same tag. GitHub assets are replaced and JARs
+# Modrinth already has are skipped; mc_version limits the run to one Minecraft version.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release, such as v0.2.0
+        required: true
+        type: string
+      mc_version:
+        description: Only this Minecraft version, to retry one (empty for all)
+        type: string
+        default: ''
+      publish_modrinth:
+        description: Upload to Modrinth
+        type: boolean
+        default: true
+      publish_curseforge:
+        description: Upload to CurseForge
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Check the tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+    steps:
+      - id: tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ $TAG =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]] || { echo "::error::$TAG is not a v<major>.<minor>.<patch> tag"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent || { echo "::error::no tag $TAG"; exit 1; }
+          {
+            echo "tag=$TAG"
+            echo "version=${BASH_REMATCH[1]}"
+            echo "prerelease=$([[ -n ${BASH_REMATCH[2]} ]] && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build
+    needs: tag
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: refs/tags/${{ needs.tag.outputs.tag }}
+      full_smoke: true
+      mc_versions: ${{ inputs.mc_version }}
+      release_bundle: true
+
+  github:
+    name: GitHub release
+    needs: [tag, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist/
+      - name: Check the JARs against the tag
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+          EXPECTED: ${{ needs.build.outputs.versions }}
+        run: |
+          shopt -s nullglob
+          manifests=(dist/*.manifest.json)
+          (( ${#manifests[@]} > 0 )) || { echo "::error::no JARs were built"; exit 1; }
+          for manifest in "${manifests[@]}"; do
+            jar=dist/$(jq -r .jar "$manifest")
+            [[ -f $jar ]] || { echo "::error::$manifest names a missing JAR"; exit 1; }
+            [[ $(jq -r .mod_version "$manifest") == "$VERSION" ]] || { echo "::error::$jar is not mod version $VERSION; update mod_version in gradle.properties"; exit 1; }
+            echo "$(basename "$jar"): $(jq -c '{loader, minecraft_version, supported_versions}' "$manifest")"
+          done
+          built=$(jq -sc '[.[].minecraft_version] | unique' "${manifests[@]}")
+          [[ $(jq -c 'sort' <<<"$EXPECTED") == "$built" ]] || { echo "::error::built $built, expected $EXPECTED"; exit 1; }
+      - name: Create the release and attach the JARs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.tag.outputs.tag }}
+          VERSION: ${{ needs.tag.outputs.version }}
+          PRERELEASE: ${{ needs.tag.outputs.prerelease }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            flags=()
+            [[ $PRERELEASE == true ]] && flags+=(--prerelease)
+            gh release create "$TAG" --verify-tag --title "Meerkat $VERSION" --generate-notes "${flags[@]}"
+          fi
+          gh release upload "$TAG" dist/*.jar --clobber
+
+  modrinth:
+    name: Modrinth
+    needs: [tag, build, github]
+    if: ${{ github.event_name == 'push' || inputs.publish_modrinth }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+      MODRINTH_PROJECT_ID: ${{ secrets.MODRINTH_PROJECT_ID || vars.MODRINTH_PROJECT_ID || 'meerkat' }}
+    steps:
+      - name: Skip without MODRINTH_TOKEN
+        if: env.MODRINTH_TOKEN == ''
+        run: echo "::notice::MODRINTH_TOKEN is not set; not publishing to Modrinth"
+      - uses: actions/download-artifact@v8
+        if: env.MODRINTH_TOKEN != ''
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist/
+      - name: Upload the JARs
+        if: env.MODRINTH_TOKEN != ''
+        env:
+          TAG: ${{ needs.tag.outputs.tag }}
+          PRERELEASE: ${{ needs.tag.outputs.prerelease }}
+        run: |
+          api=https://api.modrinth.com/v2
+          call() { curl -sS --fail-with-body -A "$GITHUB_REPOSITORY release workflow" -H "Authorization: $MODRINTH_TOKEN" "$@"; }
+          # The API wants the project's ID; MODRINTH_PROJECT_ID may be its slug.
+          project=$(call "$api/project/$MODRINTH_PROJECT_ID" | jq -r .id)
+          published=$(call "$api/project/$project/version" | jq -c '[.[].files[].filename]')
+          changelog="See the [GitHub release](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG)."
+          for manifest in dist/*.manifest.json; do
+            jar=dist/$(jq -r .jar "$manifest")
+            if jq -e --arg name "$(basename "$jar")" 'any(.[]; . == $name)' <<<"$published" >/dev/null; then
+              echo "$(basename "$jar") is already on Modrinth"
+              continue
+            fi
+            data=$(jq -c --arg project "$project" --arg changelog "$changelog" \
+                --arg type "$([[ $PRERELEASE == true ]] && echo beta || echo release)" '{
+                  project_id: $project,
+                  name: "Meerkat \(.mod_version) for \(.loader) \(.minecraft_version)",
+                  version_number: "\(.mod_version)+\(.minecraft_version)-\(.loader)",
+                  changelog: $changelog,
+                  game_versions: (.supported_versions // .minecraft_versions_supported // [.minecraft_version]),
+                  loaders: [.loader],
+                  version_type: $type,
+                  featured: true,
+                  status: "listed",
+                  dependencies: (if .loader == "fabric" then [{project_id: "P7dR8mSH", dependency_type: "required"}] else [] end),
+                  file_parts: ["file"],
+                  primary_file: "file"
+                }' "$manifest")
+            echo "Uploading $(basename "$jar"): $data"
+            call -X POST "$api/version" --form-string "data=$data" -F "file=@$jar;type=application/java-archive" | jq -r '"https://modrinth.com/mod/\(.project_id)/version/\(.id)"'
+          done
+
+  curseforge:
+    name: CurseForge
+    needs: [tag, build, github]
+    if: ${{ github.event_name == 'push' || inputs.publish_curseforge }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+      CURSEFORGE_PROJECT_ID: ${{ secrets.CURSEFORGE_PROJECT_ID || vars.CURSEFORGE_PROJECT_ID }}
+    steps:
+      - name: Skip without CURSEFORGE_TOKEN and CURSEFORGE_PROJECT_ID
+        if: env.CURSEFORGE_TOKEN == '' || env.CURSEFORGE_PROJECT_ID == ''
+        run: echo "::notice::CURSEFORGE_TOKEN or CURSEFORGE_PROJECT_ID is not set; not publishing to CurseForge"
+      - uses: actions/download-artifact@v8
+        if: env.CURSEFORGE_TOKEN != '' && env.CURSEFORGE_PROJECT_ID != ''
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist/
+      - name: Upload the JARs
+        if: env.CURSEFORGE_TOKEN != '' && env.CURSEFORGE_PROJECT_ID != ''
+        env:
+          TAG: ${{ needs.tag.outputs.tag }}
+          PRERELEASE: ${{ needs.tag.outputs.prerelease }}
+        run: |
+          api=https://minecraft.curseforge.com/api
+          call() { curl -sS --fail-with-body -H "X-Api-Token: $CURSEFORGE_TOKEN" "$@"; }
+          types=$(call "$api/game/version-types")
+          versions=$(call "$api/game/versions")
+          changelog="See the [GitHub release](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG)."
+          for manifest in dist/*.manifest.json; do
+            jar=dist/$(jq -r .jar "$manifest")
+            # CurseForge takes numeric IDs for game versions, the loader, the Java and the side.
+            metadata=$(jq -c --argjson types "$types" --argjson versions "$versions" --arg changelog "$changelog" \
+                --arg type "$([[ $PRERELEASE == true ]] && echo beta || echo release)" '
+                  (.supported_versions // .minecraft_versions_supported // [.minecraft_version]) as $mc
+                  | ({fabric: "Fabric", forge: "Forge", neoforge: "NeoForge"}[.loader] // .loader) as $loader
+                  | "Java \(.java_version)" as $java
+                  | def ids(pred; names): [$types[] | select(.slug | pred) | .id] as $t
+                      | [$versions[] | select((.gameVersionTypeID | IN($t[])) and (.name | IN(names))) | .id];
+                  (ids(startswith("minecraft-"); $mc[])) as $mcIds
+                  | (ids(. == "modloader"; $loader)) as $loaderIds
+                  | if ($mcIds | length) < ($mc | length) or ($loaderIds | length) == 0
+                    then error("CurseForge does not know Minecraft \($mc) or \($loader)") else . end
+                  | {
+                      changelog: $changelog,
+                      changelogType: "markdown",
+                      displayName: "Meerkat \(.mod_version) for \($loader) \(.minecraft_version)",
+                      gameVersions: ($mcIds + $loaderIds + ids(. == "java"; $java) + ids(. == "environment"; "Client") | unique),
+                      releaseType: $type,
+                      relations: {projects: (if .loader == "fabric" then [{slug: "fabric-api", type: "requiredDependency"}] else [] end)}
+                    }' "$manifest")
+            echo "Uploading $(basename "$jar"): $metadata"
+            call -X POST "$api/projects/$CURSEFORGE_PROJECT_ID/upload-file" --form-string "metadata=$metadata" -F "file=@$jar" | jq -c .
+          done
