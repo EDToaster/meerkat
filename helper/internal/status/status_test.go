@@ -25,6 +25,7 @@ func encode(t *testing.T, v any) string {
 }
 
 func TestEventEncoding(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		event any
@@ -50,6 +51,7 @@ func TestEventEncoding(t *testing.T) {
 }
 
 func TestEmitterWritesOnlyChanges(t *testing.T) {
+	t.Parallel()
 	e := Emitter{MinGap: 2 * time.Second}
 	start := time.Unix(1000, 0)
 	if send, _ := e.Offer(start, []byte("a")); !send {
@@ -66,6 +68,7 @@ func TestEmitterWritesOnlyChanges(t *testing.T) {
 }
 
 func TestEmitterRateLimit(t *testing.T) {
+	t.Parallel()
 	e := Emitter{MinGap: 2 * time.Second}
 	start := time.Unix(1000, 0)
 	e.Offer(start, []byte("a"))
@@ -123,6 +126,7 @@ func waitFor(t *testing.T, what string, done func() bool) {
 }
 
 func TestLoopFollowsChangesWithinTheRateLimit(t *testing.T) {
+	t.Parallel()
 	const gap = 50 * time.Millisecond
 	var mu sync.Mutex
 	current := "zero"
@@ -163,6 +167,7 @@ func TestLoopFollowsChangesWithinTheRateLimit(t *testing.T) {
 }
 
 func TestLoopPollsWithoutBeingWoken(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	current := "before"
 	var out recorder
@@ -181,6 +186,7 @@ func TestLoopPollsWithoutBeingWoken(t *testing.T) {
 }
 
 func TestLoopStopsWhenSendFails(t *testing.T) {
+	t.Parallel()
 	broken := errors.New("stdout is gone")
 	err := Loop{Snapshot: func() any { return "x" }, Send: func(any) error { return broken }}.Run(context.Background())
 	if !errors.Is(err, broken) {
@@ -189,6 +195,7 @@ func TestLoopStopsWhenSendFails(t *testing.T) {
 }
 
 func TestNotifyNeverBlocks(t *testing.T) {
+	t.Parallel()
 	wake := make(chan struct{}, 1)
 	for i := 0; i < 5; i++ {
 		Notify(wake)
@@ -199,6 +206,7 @@ func TestNotifyNeverBlocks(t *testing.T) {
 }
 
 func TestInterval(t *testing.T) {
+	t.Parallel()
 	for probe := 0; probe < FastProbes; probe++ {
 		if got := Interval(probe); got != FastInterval {
 			t.Fatalf("Interval(%d) = %v, want the fast interval", probe, got)
@@ -213,6 +221,7 @@ func TestInterval(t *testing.T) {
 }
 
 func TestTrackerFollowsThePath(t *testing.T) {
+	t.Parallel()
 	var tracker Tracker
 	relayed := tracker.Observe(Sample{Latency: 80 * time.Millisecond}, nil)
 	if got, want := encode(t, relayed.WithRelay("Tokyo")), `{"path":"relayed","relay":"Tokyo","latency_ms":80}`; got != want {
@@ -228,6 +237,7 @@ func TestTrackerFollowsThePath(t *testing.T) {
 }
 
 func TestTrackerRidesOutShortFailures(t *testing.T) {
+	t.Parallel()
 	failed := errors.New("no pong")
 	var tracker Tracker
 	if got := tracker.Observe(Sample{}, failed); got.Path != PathUnknown || got.LatencyMS != nil {
@@ -250,6 +260,7 @@ func TestTrackerRidesOutShortFailures(t *testing.T) {
 }
 
 func TestProberReportsEveryProbe(t *testing.T) {
+	t.Parallel()
 	// A connection that starts relayed, upgrades to direct, and then loses its probes.
 	failed := errors.New("no pong")
 	script := []struct {
@@ -296,6 +307,7 @@ func TestProberReportsEveryProbe(t *testing.T) {
 }
 
 func TestProberDoesNotReportAfterCancellation(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	reported := false
 	err := Prober{
@@ -315,6 +327,7 @@ func player(peers *Peers, key string, port int) (remove func() bool) {
 }
 
 func TestPeersAddAndRemove(t *testing.T) {
+	t.Parallel()
 	peers := NewPeers(0)
 	if got := encode(t, NewHostEvent(peers.Snapshot(nil))); got != `{"type":"status","mode":"host","peers":[]}` {
 		t.Fatalf("empty record = %s", got)
@@ -357,6 +370,7 @@ func TestPeersAddAndRemove(t *testing.T) {
 }
 
 func TestPeersWithSeveralStreams(t *testing.T) {
+	t.Parallel()
 	peers := NewPeers(0)
 	first := player(peers, "alice", 40009)
 	second := player(peers, "alice", 40001)
@@ -374,6 +388,7 @@ func TestPeersWithSeveralStreams(t *testing.T) {
 }
 
 func TestPeersLatency(t *testing.T) {
+	t.Parallel()
 	peers := NewPeers(0)
 	// The latency stream may open before the game stream does.
 	record, remove := peers.AddLatencyStream("alice")
@@ -403,6 +418,7 @@ func TestPeersLatency(t *testing.T) {
 }
 
 func TestPeersListsAGuestOnceItsStreamHasSettled(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1000, 0)
 	peers := NewPeers(time.Second)
 	peers.now = func() time.Time { return now }
@@ -440,6 +456,7 @@ func TestPeersListsAGuestOnceItsStreamHasSettled(t *testing.T) {
 }
 
 func TestPeersSnapshotIsACopy(t *testing.T) {
+	t.Parallel()
 	peers := NewPeers(0)
 	record, _ := peers.AddLatencyStream("alice")
 	defer player(peers, "alice", 40001)()
@@ -452,6 +469,7 @@ func TestPeersSnapshotIsACopy(t *testing.T) {
 }
 
 func TestPingAndRespond(t *testing.T) {
+	t.Parallel()
 	host, guest := net.Pipe()
 	defer host.Close()
 	defer guest.Close()
@@ -547,6 +565,7 @@ func runPinger(t *testing.T, conn net.Conn, timeout time.Duration) (samples int,
 }
 
 func TestPingerIgnoresAnswersToOtherPings(t *testing.T) {
+	t.Parallel()
 	host, guest := net.Pipe()
 	defer host.Close()
 	defer guest.Close()
@@ -559,6 +578,7 @@ func TestPingerIgnoresAnswersToOtherPings(t *testing.T) {
 }
 
 func TestPingerGivesUpOnABadGuest(t *testing.T) {
+	t.Parallel()
 	const timeout = 100 * time.Millisecond
 	guests := map[string]func(guest net.Conn){
 		"sends something that is not JSON": func(guest net.Conn) { script(t, guest, "hello\n") },
@@ -599,6 +619,7 @@ func TestPingerGivesUpOnABadGuest(t *testing.T) {
 }
 
 func TestRespondAnswersAndCleansTheRelayName(t *testing.T) {
+	t.Parallel()
 	host, guest := net.Pipe()
 	var names []string
 	done := make(chan error, 1)
@@ -635,6 +656,7 @@ func TestRespondAnswersAndCleansTheRelayName(t *testing.T) {
 }
 
 func TestRespondFailsOnGarbage(t *testing.T) {
+	t.Parallel()
 	host, guest := net.Pipe()
 	defer host.Close()
 	script(t, host, strings.Repeat("x", 2*maxStreamLine)+"\n")
@@ -670,6 +692,7 @@ func (d *dialer) count() int {
 }
 
 func TestResponderGivesUpOnAHostWithoutALatencyStream(t *testing.T) {
+	t.Parallel()
 	refused := errors.New("connection refused")
 	d := &dialer{results: []error{refused, refused, refused, refused, refused}, hosts: make(chan net.Conn, 4)}
 	err := Responder{Dial: d.dial, Relay: func(string) {}, RetryDelay: time.Millisecond}.Run(context.Background())
@@ -682,6 +705,7 @@ func TestResponderGivesUpOnAHostWithoutALatencyStream(t *testing.T) {
 }
 
 func TestResponderReopensTheStream(t *testing.T) {
+	t.Parallel()
 	refused := errors.New("connection refused")
 	// Two failures, a stream, then more failures than a never-connected guest would accept,
 	// then another stream.
@@ -720,6 +744,7 @@ func TestResponderReopensTheStream(t *testing.T) {
 }
 
 func TestPeersListOnlyStreamsThatLogIn(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1000, 0)
 	peers := NewPeers(time.Second)
 	peers.now = func() time.Time { return now }
@@ -758,6 +783,7 @@ func TestPeersListOnlyStreamsThatLogIn(t *testing.T) {
 }
 
 func TestPeersReportOnlyLatencyChangesOfListedGuests(t *testing.T) {
+	t.Parallel()
 	peers := NewPeers(0)
 	record, remove := peers.AddLatencyStream("alice")
 	if record(time.Now(), 20*time.Millisecond) {
@@ -782,6 +808,7 @@ func TestPeersReportOnlyLatencyChangesOfListedGuests(t *testing.T) {
 }
 
 func TestPeersDropTheLatencyOfThePreviousPath(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1000, 0)
 	peers := NewPeers(0)
 	peers.now = func() time.Time { return now }
@@ -864,6 +891,7 @@ func handshake(address string, next byte) []byte {
 }
 
 func TestHandshakeTellsALoginFromEverythingElse(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("a", 255)
 	cases := []struct {
 		name  string
@@ -916,6 +944,7 @@ func TestHandshakeTellsALoginFromEverythingElse(t *testing.T) {
 }
 
 func TestHandshakeDecidesOnceAndKeepsNothing(t *testing.T) {
+	t.Parallel()
 	var h Handshake
 	if got := h.Feed(handshake("localhost", 1)); got != IntentOther {
 		t.Fatalf("a status query: intent %d", got)
@@ -950,6 +979,7 @@ func TestHandshakeDecidesOnceAndKeepsNothing(t *testing.T) {
 }
 
 func TestLoopReturnsWhileAWriteIsBlocked(t *testing.T) {
+	t.Parallel()
 	writing := make(chan struct{})
 	release := make(chan struct{})
 	defer close(release)
@@ -974,6 +1004,7 @@ func TestLoopReturnsWhileAWriteIsBlocked(t *testing.T) {
 }
 
 func TestLoopKeepsOnlyTheNewestEventWhileAWriteIsBlocked(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	current := "zero"
 	looks := 0
@@ -1015,6 +1046,7 @@ func TestLoopKeepsOnlyTheNewestEventWhileAWriteIsBlocked(t *testing.T) {
 }
 
 func TestLoopLooksOncePerBurstOfWakeUps(t *testing.T) {
+	t.Parallel()
 	const lookGap = 100 * time.Millisecond
 	var looks atomic.Int32
 	wake := make(chan struct{}, 1)
@@ -1038,6 +1070,7 @@ func TestLoopLooksOncePerBurstOfWakeUps(t *testing.T) {
 }
 
 func TestPingerDropsAGuestThatSendsOtherLines(t *testing.T) {
+	t.Parallel()
 	// Every line is well formed and short; none is the answer. The limit on such lines must
 	// end the stream, long before the ping times out.
 	const timeout = time.Minute
@@ -1079,6 +1112,7 @@ func TestPingerDropsAGuestThatSendsOtherLines(t *testing.T) {
 }
 
 func TestRespondDropsAHostThatSendsTooManyLines(t *testing.T) {
+	t.Parallel()
 	lines := map[string]string{
 		"pings":                     `{"ping":1}` + "\n",
 		"messages it does not know": `{"note":"hello"}` + "\n",
@@ -1126,6 +1160,7 @@ func TestRespondDropsAHostThatSendsTooManyLines(t *testing.T) {
 }
 
 func TestRespondAllowsTheNormalRateForAsLongAsItLasts(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("takes more than a probe interval")
 	}
@@ -1178,6 +1213,7 @@ func tcpPair(t *testing.T) (dialed, accepted net.Conn) {
 }
 
 func TestGuestOfAHostThatSaysItIsStoppingDoesNotAskAgain(t *testing.T) {
+	t.Parallel()
 	host, guest := tcpPair(t)
 	dials := 0
 	done := make(chan error, 1)
@@ -1228,6 +1264,7 @@ func TestGuestOfAHostThatSaysItIsStoppingDoesNotAskAgain(t *testing.T) {
 }
 
 func TestFarewellGivesUpOnAGuestThatKeepsTheStreamOpen(t *testing.T) {
+	t.Parallel()
 	host, guest := tcpPair(t)
 	// A guest running an older helper reads the line, ignores it, and stays.
 	received := script(t, guest)

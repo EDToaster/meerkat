@@ -22,6 +22,7 @@ import (
 )
 
 func TestProbeLiveThenStopped(t *testing.T) {
+	t.Parallel()
 	region := derptest.Start(t)
 	var downloads atomic.Int32
 	relays := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -77,6 +78,7 @@ func TestProbeLiveThenStopped(t *testing.T) {
 }
 
 func TestProbeEOFWhileLoadingMap(t *testing.T) {
+	t.Parallel()
 	for _, done := range []bool{false, true} {
 		started := make(chan struct{})
 		relays := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -99,6 +101,7 @@ func TestProbeEOFWhileLoadingMap(t *testing.T) {
 }
 
 func TestProbeBoundedParallelBatch(t *testing.T) {
+	t.Parallel()
 	jobs := make(chan probe.Request, probe.MaxWorlds)
 	probe.Read(strings.NewReader(strings.Repeat("{\"id\":\"world\"}\n", 50)), jobs)
 	started := make(chan struct{}, 50)
@@ -136,6 +139,7 @@ func TestProbeBoundedParallelBatch(t *testing.T) {
 }
 
 func TestProbeEOFStopsEveryInFlightCheck(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	reader, writer := io.Pipe()
@@ -178,6 +182,7 @@ func TestProbeEOFStopsEveryInFlightCheck(t *testing.T) {
 }
 
 func TestProbeInvalidBatchesDoNotFetchAMap(t *testing.T) {
+	t.Parallel()
 	relays := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Error("an empty or malformed batch used the network")
 	}))
@@ -202,6 +207,7 @@ func TestProbeInvalidBatchesDoNotFetchAMap(t *testing.T) {
 }
 
 func TestProbeFailedMapOrRelayIsUnknown(t *testing.T) {
+	t.Parallel()
 	for _, brokenMap := range []bool{true, false} {
 		region := derptest.Region(derptest.ClosedPort(t), 1)
 		relays := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -222,6 +228,7 @@ func TestProbeFailedMapOrRelayIsUnknown(t *testing.T) {
 }
 
 func TestProbeConcurrentHostsReuseAndPrunePeers(t *testing.T) {
+	t.Parallel()
 	region := derptest.Start(t)
 	var hosts []*tailcat.Server
 	for range 4 {
@@ -275,6 +282,7 @@ func TestProbeConcurrentHostsReuseAndPrunePeers(t *testing.T) {
 }
 
 func TestProbePruningPreservesGameStreams(t *testing.T) {
+	t.Parallel()
 	server := &tailcat.Server{Logf: logger.Discard, Region: derptest.Start(t)}
 	server.ServedTCPPorts = []filter.PortRange{{First: virtualPort, Last: virtualPort}}
 	idle := newIdlePeers(server)

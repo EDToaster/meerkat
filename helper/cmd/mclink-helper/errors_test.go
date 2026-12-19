@@ -19,6 +19,7 @@ func encodeInvite(t *testing.T, payload string) string {
 }
 
 func TestInviteErrorCode(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		err  error
@@ -37,6 +38,7 @@ func TestInviteErrorCode(t *testing.T) {
 
 // runJoin must reject a bad invitation with the right code before it reports ready.
 func TestRunJoinRejectsBadInvitations(t *testing.T) {
+	t.Parallel()
 	sampleCode := mustInvite(t, 301)
 	mistyped := "j"
 	if sampleCode[70] == 'j' {
@@ -82,6 +84,7 @@ func TestRunJoinRejectsBadInvitations(t *testing.T) {
 }
 
 func TestRunHostRejectsBadArguments(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{}, {"--target", "example.com:25565"}, {"--target", "10.0.0.1:25565"}, {"--bogus"}} {
 		var out bytes.Buffer
 		code, err := runHost(context.Background(), newEventWriter(&out), args)
@@ -92,6 +95,7 @@ func TestRunHostRejectsBadArguments(t *testing.T) {
 }
 
 func TestHostUnreachableEvent(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	if err := newEventWriter(&out).send(hostUnreachable(context.DeadlineExceeded)); err != nil {
 		t.Fatal(err)

@@ -77,6 +77,7 @@ func (r *hostRun) result(t *testing.T) error {
 }
 
 func TestNewHostAnswersANewGuestsPreflightQuery(t *testing.T) {
+	t.Parallel()
 	host, guest := net.Pipe()
 	defer host.Close()
 	defer guest.Close()
@@ -104,6 +105,7 @@ func TestNewHostAnswersANewGuestsPreflightQuery(t *testing.T) {
 }
 
 func TestOldHostIsLeftAfterItsFirstLine(t *testing.T) {
+	t.Parallel()
 	for name, first := range map[string]string{
 		"a host from before preflights": `{"ping":0,"relay":"Frankfurt"}`,
 		"a host that names version 1":   `{"ping":0,"v":1}`,
@@ -160,6 +162,7 @@ func oldGuest(conn net.Conn, relay chan<- string) {
 }
 
 func TestOldGuestOfANewHostMeasuresAsBefore(t *testing.T) {
+	t.Parallel()
 	host, guest := net.Pipe()
 	defer host.Close()
 	defer guest.Close()
@@ -186,6 +189,7 @@ func TestOldGuestOfANewHostMeasuresAsBefore(t *testing.T) {
 }
 
 func TestNewGuestsLatencyStreamIsUnchangedByTheOffer(t *testing.T) {
+	t.Parallel()
 	host, guest := net.Pipe()
 	defer host.Close()
 	defer guest.Close()
@@ -221,6 +225,7 @@ func firstLines(t *testing.T, guest net.Conn, n int) []string {
 }
 
 func TestOnlyTheFirstPingOffersThePreflight(t *testing.T) {
+	t.Parallel()
 	host, guest := net.Pipe()
 	defer host.Close()
 	defer guest.Close()
@@ -236,6 +241,7 @@ func TestOnlyTheFirstPingOffersThePreflight(t *testing.T) {
 }
 
 func TestHostWithoutAPreflightOffersNone(t *testing.T) {
+	t.Parallel()
 	for name, preflight := range map[string]func() json.RawMessage{
 		"no source":       nil,
 		"nothing yet set": func() json.RawMessage { return nil },
@@ -267,6 +273,7 @@ func TestHostWithoutAPreflightOffersNone(t *testing.T) {
 }
 
 func TestPreflightQueryAfterTheFirstPongIsNotAnswered(t *testing.T) {
+	t.Parallel()
 	host, guest := net.Pipe()
 	defer host.Close()
 	defer guest.Close()
@@ -296,6 +303,7 @@ func TestPreflightQueryAfterTheFirstPongIsNotAnswered(t *testing.T) {
 }
 
 func TestStreamThatIsNotAdmittedEnds(t *testing.T) {
+	t.Parallel()
 	host, guest := net.Pipe()
 	defer host.Close()
 	defer guest.Close()
@@ -321,6 +329,7 @@ func TestStreamThatIsNotAdmittedEnds(t *testing.T) {
 }
 
 func TestParsePreflightCleansWhatItKeeps(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("n", 3*MaxPreflightText)
 	got, err := ParsePreflight([]byte(`{"type":"preflight","minecraft":" 1.21.1\n","loader":"fab\u00a7cric\u0000","meerkat":"0.1.0","future":[1,2],
 		"mods":[
@@ -346,6 +355,7 @@ func TestParsePreflightCleansWhatItKeeps(t *testing.T) {
 }
 
 func TestParsePreflightKeepsAtMostTheMaximumOfMods(t *testing.T) {
+	t.Parallel()
 	var mods []PreflightMod
 	for i := range MaxPreflightMods + 40 {
 		mods = append(mods, PreflightMod{ID: fmt.Sprintf("mod%d", i), Version: "1"})
@@ -364,6 +374,7 @@ func TestParsePreflightKeepsAtMostTheMaximumOfMods(t *testing.T) {
 }
 
 func TestParsePreflightRefusesWhatItCannotUse(t *testing.T) {
+	t.Parallel()
 	for name, encoded := range map[string]string{
 		"not JSON":            `{"minecraft":`,
 		"not an object":       `["1.21.1"]`,
@@ -399,6 +410,7 @@ func fullPreflight() Preflight {
 }
 
 func TestOversizedPreflightIsRefused(t *testing.T) {
+	t.Parallel()
 	full := fullPreflight()
 	if _, err := full.Payload(); !errors.Is(err, ErrPreflightTooLarge) {
 		t.Fatalf("Payload of a full preflight = %v, want ErrPreflightTooLarge", err)
@@ -437,6 +449,7 @@ func answerWith(t *testing.T, answer []byte) net.Conn {
 }
 
 func TestGuestRefusesAnAnswerThatIsNotAPreflight(t *testing.T) {
+	t.Parallel()
 	large := fullPreflight()
 	large.Mods = large.Mods[:260] // above the payload limit, below the line limit
 	tooLarge, err := json.Marshal(large)
@@ -475,6 +488,7 @@ func TestGuestRefusesAnAnswerThatIsNotAPreflight(t *testing.T) {
 }
 
 func TestGuestAcceptsTheLargestPreflight(t *testing.T) {
+	t.Parallel()
 	// Grow a preflight until one more mod would not fit.
 	p := Preflight{Minecraft: "1.21.1", Loader: "fabric", Meerkat: "0.1.0"}
 	for _, mod := range fullPreflight().Mods {
@@ -502,6 +516,7 @@ func TestGuestAcceptsTheLargestPreflight(t *testing.T) {
 }
 
 func TestPreflightQueryEndsAtItsDeadline(t *testing.T) {
+	t.Parallel()
 	for name, greet := range map[string]string{
 		"a host that says nothing":      "",
 		"a host that offers and stalls": `{"ping":0,"v":2}` + "\n",

@@ -33,6 +33,7 @@ const preflightLine = `{"type":"preflight","minecraft":"1.21.1","loader":"fabric
 	`"mods":[{"id":"voicechat","name":"Simple Voice Chat","version":"2.6.28"}]}`
 
 func TestPreflightCommandIsStoredCleaned(t *testing.T) {
+	t.Parallel()
 	store := &preflightStore{}
 	ports := newPortsWatch()
 	if store.get() != nil {
@@ -59,6 +60,7 @@ func TestPreflightCommandIsStoredCleaned(t *testing.T) {
 }
 
 func TestPreflightCommandThatCannotBeUsedLeavesThePreviousOne(t *testing.T) {
+	t.Parallel()
 	var mods []string
 	for i := range status.MaxPreflightMods {
 		text := fmt.Sprintf("%04d", i) + strings.Repeat("x", status.MaxPreflightText-4)
@@ -97,6 +99,7 @@ func TestPreflightCommandThatCannotBeUsedLeavesThePreviousOne(t *testing.T) {
 }
 
 func TestOnlyThePreflightCommandMayBeLong(t *testing.T) {
+	t.Parallel()
 	store := &preflightStore{}
 	ports := newPortsWatch()
 	pad := strings.Repeat("a", maxControlLine)
@@ -150,6 +153,7 @@ func closed(t *testing.T, what string, done <-chan struct{}) {
 }
 
 func TestHostAnswersAPreflightQuery(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	f.withPreflight()
 	info, err, done := f.query("alice")
@@ -168,6 +172,7 @@ func TestHostAnswersAPreflightQuery(t *testing.T) {
 }
 
 func TestHostWithoutAPreflightIsJoinedLikeAnOlderOne(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	_, err, done := f.query("alice")
 	if !errors.Is(err, status.ErrNoPreflight) {
@@ -179,6 +184,7 @@ func TestHostWithoutAPreflightIsJoinedLikeAnOlderOne(t *testing.T) {
 // The guest's real latency stream opens moments after its query, well inside the gap the
 // host asks for between two latency streams.
 func TestLatencyStreamRightAfterAPreflightQueryIsServed(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	f.streamGap = time.Minute
 	f.withPreflight()
@@ -213,6 +219,7 @@ func TestLatencyStreamRightAfterAPreflightQueryIsServed(t *testing.T) {
 }
 
 func TestPreflightQueryLeavesTheLatencyStreamAlone(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	f.withPreflight()
 	defer f.gameStream("alice", 40001)()
@@ -246,6 +253,7 @@ func TestPreflightQueryLeavesTheLatencyStreamAlone(t *testing.T) {
 }
 
 func TestOneGuestHoldsFewStreamsThatSayNothing(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	f.withPreflight()
 	f.pingTimeout = time.Minute
@@ -279,6 +287,7 @@ func TestOneGuestHoldsFewStreamsThatSayNothing(t *testing.T) {
 }
 
 func TestStoppingHostSaysGoodbyeToAStreamThatHasNotAnsweredYet(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	f.withPreflight()
 	guest, done := f.latencyStream("alice")
@@ -350,6 +359,7 @@ func (o *oldHost) serve(conn net.Conn) {
 }
 
 func TestJoinerPassesTheHostsPreflightOn(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	f.withPreflight()
 	dial, dials := dialTo(func(conn net.Conn) { f.serveStatusStream(fakeConn{Conn: conn, remote: tunnelAddr("alice")}) })
@@ -368,6 +378,7 @@ func TestJoinerPassesTheHostsPreflightOn(t *testing.T) {
 }
 
 func TestJoinerOfAnOlderHostGoesOnWithoutAPreflight(t *testing.T) {
+	t.Parallel()
 	host := newOldHost(minStreamGap)
 	dial, _ := dialTo(host.serve)
 	var written bytes.Buffer
@@ -389,6 +400,7 @@ func TestJoinerOfAnOlderHostGoesOnWithoutAPreflight(t *testing.T) {
 // With an older host the query costs the guest nothing later: its latency stream is not
 // among those the host turns away.
 func TestLatencyStreamAfterAQueryToAnOlderHostIsNotTurnedAway(t *testing.T) {
+	t.Parallel()
 	const gap = 300 * time.Millisecond
 	host := newOldHost(gap)
 	dial, dials := dialTo(host.serve)
@@ -420,6 +432,7 @@ func TestLatencyStreamAfterAQueryToAnOlderHostIsNotTurnedAway(t *testing.T) {
 }
 
 func TestJoinerGoesOnWhenTheQueryFails(t *testing.T) {
+	t.Parallel()
 	stall := func(conn net.Conn) {
 		defer conn.Close()
 		io.Copy(io.Discard, conn)
@@ -467,6 +480,7 @@ func TestJoinerGoesOnWhenTheQueryFails(t *testing.T) {
 }
 
 func TestJoinerThatIsStoppedGivesUpTheQuery(t *testing.T) {
+	t.Parallel()
 	stalled, _ := dialTo(func(conn net.Conn) {
 		defer conn.Close()
 		io.Copy(io.Discard, conn)
@@ -486,6 +500,7 @@ func TestJoinerThatIsStoppedGivesUpTheQuery(t *testing.T) {
 
 // The query is part of the time a join may take to become ready, never on top of it.
 func TestPreflightFitsTheJoinBudget(t *testing.T) {
+	t.Parallel()
 	if preflightTimeout > 2*time.Second {
 		t.Errorf("a query may take %v; a host that does not answer delays every join by that much", preflightTimeout)
 	}
@@ -513,6 +528,7 @@ func TestPreflightFitsTheJoinBudget(t *testing.T) {
 
 // A host from before latency streams serves only the Minecraft port.
 func TestJoinerOfAHostWithoutAStatusPortGoesOn(t *testing.T) {
+	t.Parallel()
 	_, client := startTunnel(t)
 	var written bytes.Buffer
 	quality := newJoinStatus(func() {})
@@ -605,6 +621,7 @@ func untilReady(t *testing.T, lines <-chan string) (before []string, ready event
 // TestTwoHelperProcessesExchangeThePreflight runs a host helper and guest helpers as
 // separate processes, as the game does. They meet through a relay inside the test.
 func TestTwoHelperProcessesExchangeThePreflight(t *testing.T) {
+	t.Parallel()
 	relays := startRelayMap(t)
 	hostIn, hostOut := helperLines(t, relays, "host", "--target", "127.0.0.1:25565")
 	_, hostReady := untilReady(t, hostOut)

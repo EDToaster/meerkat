@@ -28,6 +28,7 @@ func neverProbed(t *testing.T) regionProbe {
 }
 
 func TestStoredRegionMustMatchItsMapEntry(t *testing.T) {
+	t.Parallel()
 	// The map lists a working relay under the stored ID, but the entry says it is another
 	// region. A guest refuses such an entry, so a host that used it would hand out a code
 	// that no guest can follow.
@@ -67,6 +68,7 @@ func TestStoredRegionMustMatchItsMapEntry(t *testing.T) {
 }
 
 func TestStoredRegionIsUsedWithoutItsBrokenNodes(t *testing.T) {
+	t.Parallel()
 	working := derptest.Start(t)
 	// Tailcat takes the first two nodes of a region as they come, so the broken entries
 	// ahead of the relay would otherwise be all that the server and its guests know.
@@ -106,6 +108,7 @@ func TestStoredRegionIsUsedWithoutItsBrokenNodes(t *testing.T) {
 }
 
 func TestSecondHostWithSameIdentityIsRefused(t *testing.T) {
+	t.Parallel()
 	relays := mapOf(true, derptest.Start(t))
 	path := filepath.Join(t.TempDir(), "identity.json")
 	first, firstInvite := share(t, path, relays)
@@ -138,6 +141,7 @@ func TestSecondHostWithSameIdentityIsRefused(t *testing.T) {
 // make its own identity; only one may, and no other may announce a code that the file
 // does not end up holding.
 func TestSimultaneousFirstSharesAnnounceOneCode(t *testing.T) {
+	t.Parallel()
 	relays := mapOf(true, derptest.Start(t))
 	path := filepath.Join(t.TempDir(), "identity.json")
 	const helpers = 3
@@ -175,6 +179,7 @@ func TestSimultaneousFirstSharesAnnounceOneCode(t *testing.T) {
 }
 
 func TestHostWaitsForStoppingHelperToLetGo(t *testing.T) {
+	t.Parallel()
 	relays := mapOf(true, derptest.Start(t))
 	path := filepath.Join(t.TempDir(), "identity.json")
 	first, firstInvite := share(t, path, relays)
@@ -210,6 +215,7 @@ func resetWorld(t *testing.T, world, store string) (string, error, []event) {
 }
 
 func TestWorldsOfOneGameHaveTheirOwnInvitations(t *testing.T) {
+	t.Parallel()
 	relays := mapOf(true, derptest.Start(t))
 	game := t.TempDir()
 	store := filepath.Join(game, "meerkat", "identities")
@@ -266,6 +272,7 @@ func TestWorldsOfOneGameHaveTheirOwnInvitations(t *testing.T) {
 }
 
 func TestResetNeedsBothFolders(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{nil, {"--world", t.TempDir()}, {"--identities", t.TempDir()}} {
 		var output bytes.Buffer
 		if code, err := runReset(newEventWriter(&output), args); code != "usage" || err == nil || output.Len() != 0 {

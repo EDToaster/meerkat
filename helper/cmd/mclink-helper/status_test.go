@@ -269,6 +269,7 @@ func eventually(t *testing.T, what string, done func() bool) {
 }
 
 func TestHostStatusListsGuestsWithTheirPaths(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	if got, want := f.event(t), `{"type":"status","mode":"host","peers":[]}`; got != want {
 		t.Fatalf("no guests: %s", got)
@@ -299,6 +300,7 @@ func TestHostStatusListsGuestsWithTheirPaths(t *testing.T) {
 }
 
 func TestHostStatusIgnoresStreamsItCannotAttribute(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	tunnel, _ := net.Pipe()
 	backend, server := net.Pipe()
@@ -348,6 +350,7 @@ func (f *hostFixture) runEvents(t *testing.T) (lines func() []string) {
 }
 
 func TestHostStatusWritesChangesAsEvents(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	lines := f.runEvents(t)
 
@@ -368,6 +371,7 @@ func TestHostStatusWritesChangesAsEvents(t *testing.T) {
 }
 
 func TestShortStreamsNeverShowUpAsGuests(t *testing.T) {
+	t.Parallel()
 	const settle = 300 * time.Millisecond
 	f := newSettlingHostFixture(t, settle)
 	lines := f.runEvents(t)
@@ -399,6 +403,7 @@ func TestShortStreamsNeverShowUpAsGuests(t *testing.T) {
 }
 
 func TestOnlyLoginsAreListed(t *testing.T) {
+	t.Parallel()
 	const settle = 100 * time.Millisecond
 	f := newSettlingHostFixture(t, settle)
 
@@ -446,6 +451,7 @@ func TestOnlyLoginsAreListed(t *testing.T) {
 }
 
 func TestGuestLeavesTheListWhenEitherSideEndsTheStream(t *testing.T) {
+	t.Parallel()
 	ends := map[string]func(s *proxiedStream){
 		"the Minecraft server closes": func(s *proxiedStream) { s.server.Close() },
 		"the guest stops sending":     func(s *proxiedStream) { s.guest.CloseWrite() },
@@ -478,6 +484,7 @@ func TestGuestLeavesTheListWhenEitherSideEndsTheStream(t *testing.T) {
 }
 
 func TestStreamsOfGuestsThatVanishedAreClosedAfterTheGracePeriod(t *testing.T) {
+	t.Parallel()
 	const grace = 500 * time.Millisecond
 	f := newHostFixture(t)
 	f.grace = grace
@@ -517,6 +524,7 @@ func TestStreamsOfGuestsThatVanishedAreClosedAfterTheGracePeriod(t *testing.T) {
 }
 
 func TestHalfClosedStreamIsCarriedDuringTheGracePeriod(t *testing.T) {
+	t.Parallel()
 	const grace = time.Second
 	f := newHostFixture(t)
 	f.grace = grace
@@ -543,6 +551,7 @@ func TestHalfClosedStreamIsCarriedDuringTheGracePeriod(t *testing.T) {
 }
 
 func TestGuestThatStopsTakingTheServersBytesIsHungUpOn(t *testing.T) {
+	t.Parallel()
 	const stall, grace = 300 * time.Millisecond, 300 * time.Millisecond
 	f := newHostFixture(t)
 	f.stall, f.grace = stall, grace
@@ -635,6 +644,7 @@ func (f *hostFixture) serveInBackground(out *eventWriter) (served <-chan struct{
 }
 
 func TestFailedEventWriterLeavesTheHostRunning(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	logged := captureLog(t)
 	// The mod's end of the helper's output goes away after the first status event.
@@ -678,6 +688,7 @@ func TestFailedEventWriterLeavesTheHostRunning(t *testing.T) {
 }
 
 func TestBlockedEventReaderHoldsUpNeitherStreamsNorShutdown(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	// The mod has stopped reading the helper's output: every write blocks, for good.
 	blocked := make(chan struct{})
@@ -718,6 +729,7 @@ func TestBlockedEventReaderHoldsUpNeitherStreamsNorShutdown(t *testing.T) {
 }
 
 func TestHostStatusMeasuresLatencyAndNamesTheRelay(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	defer f.gameStream("alice", 40001)()
 	f.setPath("alice", status.Link{Path: status.PathDirect, Relay: "Tokyo"})
@@ -741,6 +753,7 @@ func TestHostStatusMeasuresLatencyAndNamesTheRelay(t *testing.T) {
 }
 
 func TestBadLatencyStreamDoesNotHoldUpTheHost(t *testing.T) {
+	t.Parallel()
 	// Every guest first reads the host's ping, so that what follows is the host waiting for
 	// the answer, and then does not give it.
 	flood := func(chunk string) func(net.Conn) {
@@ -819,6 +832,7 @@ func TestBadLatencyStreamDoesNotHoldUpTheHost(t *testing.T) {
 }
 
 func TestLatencyStreamOfAPeerThatIsNotPlayingWakesNothing(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	// A peer that holds the invitation opens a latency stream and answers every ping, but
 	// never logs in. Nothing it does there changes the report, so nothing wakes the loop.
@@ -853,6 +867,7 @@ func TestLatencyStreamOfAPeerThatIsNotPlayingWakesNothing(t *testing.T) {
 }
 
 func TestNewLatencyStreamReplacesTheOldOne(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	defer f.gameStream("alice", 40001)()
 	f.event(t) // the status loop reads the guest's path; round trips measured before that do not count
@@ -878,6 +893,7 @@ func TestNewLatencyStreamReplacesTheOldOne(t *testing.T) {
 }
 
 func TestLatencyStreamOpenedTooSoonIsTurnedAway(t *testing.T) {
+	t.Parallel()
 	const gap = 300 * time.Millisecond
 	f := newHostFixture(t)
 	f.streamGap = gap
@@ -925,6 +941,7 @@ func TestLatencyStreamOpenedTooSoonIsTurnedAway(t *testing.T) {
 }
 
 func TestLatencyStreamsOpenedTogetherLeaveOneThatMeasures(t *testing.T) {
+	t.Parallel()
 	for round := range 5 {
 		f := newHostFixture(t)
 		defer f.gameStream("alice", 40001)()
@@ -977,6 +994,7 @@ func TestLatencyStreamsOpenedTogetherLeaveOneThatMeasures(t *testing.T) {
 }
 
 func TestLatencyStreamsAreBounded(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	for range cap(f.slots) {
 		f.slots <- struct{}{}
@@ -991,6 +1009,7 @@ func TestLatencyStreamsAreBounded(t *testing.T) {
 }
 
 func TestLatencyStreamOfAnUnknownPeerIsClosed(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	host, guest := net.Pipe()
 	defer guest.Close()
@@ -1001,6 +1020,7 @@ func TestLatencyStreamOfAnUnknownPeerIsClosed(t *testing.T) {
 }
 
 func TestPeerLink(t *testing.T) {
+	t.Parallel()
 	names := map[string]string{"fra": "Frankfurt"}
 	cases := []struct {
 		name string
@@ -1021,6 +1041,7 @@ func TestPeerLink(t *testing.T) {
 }
 
 func TestJoinStatusNamesTheRelayOnlyWhileRelayed(t *testing.T) {
+	t.Parallel()
 	j := newJoinStatus(func() {})
 	event := func() string {
 		encoded, err := json.Marshal(j.snapshot())
@@ -1106,6 +1127,7 @@ func fillPipe(write *os.File) {
 }
 
 func TestHelperExitsWhenNobodyReadsItsLastEvents(t *testing.T) {
+	t.Parallel()
 	_, stdout := fullPipe(t)
 	// An invitation that cannot be decoded: the helper has nothing to do but report the
 	// error and that it stopped, and nobody is reading.
@@ -1141,6 +1163,7 @@ func TestHelperExitsWhenNobodyReadsItsLastEvents(t *testing.T) {
 }
 
 func TestQuietProbes(t *testing.T) {
+	t.Parallel()
 	var logged []string
 	logf := quietProbes(func(format string, args ...any) { logged = append(logged, format) })
 	logf("ping(%v): sending %v ping to %v %v ...", "fd7a::1", "TSMP", "[abcde]", "")
@@ -1160,6 +1183,7 @@ func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
 // whichever copy that was, and a failed read of the map leaves the names of the last good
 // one.
 func TestRelayNamesComeFromTheSessionsRelayMap(t *testing.T) {
+	t.Parallel()
 	relays := &tailcfg.DERPMap{Regions: map[tailcfg.DERPRegionID]*tailcfg.DERPRegion{
 		1:  {RegionID: 1, RegionCode: "nyc", RegionName: "New York City"},
 		4:  {RegionID: 4, RegionCode: "fra", RegionName: "Frankfurt"},
@@ -1195,6 +1219,7 @@ func TestRelayNamesComeFromTheSessionsRelayMap(t *testing.T) {
 }
 
 func TestStoppingHostTellsEveryGuestAndWaitsForThem(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	type guest struct {
 		conn    net.Conn
@@ -1259,6 +1284,7 @@ func TestStoppingHostTellsEveryGuestAndWaitsForThem(t *testing.T) {
 }
 
 func TestStoppingHostDoesNotWaitOnAGuestThatNeverAnswers(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	hostEnd, guestEnd := loopbackPair(t)
 	served := make(chan struct{})
@@ -1292,6 +1318,7 @@ func TestStoppingHostDoesNotWaitOnAGuestThatNeverAnswers(t *testing.T) {
 // first status event is stuck in a write and holds the output. The host's goodbye must end
 // the game all the same, and must bound what is left of the helper's life.
 func TestHostsGoodbyeEndsTheGameAlthoughNobodyReadsTheHelpersEvents(t *testing.T) {
+	t.Parallel()
 	_, stdout := fullPipe(t)
 	out := newEventWriter(stdout)
 	ctx, stop := context.WithCancel(context.Background())
@@ -1345,6 +1372,7 @@ func TestHostsGoodbyeEndsTheGameAlthoughNobodyReadsTheHelpersEvents(t *testing.T
 }
 
 func TestNoStatusEventFollowsTheReasonForLeaving(t *testing.T) {
+	t.Parallel()
 	var written bytes.Buffer
 	out := newEventWriter(&written)
 	var order []string
@@ -1384,6 +1412,7 @@ func TestNoStatusEventFollowsTheReasonForLeaving(t *testing.T) {
 // Between the moment a host begins to stop and the moment its tunnel closes it is saying
 // goodbye. A game stream that reaches the proxy then would get into Minecraft untold.
 func TestStoppingHostLetsNoNewGameStreamIn(t *testing.T) {
+	t.Parallel()
 	f := newHostFixture(t)
 	f.cancel()
 	s := f.proxyStream("alice")

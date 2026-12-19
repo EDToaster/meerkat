@@ -36,6 +36,7 @@ func sourceIn(game, name string) identitySource {
 }
 
 func TestWorldRenamedInMovedGameDirectoryCanBeSharedAndReset(t *testing.T) {
+	t.Parallel()
 	relays := mapOf(true, derptest.Start(t))
 	game, invitation := gameWithSharedWorld(t, relays)
 	if err := os.Rename(filepath.Join(game, "saves", "World"), filepath.Join(game, "saves", "Renamed")); err != nil {
@@ -59,6 +60,7 @@ func TestWorldRenamedInMovedGameDirectoryCanBeSharedAndReset(t *testing.T) {
 }
 
 func TestCopyInMovedGameDirectorySharedBeforeItsOriginal(t *testing.T) {
+	t.Parallel()
 	relays := mapOf(true, derptest.Start(t))
 	game, invitation := gameWithSharedWorld(t, relays)
 	if err := os.CopyFS(filepath.Join(game, "saves", "Copy"), os.DirFS(filepath.Join(game, "saves", "World"))); err != nil {
@@ -78,6 +80,7 @@ func TestCopyInMovedGameDirectorySharedBeforeItsOriginal(t *testing.T) {
 // A world whose identity cannot be shown to be its own is not shared, and Reset Code is
 // the way out: it must succeed, and the world must share afterwards.
 func TestUnknownOwnerIsReportedAndResetLeadsOut(t *testing.T) {
+	t.Parallel()
 	relays := mapOf(true, derptest.Start(t))
 	game, invitation := gameWithSharedWorld(t, relays)
 	// The world left the folder its identity places it in, and that folder is gone.

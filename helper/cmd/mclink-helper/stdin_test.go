@@ -23,6 +23,7 @@ func stopped(ctx context.Context) bool {
 }
 
 func TestInviteIsReadFromFirstLineOfInput(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	reader, writer := io.Pipe()
@@ -50,6 +51,7 @@ func TestInviteIsReadFromFirstLineOfInput(t *testing.T) {
 // A command the mod writes straight after the invitation arrives in the same read, so it
 // must come out of the reader that returned the invitation.
 func TestInputAfterInviteReachesItsConsumer(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	in := newInput(strings.NewReader("mcl1_example\n{\"type\":\"later\"}\n"), cancel)
@@ -83,6 +85,7 @@ func TestInputAfterInviteReachesItsConsumer(t *testing.T) {
 // reader as any other command, with the command's own line limit and not the
 // invitation's, and the end of the input still stops the helper.
 func TestCommandsAfterInviteAreApplied(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	reader, writer := io.Pipe()
@@ -125,6 +128,7 @@ func TestCommandsAfterInviteAreApplied(t *testing.T) {
 }
 
 func TestInviteFlagLeavesInputAsLifetimeSignal(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	reader, writer := io.Pipe()
@@ -144,6 +148,7 @@ func TestInviteFlagLeavesInputAsLifetimeSignal(t *testing.T) {
 }
 
 func TestInputClosedBeforeInviteStopsQuietly(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	in := newInput(strings.NewReader("mcl1_cut_off"), cancel)
@@ -162,6 +167,7 @@ func TestInputClosedBeforeInviteStopsQuietly(t *testing.T) {
 }
 
 func TestOverlongInviteLineIsRejected(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	in := newInput(strings.NewReader(strings.Repeat("a", maxInviteLine+1)+"\n"), cancel)
@@ -174,6 +180,7 @@ func TestOverlongInviteLineIsRejected(t *testing.T) {
 }
 
 func TestInterruptWhileWaitingForInvite(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	reader, _ := io.Pipe()
 	in := newInput(reader, cancel)
@@ -206,6 +213,7 @@ func (r *soleReader) Read([]byte) (int, error) {
 // first line is then still in progress, so the lifetime reader must not start on the same
 // input.
 func TestLifetimeReaderDoesNotStartDuringFirstRead(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	reader := &soleReader{released: make(chan struct{})}
 	defer close(reader.released)
@@ -234,6 +242,7 @@ func TestLifetimeReaderDoesNotStartDuringFirstRead(t *testing.T) {
 // A malformed invitation from standard input is reported like one from the flag, and the
 // event does not repeat the invitation.
 func TestJoinReportsBadInviteFromInput(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var events bytes.Buffer

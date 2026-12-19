@@ -75,6 +75,7 @@ func sensitive(output string) (keys, endpoints int) {
 }
 
 func TestSensitiveFindsKeysAndEndpoints(t *testing.T) {
+	t.Parallel()
 	// Invitations as the invite package writes them: a current one, and an old one around
 	// a Tailcat address of a realistic length.
 	var nodeKey, discoKey [invite.KeySize]byte
@@ -117,6 +118,7 @@ func TestSensitiveFindsKeysAndEndpoints(t *testing.T) {
 }
 
 func TestDialCauseNamesNoAddress(t *testing.T) {
+	t.Parallel()
 	// The host's virtual address, which a guest dials through the tunnel.
 	virtual := &net.TCPAddr{IP: net.ParseIP("fd7a:115c:a1e0:ab12:4843:cd96:6258:b240"), Port: virtualPort}
 	refused := &net.OpError{Op: "connect", Net: "tcp", Addr: virtual, Err: errors.New("connection was refused")}

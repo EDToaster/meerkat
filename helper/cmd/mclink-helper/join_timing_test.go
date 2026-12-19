@@ -21,6 +21,7 @@ const modStartupTimeout = 20 * time.Second
 // The waits of a join are consecutive, so together they must fit the budget, and the
 // budget must leave the mod room to start the process and read its answer.
 func TestJoinWaitsFitTheModsTimeout(t *testing.T) {
+	t.Parallel()
 	if sum := relayMapTimeout + hostAnswerTimeout; sum > joinReadyBudget {
 		t.Errorf("the relay map (%v) and the wait for the host (%v) take %v, more than the budget of %v",
 			relayMapTimeout, hostAnswerTimeout, sum, joinReadyBudget)
@@ -37,6 +38,7 @@ func TestJoinWaitsFitTheModsTimeout(t *testing.T) {
 // helper really uses: the relay map server accepts the request and never answers, the
 // host is silent, and the relay probe takes as long as it may.
 func TestSlowestJoinStillNamesTheCause(t *testing.T) {
+	t.Parallel()
 	// The download fails over to the built-in map, which here lists a relay on loopback
 	// that runs but has no host connected to it.
 	region := derptest.Start(t)
@@ -44,11 +46,8 @@ func TestSlowestJoinStillNamesTheCause(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	original := builtInRelayMap
-	builtInRelayMap = listed
-	// Registered before the subtests, so it runs after the last of them has finished.
-	t.Cleanup(func() { builtInRelayMap = original })
 	url, _ := hang(t)
+	source := relayMapWithFallback(url, false, relayMapTimeout, listed)
 	encoded := mustInvite(t, region.RegionID)
 
 	for _, test := range []struct {
@@ -72,7 +71,7 @@ func TestSlowestJoinStillNamesTheCause(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			started := time.Now()
-			client, code, err := connectToHost(context.Background(), encoded, relayMapFrom(url, false), test.probe, joinReadyBudget)
+			client, code, err := connectToHost(context.Background(), encoded, source, test.probe, joinReadyBudget)
 			elapsed := time.Since(started)
 			if client != nil {
 				client.Close()
@@ -113,6 +112,7 @@ func (p pinger) Ping(ctx context.Context) (tailcat.PingResult, error) {
 }
 
 func TestQuickHostCausesNoRelayProbe(t *testing.T) {
+	t.Parallel()
 	var probes atomic.Int32
 	probe := func(context.Context, *tailcfg.DERPRegion) error {
 		probes.Add(1)
@@ -131,6 +131,7 @@ func TestQuickHostCausesNoRelayProbe(t *testing.T) {
 }
 
 func TestRelayProbeOverlapsTheWaitForTheHost(t *testing.T) {
+	t.Parallel()
 	// With a wait shorter than a probe, the probe starts at once and the answer comes
 	// when the wait ends, not a probe later.
 	const wait = 300 * time.Millisecond
@@ -168,6 +169,7 @@ func TestRelayProbeOverlapsTheWaitForTheHost(t *testing.T) {
 }
 
 func TestWaitForTheHostStopsWhenTheCallerGivesUp(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(50*time.Millisecond, cancel)
 	code, err := checkHostOnline(ctx, pinger{silent: true}, derptest.Region(1, 1), time.Minute,

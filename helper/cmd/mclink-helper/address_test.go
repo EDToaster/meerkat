@@ -64,6 +64,7 @@ func builtInOnly(context.Context) (*tailcfg.DERPMap, bool, error) {
 }
 
 func TestHostInvitation(t *testing.T) {
+	t.Parallel()
 	info := hostInfo()
 	code, err := hostInvitation(info.Addr(), 301, sessionSecret())
 	if err != nil {
@@ -83,6 +84,7 @@ func TestHostInvitation(t *testing.T) {
 }
 
 func TestHostInvitationRefusesWhatACodeCannotCarry(t *testing.T) {
+	t.Parallel()
 	withoutPSK := hostInfo()
 	withoutPSK.PresharedKey = tailcat.PresharedKey{}
 	otherPSK := hostInfo()
@@ -115,6 +117,7 @@ func hostInfoAddr() tailcat.Addr {
 }
 
 func TestGuestAddrFromCurrentCode(t *testing.T) {
+	t.Parallel()
 	code, err := hostInvitation(hostInfoAddr(), 301, sessionSecret())
 	if err != nil {
 		t.Fatal(err)
@@ -149,6 +152,7 @@ func TestGuestAddrFromCurrentCode(t *testing.T) {
 // A guest can still join when the relay map cannot be downloaded, as long as the built-in
 // copy knows the host's region.
 func TestGuestAddrFromBuiltInMap(t *testing.T) {
+	t.Parallel()
 	code, err := hostInvitation(hostInfoAddr(), 302, sessionSecret())
 	if err != nil {
 		t.Fatal(err)
@@ -167,6 +171,7 @@ func TestGuestAddrFromBuiltInMap(t *testing.T) {
 }
 
 func TestGuestAddrFailures(t *testing.T) {
+	t.Parallel()
 	code, err := hostInvitation(hostInfoAddr(), 301, sessionSecret())
 	if err != nil {
 		t.Fatal(err)
@@ -223,6 +228,7 @@ func withoutRelays(live bool) relaySource {
 // The same outcomes with real downloads: what the map server answers decides between a
 // wrong invitation and an unreachable relay.
 func TestGuestAddrWithDownloadedMaps(t *testing.T) {
+	t.Parallel()
 	listed, err := hostInvitation(hostInfoAddr(), 301, sessionSecret())
 	if err != nil {
 		t.Fatal(err)
@@ -267,6 +273,7 @@ const servedRegion7 = `{"RegionID":7,"Nodes":[{"Name":"7a","RegionID":7,"HostNam
 // Tailcat puts the first two relays of the region into the address, so entries that cannot
 // be used must not take the place of the one that can.
 func TestGuestAddrSkipsNodesThatCannotBeUsed(t *testing.T) {
+	t.Parallel()
 	served := `{"Regions":{"7":{"RegionID":7,"Nodes":[
 		{"Name":"7x","RegionID":7,"IPv4":"192.0.2.1"},
 		null,
@@ -298,6 +305,7 @@ func mustInvite(t *testing.T, region tailcfg.DERPRegionID) string {
 // A source that answers after the caller has given up must not lead to an address, which
 // the helper would go on to announce.
 func TestGuestAddrStopsWhenTheCallerGivesUp(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	source := func(context.Context) (*tailcfg.DERPMap, bool, error) {
 		cancel()
@@ -311,6 +319,7 @@ func TestGuestAddrStopsWhenTheCallerGivesUp(t *testing.T) {
 
 // A host must not be given a region that cannot relay, even when it is the nearest.
 func TestPickRegionSkipsRegionsWithoutRelays(t *testing.T) {
+	t.Parallel()
 	only := func(context.Context) (*tailcfg.DERPMap, bool, error) {
 		// Names that do not resolve keep the latency probes away from real relays. With
 		// nothing measured, Tailcat picks at random among the regions it was given.
@@ -348,6 +357,7 @@ func TestPickRegionSkipsRegionsWithoutRelays(t *testing.T) {
 // A version 1 code already holds a complete address, so it is used as it is and needs no
 // relay map.
 func TestGuestAddrFromLegacyCode(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("../../internal/invite/testdata/vectors.json")
 	if err != nil {
 		t.Fatal(err)

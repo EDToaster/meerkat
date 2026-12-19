@@ -48,6 +48,11 @@ func relayMapFrom(url string, forServer bool) relaySource {
 
 // relayMapWithin is relayMapFrom with a chosen download timeout.
 func relayMapWithin(url string, forServer bool, timeout time.Duration) relaySource {
+	return relayMapWithFallback(url, forServer, timeout, builtInRelayMap)
+}
+
+// relayMapWithFallback is relayMapWithin with an explicit fallback map copy.
+func relayMapWithFallback(url string, forServer bool, timeout time.Duration, fallback []byte) relaySource {
 	return func(ctx context.Context) (*tailcfg.DERPMap, bool, error) {
 		downloaded, err := downloadRelayMap(ctx, url, forServer, timeout)
 		// Running out of the download's own time is a reason to fall back. The caller
@@ -55,7 +60,7 @@ func relayMapWithin(url string, forServer bool, timeout time.Duration) relaySour
 		if stopped := ctx.Err(); stopped != nil {
 			return nil, false, stopped
 		}
-		builtIn, builtInErr := decodeRelayMap(builtInRelayMap)
+		builtIn, builtInErr := decodeRelayMap(fallback)
 		if err != nil {
 			if builtInErr != nil {
 				return nil, false, fmt.Errorf("%w; and the built-in copy is unusable: %v", err, builtInErr)

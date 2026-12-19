@@ -14,6 +14,7 @@ import (
 )
 
 func TestProbeSharedInvocation(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("MCLINK_TEST_SHARED_PROBE") == "1" {
 		data := []byte(`["probe"]`)
 		if MeerkatRun(unsafe.Pointer(&data[0]), 9) != 0 {
@@ -49,6 +50,7 @@ func TestProbeSharedInvocation(t *testing.T) {
 }
 
 func TestSharedArgs(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		json string
 		want []string
@@ -67,6 +69,7 @@ func TestSharedArgs(t *testing.T) {
 }
 
 func TestSharedArgsRejectsInvalidInvocations(t *testing.T) {
+	t.Parallel()
 	for _, input := range []string{
 		`null`, `[]`, `["join"][]`, `["host",null]`, `["reset",3]`,
 		`["join","--invite=secret"]`,

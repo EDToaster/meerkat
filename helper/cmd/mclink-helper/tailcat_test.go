@@ -94,6 +94,7 @@ func runInBackground(t *testing.T, f func(ctx context.Context)) {
 }
 
 func TestUDPRoundTripThroughTailcat(t *testing.T) {
+	t.Parallel()
 	server, client := startTunnel(t)
 	ports := freeUDPPorts(t, 3)
 	virtual, target, private := ports[0], ports[1], ports[2]
@@ -197,6 +198,7 @@ func TestUDPRoundTripThroughTailcat(t *testing.T) {
 }
 
 func TestWithdrawnPortEndsAcceptedFlowsThroughTailcat(t *testing.T) {
+	t.Parallel()
 	server, client := startTunnel(t)
 	port := freeUDPPort(t)
 	backend, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: int(port)})
@@ -278,6 +280,7 @@ func TestWithdrawnPortEndsAcceptedFlowsThroughTailcat(t *testing.T) {
 }
 
 func TestGuestOfHostWithoutUDPStillConnects(t *testing.T) {
+	t.Parallel()
 	// The host here serves only the Minecraft port, as a version without UDP
 	// forwarding does.
 	_, client := startTunnel(t)

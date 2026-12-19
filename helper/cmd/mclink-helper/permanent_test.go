@@ -139,6 +139,7 @@ func assertUnchanged(t *testing.T, path string, before []byte) {
 }
 
 func TestInvitationSurvivesRestart(t *testing.T) {
+	t.Parallel()
 	relays := mapOf(true, derptest.Start(t))
 	path := filepath.Join(t.TempDir(), "meerkat", "identity.json")
 
@@ -158,6 +159,7 @@ func TestInvitationSurvivesRestart(t *testing.T) {
 }
 
 func TestInvitationSurvivesNewRelayServers(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "identity.json")
 	first, firstInvite := share(t, path, mapOf(true, derptest.Start(t)))
 	first.Close()
@@ -176,6 +178,7 @@ func TestInvitationSurvivesNewRelayServers(t *testing.T) {
 }
 
 func TestResetReplacesInvitation(t *testing.T) {
+	t.Parallel()
 	relays := mapOf(true, derptest.Start(t))
 	path := filepath.Join(t.TempDir(), "identity.json")
 
@@ -200,6 +203,7 @@ func TestResetReplacesInvitation(t *testing.T) {
 }
 
 func TestSessionWithoutIdentityIsNewEachTime(t *testing.T) {
+	t.Parallel()
 	relays := mapOf(true, derptest.Start(t))
 	first, code, err := newHostSession(context.Background(), identitySource{}, relays, relay.Probe)
 	if err != nil {
@@ -218,6 +222,7 @@ func TestSessionWithoutIdentityIsNewEachTime(t *testing.T) {
 }
 
 func TestJoinerLearnsHostIsOffline(t *testing.T) {
+	t.Parallel()
 	relays := mapOf(true, derptest.Start(t))
 	server, encoded := share(t, filepath.Join(t.TempDir(), "identity.json"), relays)
 	server.Close()
@@ -234,6 +239,7 @@ func TestJoinerLearnsHostIsOffline(t *testing.T) {
 }
 
 func TestJoinerWithoutRelayIsNotToldHostIsOffline(t *testing.T) {
+	t.Parallel()
 	// The invitation's relay is not running, as it looks from a machine with no network.
 	unreachable := derptest.Region(derptest.ClosedPort(t), derptest.ClosedPort(t))
 	// The region's number is part of what the guest pasted, so the failure must not say it.
@@ -261,6 +267,7 @@ func TestJoinerWithoutRelayIsNotToldHostIsOffline(t *testing.T) {
 }
 
 func TestUnreachableRelayKeepsIdentity(t *testing.T) {
+	t.Parallel()
 	unreachable := derptest.Region(derptest.ClosedPort(t), derptest.ClosedPort(t))
 	path, before := storedIdentity(t, int(unreachable.RegionID))
 	// A reachable relay in another region must not be used instead.
@@ -289,6 +296,7 @@ func TestUnreachableRelayKeepsIdentity(t *testing.T) {
 }
 
 func TestRetiredRelayKeepsIdentity(t *testing.T) {
+	t.Parallel()
 	remaining := derptest.Start(t)
 	path, before := storedIdentity(t, int(remaining.RegionID)+1)
 
@@ -316,6 +324,7 @@ func TestRetiredRelayKeepsIdentity(t *testing.T) {
 }
 
 func TestCorruptIdentityIsNotReplaced(t *testing.T) {
+	t.Parallel()
 	// The second file is a well-formed identity whose secret no invitation can carry.
 	short, err := identity.New([]byte("short"), 1)
 	if err != nil {
@@ -352,6 +361,7 @@ func TestCorruptIdentityIsNotReplaced(t *testing.T) {
 }
 
 func TestNoRelayMeansNoIdentity(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "identity.json")
 	_, code, err := newHostSession(context.Background(), identitySource{file: path}, noRelayMap, relay.Probe)
 	if code != "derp_unreachable" || err == nil {
@@ -363,6 +373,7 @@ func TestNoRelayMeansNoIdentity(t *testing.T) {
 }
 
 func TestIdentityFailureSaysWhatFailedWithoutThePath(t *testing.T) {
+	t.Parallel()
 	relays := mapOf(true, derptest.Start(t))
 	dir := t.TempDir()
 	// The parent of the first identity file is a regular file, so nothing can be created

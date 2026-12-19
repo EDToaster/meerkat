@@ -21,6 +21,7 @@ import (
 )
 
 func TestParseUDPFlag(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		value string
 		want  []udpMapping
@@ -52,6 +53,7 @@ func TestParseUDPFlag(t *testing.T) {
 }
 
 func TestCleanUDPPorts(t *testing.T) {
+	t.Parallel()
 	got := cleanUDPPorts([]int{24454, 80, 0, -1, 70000, 24454, 2000})
 	if want := []uint16{2000, 24454}; !slices.Equal(got, want) {
 		t.Errorf("cleanUDPPorts = %v, want %v", got, want)
@@ -111,6 +113,7 @@ func (c *commandReader) expectReturn() {
 }
 
 func TestReadCommandsKeepsLatestPortsAndReturnsAtEndOfInput(t *testing.T) {
+	t.Parallel()
 	c := startCommandReader(t)
 	c.expect(`{"type":"udp","ports":[24454]}`+"\n", portList{ports: []uint16{24454}})
 	c.expect("not json\n"+
@@ -123,6 +126,7 @@ func TestReadCommandsKeepsLatestPortsAndReturnsAtEndOfInput(t *testing.T) {
 }
 
 func TestReadCommandsResumesAfterOverlongLine(t *testing.T) {
+	t.Parallel()
 	c := startCommandReader(t)
 	c.expect(`{"type":"udp","ports":[24454]}`+"\n", portList{ports: []uint16{24454}})
 	// The over-long line would be a valid command if it were read whole. It is
@@ -134,6 +138,7 @@ func TestReadCommandsResumesAfterOverlongLine(t *testing.T) {
 }
 
 func TestReadCommandsReturnsWhenInputEndsMidLine(t *testing.T) {
+	t.Parallel()
 	for name, tail := range map[string]string{
 		"partial command": `{"type":"udp","ports":[2445`,
 		"over-long line":  strings.Repeat("x", 10*maxControlLine),
@@ -151,6 +156,7 @@ func TestReadCommandsReturnsWhenInputEndsMidLine(t *testing.T) {
 }
 
 func TestReadLines(t *testing.T) {
+	t.Parallel()
 	const limit = 16
 	exact := strings.Repeat("e", limit)
 	long := strings.Repeat("l", limit+1)
@@ -180,6 +186,7 @@ func TestReadLines(t *testing.T) {
 }
 
 func TestPortsWatchWakesWaitersOnChangeOnly(t *testing.T) {
+	t.Parallel()
 	watch := newPortsWatch()
 	_, changed := watch.get()
 	watch.set(portList{})
@@ -429,6 +436,7 @@ func startFakeJoin(t *testing.T, host *fakeHost) *udpEvents {
 }
 
 func TestJoinFollowsTheHostsPortList(t *testing.T) {
+	t.Parallel()
 	host := &fakeHost{t: t, controls: make(chan net.Conn)}
 	log := startFakeJoin(t, host)
 	control := <-host.controls
@@ -467,6 +475,7 @@ func TestJoinFollowsTheHostsPortList(t *testing.T) {
 }
 
 func TestJoinReportsBusyPortAndTakesItOnceFree(t *testing.T) {
+	t.Parallel()
 	host := &fakeHost{t: t, controls: make(chan net.Conn)}
 	log := startFakeJoin(t, host)
 	control := <-host.controls
@@ -501,6 +510,7 @@ func TestJoinReportsBusyPortAndTakesItOnceFree(t *testing.T) {
 }
 
 func TestJoinReportsHostWithoutControlPortOnce(t *testing.T) {
+	t.Parallel()
 	host := &fakeHost{t: t}
 	host.failures.Store(-1)
 	log := startFakeJoin(t, host)
@@ -514,6 +524,7 @@ func TestJoinReportsHostWithoutControlPortOnce(t *testing.T) {
 }
 
 func TestJoinDoesNotReportOneFailedControlDial(t *testing.T) {
+	t.Parallel()
 	host := &fakeHost{t: t, controls: make(chan net.Conn)}
 	host.failures.Store(1)
 	log := startFakeJoin(t, host)
@@ -528,6 +539,7 @@ func TestJoinDoesNotReportOneFailedControlDial(t *testing.T) {
 }
 
 func TestJoinReplacesUnavailableOnceTheHostAnswers(t *testing.T) {
+	t.Parallel()
 	host := &fakeHost{t: t, controls: make(chan net.Conn)}
 	host.failures.Store(failuresBeforeUnavailable)
 	log := startFakeJoin(t, host)
@@ -549,6 +561,7 @@ func TestJoinReplacesUnavailableOnceTheHostAnswers(t *testing.T) {
 }
 
 func TestJoinCoalescesRapidChanges(t *testing.T) {
+	t.Parallel()
 	host := &fakeHost{t: t, controls: make(chan net.Conn)}
 	log := startFakeJoin(t, host)
 	control := <-host.controls
@@ -651,6 +664,7 @@ func (f *fakeTunnel) open(key string) *fakeListener {
 }
 
 func TestHostServesRequestedPortsAndReportsFailures(t *testing.T) {
+	t.Parallel()
 	tunnel := &fakeTunnel{fail: map[string]bool{"udp:4000": true}}
 	log := newUDPEvents()
 	requested := newPortsWatch()
@@ -693,6 +707,7 @@ func TestHostServesRequestedPortsAndReportsFailures(t *testing.T) {
 }
 
 func TestHostEndsFlowsOfWithdrawnPort(t *testing.T) {
+	t.Parallel()
 	port := freeUDPPort(t)
 	backend, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: int(port)})
 	if err != nil {
@@ -758,6 +773,7 @@ func TestHostEndsFlowsOfWithdrawnPort(t *testing.T) {
 }
 
 func TestHostReportsNothingWithoutPorts(t *testing.T) {
+	t.Parallel()
 	tunnel := &fakeTunnel{}
 	log := newUDPEvents()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -797,6 +813,7 @@ func expectClosed(t *testing.T, conn net.Conn, what string) {
 }
 
 func TestHostClosesFlowsTheRelayRefuses(t *testing.T) {
+	t.Parallel()
 	port := freeUDPPort(t)
 	tunnel := &fakeTunnel{}
 	host := newUDPHost(tunnel, newUDPEvents().writer)
@@ -841,6 +858,7 @@ func TestHostClosesFlowsTheRelayRefuses(t *testing.T) {
 }
 
 func TestHostClosesControlConnectionsOverTheCap(t *testing.T) {
+	t.Parallel()
 	tunnel := &fakeTunnel{}
 	host := newUDPHost(tunnel, newUDPEvents().writer)
 	runInBackground(t, func(ctx context.Context) { host.serve(ctx, nil, newPortsWatch()) })
@@ -872,6 +890,7 @@ func TestHostClosesControlConnectionsOverTheCap(t *testing.T) {
 }
 
 func TestHostReturnsOnceItsFlowsAndControlConnectionsAreGone(t *testing.T) {
+	t.Parallel()
 	port := freeUDPPort(t)
 	tunnel := &fakeTunnel{}
 	host := newUDPHost(tunnel, newUDPEvents().writer)
@@ -937,6 +956,7 @@ func (s *stuckTunnel) Listen(context.Context, string, string) (net.Listener, err
 }
 
 func TestShutdownWaitsForTheRelaysButNotForever(t *testing.T) {
+	t.Parallel()
 	// A host that can close: the wait is over only when it has.
 	tunnel := &fakeTunnel{}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -975,6 +995,7 @@ func TestShutdownWaitsForTheRelaysButNotForever(t *testing.T) {
 // A helper that has begun writing its last events writes no udp event after them, although
 // the ports it carries still change while it shuts down.
 func TestNoUDPEventFollowsTheHelpersLastEvents(t *testing.T) {
+	t.Parallel()
 	tunnel := &fakeTunnel{}
 	log := newUDPEvents()
 	requested := newPortsWatch()
@@ -1004,6 +1025,7 @@ func TestNoUDPEventFollowsTheHelpersLastEvents(t *testing.T) {
 // Between the moment a host begins to stop and the moment its tunnel closes, a guest can
 // still reach the control port and the forwarded ports. Nothing new is started for it.
 func TestStoppingHostAdmitsNoControlConnectionOrFlow(t *testing.T) {
+	t.Parallel()
 	tunnel := &fakeTunnel{}
 	host := newUDPHost(tunnel, newUDPEvents().writer)
 	ctx, cancel := context.WithCancel(context.Background())

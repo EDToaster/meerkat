@@ -65,6 +65,7 @@ func runHelper(t *testing.T, code string) (events, stderr string) {
 // they ask for help. Both the helper's error event and its stderr end up there. Each case
 // puts a value into an invitation where a parser would be tempted to quote it.
 func TestRejectedInvitationIsNotRepeated(t *testing.T) {
+	t.Parallel()
 	wide := bytes.Repeat([]byte{0xc7}, 20)
 	narrow := []byte{0xfe, 0xdc, 0xba, 0x98, 0x76, 0x54, 0x32, 0x10}
 	const literal = "123456789012345678901234567890"

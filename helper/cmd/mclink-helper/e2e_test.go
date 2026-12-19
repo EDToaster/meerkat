@@ -175,6 +175,7 @@ func carries(mode string, ports ...uint16) func(event) bool {
 // processes, as the game does, and sends UDP datagrams through them to an echo server.
 // They meet through a relay inside the test, so the test needs no internet.
 func TestTwoHelperProcessesCarryUDP(t *testing.T) {
+	t.Parallel()
 	twoHelperProcessesCarryUDP(t, startRelayMap(t))
 }
 
@@ -182,6 +183,7 @@ func TestTwoHelperProcessesCarryUDP(t *testing.T) {
 // public Tailcat relays the game uses. It needs the internet, so it only runs when
 // asked to.
 func TestTwoHelperProcessesCarryUDPThroughPublicRelays(t *testing.T) {
+	t.Parallel()
 	if os.Getenv(publicRelayEnv) != "1" {
 		t.Skipf("set %s=1 to run this test through the public Tailcat relays", publicRelayEnv)
 	}
@@ -223,6 +225,7 @@ func twoHelperProcessesCarryUDP(t *testing.T, relays string) {
 // TestClosingStdinStopsTheHelper closes a helper's stdin in each state it can be in.
 // The mod relies on that to stop the helper, so each must end the process promptly.
 func TestClosingStdinStopsTheHelper(t *testing.T) {
+	t.Parallel()
 	const limit = 5 * time.Second
 	relays := startRelayMap(t)
 	hostArgs := []string{"host", "--target", "127.0.0.1:25565"}

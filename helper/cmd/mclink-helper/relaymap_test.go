@@ -17,6 +17,7 @@ import (
 // The built-in map is only read when a download fails, so nothing else would notice if it
 // were unusable.
 func TestBuiltInRelayMapIsUsable(t *testing.T) {
+	t.Parallel()
 	var relays tailcfg.DERPMap
 	if err := json.Unmarshal(builtInRelayMap, &relays); err != nil {
 		t.Fatal(err)
@@ -70,6 +71,7 @@ func builtInRegions(t *testing.T) int {
 }
 
 func TestRelayMapPrefersTheDownload(t *testing.T) {
+	t.Parallel()
 	var mode string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mode = r.Header.Get("Tailcat-Mode")
@@ -90,6 +92,7 @@ func TestRelayMapPrefersTheDownload(t *testing.T) {
 }
 
 func TestRelayMapFallsBackToTheBuiltInCopy(t *testing.T) {
+	t.Parallel()
 	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "down", http.StatusServiceUnavailable)
 	}))
@@ -130,6 +133,7 @@ func TestRelayMapFallsBackToTheBuiltInCopy(t *testing.T) {
 // The download has its own, shorter time limit. Running out of it is a reason to use the
 // built-in copy, not a failure.
 func TestRelayMapFallsBackWhenTheDownloadTimesOut(t *testing.T) {
+	t.Parallel()
 	url, _ := hang(t)
 	relays, live, err := relayMapWithin(url, false, 100*time.Millisecond)(context.Background())
 	if err != nil {
@@ -143,6 +147,7 @@ func TestRelayMapFallsBackWhenTheDownloadTimesOut(t *testing.T) {
 // When the caller gives up, there must be no map at all: a fallback here would let the
 // helper carry on for a player who has already left the screen.
 func TestRelayMapStopsWhenTheCallerGivesUp(t *testing.T) {
+	t.Parallel()
 	url, arrived := hang(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -165,6 +170,7 @@ func TestRelayMapStopsWhenTheCallerGivesUp(t *testing.T) {
 // One broken region in an otherwise good download is replaced by the built-in copy of that
 // region, and stays listed if there is none.
 func TestRelayMapRepairsARegionWithoutRelays(t *testing.T) {
+	t.Parallel()
 	url := serve(t, `{"Regions":{
 		"7":{"RegionID":7,"Nodes":[{"Name":"7a","RegionID":7,"HostName":"relay.example"}]},
 		"301":{"RegionID":301,"Nodes":[]},

@@ -11,6 +11,34 @@ export CGO_ENABLED=1
 export GOMAXPROCS=${GOMAXPROCS:-2}
 # Packages compiled at once. The default keeps memory use low on small machines.
 JOBS=${MCLINK_BUILD_JOBS:-1}
+# Targets compiled at once. Set >1 on multi-core CI runners to overlap link steps.
+PARALLEL_TARGETS=${MCLINK_PARALLEL_TARGETS:-1}
+
+build_targets() {
+  if (( PARALLEL_TARGETS <= 1 )); then
+    while (( $# >= 2 )); do
+      build "$1" "$2"
+      shift 2
+    done
+    return
+  fi
+  # Ensure the pinned Go toolchain is unpacked before spawning concurrent builds.
+  "$ROOT/scripts/tsgo.sh" env GOHOSTOS >/dev/null
+  local pids=() status=0
+  while (( $# >= 2 )); do
+    build "$1" "$2" &
+    pids+=($!)
+    shift 2
+    if (( ${#pids[@]} >= PARALLEL_TARGETS )); then
+      wait "${pids[0]}" || status=$?
+      pids=("${pids[@]:1}")
+    fi
+  done
+  for pid in "${pids[@]}"; do
+    wait "$pid" || status=$?
+  done
+  return "$status"
+}
 
 build() {
   local os=$1 arch=$2 cpu cc name dir
@@ -49,18 +77,14 @@ if [[ $mode == macos || $mode == all ]]; then
     echo 'Build macos on a Mac, then run other and package on Linux (see README.md).' >&2
     exit 1
   fi
-  build darwin amd64
-  build darwin arm64
+  build_targets darwin amd64 darwin arm64
 fi
 if [[ $mode == other || $mode == all ]]; then
   if ! command -v zig >/dev/null; then
     echo 'Install Zig 0.14.1 and put zig on PATH (see README.md).' >&2
     exit 1
   fi
-  for os in linux windows; do
-    build "$os" amd64
-    build "$os" arm64
-  done
+  build_targets windows amd64 windows arm64 linux amd64 linux arm64
 fi
 if [[ $mode == other || $mode == macos ]]; then exit 0; fi
 
