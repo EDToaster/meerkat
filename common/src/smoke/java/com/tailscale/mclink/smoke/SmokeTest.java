@@ -219,6 +219,7 @@ public final class SmokeTest {
                 FieldGuideSmoke.plan(this, client);
                 UpdateCodeSmoke.plan(this, client);
                 SnapshotSmoke.plan(this, client);
+                PresenceSmoke.plan(this, client);
                 planShare(client);
                 long[] helper = {0};
                 step("reopening the share screen keeps the session", () -> {

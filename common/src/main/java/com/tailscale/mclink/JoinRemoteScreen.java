@@ -85,9 +85,10 @@ public final class JoinRemoteScreen extends Screen {
         saved = addRenderableWidget(button(Component.translatable("mclink.saved.open", worlds.size()),
                 b -> minecraft.setScreen(new SavedWorldsScreen(this)), page.x(), page.top(), page.railWidth(), 20, Tone.LINK));
         recent.clear();
-        for (SavedWorlds.Entry world : worlds) {
-            if (recent.size() == 2 || world.lastJoined() <= 0) break;
-            recent.add(addRenderableWidget(page.recent(font, world.name(), recent.size(),
+        List<SavedWorlds.Entry> recentWorlds = worlds.stream().limit(2).takeWhile(world -> world.lastJoined() > 0).toList();
+        if (!connecting) McLinkClient.presence().show(recentWorlds);
+        for (SavedWorlds.Entry world : recentWorlds) {
+            recent.add(addRenderableWidget(page.recent(font, world.name(), WorldPresence.idFor(world), recent.size(),
                     b -> join(world.invite(), world))));
         }
         setInitialFocus(invite);
@@ -218,6 +219,7 @@ public final class JoinRemoteScreen extends Screen {
     private void join(String invitation, SavedWorlds.Entry world) {
         if (connecting) return;
         failed = null;
+        McLinkClient.presence().stop();
         setConnecting(true);
         feedback = InviteFeedback.none();
         status = world == null ? Component.translatable("mclink.starting")
@@ -236,7 +238,14 @@ public final class JoinRemoteScreen extends Screen {
     }
 
     @Override
+    public void removed() {
+        McLinkClient.presence().stop();
+        super.removed();
+    }
+
+    @Override
     public void onClose() {
+        McLinkClient.presence().stop();
         McLinkClient.state().stop();
         minecraft.setScreen(parent);
     }

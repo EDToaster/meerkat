@@ -21,14 +21,16 @@ import java.util.function.Consumer;
 public final class HelperProcess implements AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger("mclink/helper");
     private final Process process;
+    private final boolean probe;
     private final AtomicBoolean closing = new AtomicBoolean();
     private final CompletableFuture<HelperEvent> ready = new CompletableFuture<>();
     private volatile boolean reportedError;
     /** Lines of output that could not be read. Only the thread reading the output uses it. */
     private int skippedLines;
 
-    private HelperProcess(Process process, Consumer<HelperEvent> events) {
+    private HelperProcess(Process process, boolean probe, Consumer<HelperEvent> events) {
         this.process = process;
+        this.probe = probe;
         Thread stdout = Thread.ofVirtual().name("mclink-helper-stdout").start(() -> readStdout(events));
         Thread.ofVirtual().name("mclink-helper-stderr").start(this::drainStderr);
         process.onExit().thenAcceptAsync(p -> {
@@ -60,12 +62,12 @@ public final class HelperProcess implements AutoCloseable {
         } catch (IOException | RuntimeException e) {
             throw new HelperFailure(ErrorMessages.START_FAILED, "could not start the helper: " + e, e);
         }
-        return new HelperProcess(process, events);
+        return new HelperProcess(process, arguments.equals(List.of("probe")), events);
     }
 
     /** Starts from the path returned by NativeHelper, including for a second game in the smoke test. */
     public static ProcessBuilder builder(Path helper, List<String> arguments) throws IOException {
-        if (arguments.size() > 1 && "join".equals(arguments.getFirst())) {
+        if (arguments.size() > 1 && ("join".equals(arguments.getFirst()) || "probe".equals(arguments.getFirst()))) {
             throw new IOException("The invitation must be sent on standard input");
         }
         ProcessBuilder builder;
@@ -198,6 +200,14 @@ public final class HelperProcess implements AutoCloseable {
         ready.cancel(false);
         try {
             process.getOutputStream().close();
+            // A probe has no game session or persistent files to settle. Reap even a
+            // stalled child within the join screen's short handoff window.
+            if (probe) {
+                if (!process.waitFor(400, TimeUnit.MILLISECONDS)) {
+                    process.destroyForcibly().waitFor(500, TimeUnit.MILLISECONDS);
+                }
+                return;
+            }
             if (!process.waitFor(3, TimeUnit.SECONDS)) {
                 process.destroy();
                 if (!process.waitFor(2, TimeUnit.SECONDS)) {

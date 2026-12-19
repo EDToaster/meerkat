@@ -49,7 +49,7 @@ type eventWriter struct {
 }
 
 func newEventWriter(w io.Writer) *eventWriter { return &eventWriter{enc: json.NewEncoder(w)} }
-func (w *eventWriter) send(e event) error {
+func (w *eventWriter) send(e any) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.enc.Encode(e)
@@ -73,7 +73,7 @@ func runCommand(parent context.Context, args []string) {
 	stdin.rest = func(r io.Reader) { readCommands(r, stdinUDPPorts) }
 
 	if len(args) == 0 {
-		_ = out.send(event{Type: "error", Code: "usage", Message: "expected host, join or reset command"})
+		_ = out.send(event{Type: "error", Code: "usage", Message: "expected host, join, probe or reset command"})
 		return
 	}
 	var code string
@@ -84,6 +84,8 @@ func runCommand(parent context.Context, args []string) {
 		code, err = runHost(ctx, out, args[1:])
 	case "join":
 		code, err = joinFromInput(ctx, out, stdin, args[1:])
+	case "probe":
+		code, err = runProbe(ctx, out, stdin, args[1:])
 	case "reset":
 		code, err = runReset(out, args[1:])
 	default:
@@ -131,6 +133,7 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 	// Deferred before the server is, so the identity is given up after the server has closed.
 	defer session.close()
 	server := &tailcat.Server{Logf: tailcatLogf(), Key: session.key, Region: session.region, PresharedKey: sessionKey(session.secret)}
+	idle := newIdlePeers(server)
 	sem := make(chan struct{}, maxConnections)
 	server.ServedTCPPorts = []filter.PortRange{{First: virtualPort, Last: virtualPort}, {First: statusPort, Last: statusPort}}
 	guests := newHostStatus(ctx, status.SettleTime, func(remote net.Addr) (string, bool) {
@@ -159,6 +162,7 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 				return
 			}
 			defer tunnel.Close()
+			defer idle.gameStream(tunnel.RemoteAddr())()
 			backend, err := net.DialTimeout("tcp", *target, 5*time.Second)
 			if err != nil {
 				log.Printf("dial Minecraft backend: %v", err)
@@ -171,6 +175,7 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 		return "derp_unreachable", fmt.Errorf("start Tailcat server: %w", err)
 	}
 	defer server.Close()
+	defer idle.start(ctx)()
 	// The invitation carries the server's public keys and the session secret, and names
 	// the relay region; see address.go.
 	encoded, err := hostInvitation(server.TailcatAddr(), session.regionID, session.secret)
