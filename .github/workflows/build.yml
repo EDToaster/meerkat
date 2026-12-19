@@ -224,9 +224,6 @@ jobs:
     if: ${{ !cancelled() && needs.helpers-cache.result == 'success' && (needs.helpers-cache.outputs.hit == 'true' || needs.natives.result == 'success') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
-    env:
-      # Pin GRADLE_USER_HOME explicitly so setup-gradle does not redirect Windows to D:\a\.gradle outside the cached path.
-      GRADLE_USER_HOME: ${{ runner.temp }}/gradle-home
     strategy:
       fail-fast: false
       matrix:
@@ -244,6 +241,15 @@ jobs:
           distribution: ${{ matrix.os == 'windows-11-arm' && 'microsoft' || 'temurin' }}
           java-version: 21
           architecture: ${{ runner.arch == 'ARM64' && 'aarch64' || 'x64' }}
+      - name: Pin Gradle home to cached path
+        shell: bash
+        run: |
+          # Set GRADLE_USER_HOME before setup-gradle so Windows does not redirect to D:\a\.gradle outside the cache.
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            echo "GRADLE_USER_HOME=${RUNNER_TEMP}\\gradle-home" >> "$GITHUB_ENV"
+          else
+            echo "GRADLE_USER_HOME=${RUNNER_TEMP}/gradle-home" >> "$GITHUB_ENV"
+          fi
       - uses: actions/cache@v6
         with:
           path: |
