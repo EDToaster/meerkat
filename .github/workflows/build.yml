@@ -40,7 +40,7 @@ on:
         type: string
         default: ''
       release_bundle:
-        description: Also upload release-<mc>, every JAR and manifest of a version in one artifact
+        description: Also upload release-<mc>, every JAR and manifest of a version in one artifact (pushes to main always do)
         type: boolean
         default: false
     outputs:
@@ -382,8 +382,9 @@ jobs:
           path: dist/*.manifest.json
           overwrite: true
           if-no-files-found: error
+      # release.yml asks for it; pushes to main upload it for nightly.yml.
       - name: Upload the release bundle
-        if: inputs.release_bundle
+        if: inputs.release_bundle || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.mc }}

@@ -22,7 +22,7 @@ detail; this file is the short version for people and agents changing the code.
 | `gradle/loader.gradle` | Build logic shared by every loader project: compiling `core`, `common` and the version's adapters into one JAR, `verifyJar` (and the JAR's `.manifest.json`), `installSmokeMod`, `runSmoke`. |
 | `helper/` | The Go helper (`cmd/mclink-helper`, `internal/...`). |
 | `scripts/` | `build-natives.sh` and the `tsgo.sh` toolchain wrapper; `fetch-voice-mods.sh` and `netns-run.sh` for voice chat tests, and `netns-run-test.sh`, which tests the latter; `ci-matrix.py`, the CI job matrices. |
-| `.github/workflows/` | `build.yml` (every push and pull request, and called by `release.yml`) and `release.yml` (`v*` tags). See CI below. |
+| `.github/workflows/` | `build.yml` (every push and pull request, and called by `release.yml`), `release.yml` (`v*` tags) and `nightly.yml` (after each successful Build of `main`). See CI below. |
 
 ## Build and test
 
@@ -78,6 +78,13 @@ loader of `PRIMARY_SMOKE_VERSION` (1.21.1). Releases (`release.yml` passes `full
 `uisaved` and `uiscreens` on each of its loaders. Test the matrices with
 `scripts/ci-matrix.py --self-test`, or print them with `scripts/ci-matrix.py --event pull_request`.
 CI installs JDK 17, 21 and 25 and Gradle finds them through `JAVA_HOME_<n>_X64`.
+
+`nightly.yml` runs after every successful Build of a push to `main` (`workflow_run`). If that
+commit is still the head of `main`, it takes the run's `release-<ver>` artifacts (`build.yml`
+uploads them on pushes to `main`), moves the `nightly` tag to it and replaces the assets of the
+`nightly` prerelease with `meerkat-<loader>-<mc>.jar`, names without the mod version that the
+README's version table links to. It is a workflow of its own because it needs
+`contents: write` and `release.yml` calls `build.yml` with `contents: read`.
 
 `release.yml` (`v*` tags, or by hand with `tag`, `mc_version`, `publish_modrinth`,
 `publish_curseforge`) calls `build.yml` with `full_smoke`, checks that each

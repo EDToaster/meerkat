@@ -39,24 +39,21 @@ but relayed connections and new handshakes need DERP. A helper's `ready`
 event doesn't mean a player has joined the world. See the
 [Tailcat v0.8.0 connection flow](https://github.com/tailscale/tailcat/blob/v0.8.0/README.md#connection-flow).
 
-## Demo
-
-https://github.com/user-attachments/assets/18cb9999-c6bc-482b-b4e8-5d37423a6259
-
 ## Supported versions
 
-| Minecraft | Loads on | Mod loaders (minimum) | Java (class major) | Mappings / runtime | PR smoke coverage |
+| Minecraft | Loads on | Mod loaders (minimum) | Java (class major) | Mappings / runtime | Nightly JAR |
 | --- | --- | --- | --- | --- | --- |
-| **1.20.1** | `1.20.1` | Fabric (`>=0.16.10` + Fabric API), Forge (`>=47`) | Java 17 (`61`) | Obfuscated (Intermediary / SRG, mixin refmap) | `uihost` (both loaders) |
-| **1.21.1** | `1.21.1` | Fabric (`>=0.16.10` + Fabric API), NeoForge (`>=21.1`) | Java 21 (`65`) | Obfuscated (Intermediary / Mojang, mixin refmap) | Full suite: `uihost`, `uicode`, `uisaved`, `uiscreens` |
-| **1.21.11** | `1.21.11` | Fabric (`>=0.18.4` + Fabric API), NeoForge (`>=21.11`) | Java 21 (`65`) | Obfuscated (Intermediary / Mojang, mixin refmap) | `uihost` (both loaders) |
-| **26.4.1** | `26.4`, `26.4.1` | Fabric (`>=0.20.1` + Fabric API), NeoForge (`>=26.4`) | Java 25 (`69`) | Unobfuscated (official names, no refmap; Vulkan / RenderPearl) | `uihost` (both loaders) |
+| **1.20.1** | `1.20.1` | Fabric (`>=0.16.10` + Fabric API), Forge (`>=47`) | Java 17 (`61`) | Obfuscated (Intermediary / SRG, mixin refmap) | [Fabric](https://github.com/EDToaster/meerkat/releases/download/nightly/meerkat-fabric-1.20.1.jar) · [Forge](https://github.com/EDToaster/meerkat/releases/download/nightly/meerkat-forge-1.20.1.jar) |
+| **1.21.1** | `1.21.1` | Fabric (`>=0.16.10` + Fabric API), NeoForge (`>=21.1`) | Java 21 (`65`) | Obfuscated (Intermediary / Mojang, mixin refmap) | [Fabric](https://github.com/EDToaster/meerkat/releases/download/nightly/meerkat-fabric-1.21.1.jar) · [NeoForge](https://github.com/EDToaster/meerkat/releases/download/nightly/meerkat-neoforge-1.21.1.jar) |
+| **1.21.11** | `1.21.11` | Fabric (`>=0.18.4` + Fabric API), NeoForge (`>=21.11`) | Java 21 (`65`) | Obfuscated (Intermediary / Mojang, mixin refmap) | [Fabric](https://github.com/EDToaster/meerkat/releases/download/nightly/meerkat-fabric-1.21.11.jar) · [NeoForge](https://github.com/EDToaster/meerkat/releases/download/nightly/meerkat-neoforge-1.21.11.jar) |
+| **26.4.1** | `26.4`, `26.4.1` | Fabric (`>=0.20.1` + Fabric API), NeoForge (`>=26.4`) | Java 25 (`69`) | Unobfuscated (official names, no refmap; Vulkan / RenderPearl) | [Fabric](https://github.com/EDToaster/meerkat/releases/download/nightly/meerkat-fabric-26.4.1.jar) · [NeoForge](https://github.com/EDToaster/meerkat/releases/download/nightly/meerkat-neoforge-26.4.1.jar) |
 
 Notes for players and developers:
 
 - **Cross-loader play:** Hosts and guests on different loaders for the same Minecraft version connect directly without extra setup (Fabric ↔ Forge on 1.20.1; Fabric ↔ NeoForge on 1.21.1, 1.21.11 and 26.4.1). Mod preflight ignores loader and API IDs so cross-loader joins never trigger false warnings.
 - **Shared wire format and native helpers:** Every version uses the exact same Go networking helper, invitation code format (`2...` and legacy `mcl1_...`), permanent world identities, and `saved-worlds.json` schema. Each shipped JAR bundles checksummed native libraries for 64-bit Windows, macOS and Linux (x86-64 and ARM64).
-- **CI and release verification:** Pull requests run the full four-role headless in-game smoke suite on 1.21.1 and the fast `uihost` smoke role on every other version; pushes to `main` and `v*` release tags run all four smoke roles on every version and loader (32 smoke runs total). `verifyJar` also enforces each version's maximum class-file major version so newer JDK bytecode cannot leak into older Minecraft JARs.
+- **Nightly JARs:** The links above always point at the latest commit on `main` that passed CI (the [`nightly` prerelease](https://github.com/EDToaster/meerkat/releases/tag/nightly)). They are untested beyond CI; on `main` that means unit tests and the quick in-game smoke test only.
+- **CI and release verification:** Pull requests and pushes to `main` run the fast `uihost` headless in-game smoke role on both loaders of 1.21.1; `v*` releases run all four smoke roles on every version and loader (32 smoke runs, one job per version). `verifyJar` also enforces each version's maximum class-file major version so newer JDK bytecode cannot leak into older Minecraft JARs.
 - **Building one or all versions:** Gradle runs on JDK 25 and uses Java toolchains (17, 21, 25) per target version. Pass `-PmcVersion=1.20.1` (or `1.21.1`, `1.21.11`, `26.4.1`) to build a single version, `-PmcVersion=all` to build every version under `versions/`, or `-PmcVersion=none` to run pure-Java `:core:test` without touching Minecraft artifacts.
 - **Adding another version:** Each target lives in its own `versions/<ver>/` directory (`version.properties`, explicit `com.tailscale.mclink.compat` adapter classes, and loader subprojects — no source preprocessor). Both `settings.gradle` and `scripts/ci-matrix.py` auto-discover every `versions/*/version.properties` directory.
 

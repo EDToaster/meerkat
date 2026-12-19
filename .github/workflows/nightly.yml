@@ -1,0 +1,93 @@
+name: Nightly
+
+# After every successful Build of a push to main, puts that commit's JARs on the `nightly`
+# prerelease under names without the mod version (meerkat-<loader>-<mc>.jar), so the README
+# can link to them: https://github.com/<repo>/releases/download/nightly/meerkat-fabric-1.21.1.jar
+#
+# It lives apart from build.yml because it needs contents: write, and release.yml calls
+# build.yml with contents: read. It never runs for pull requests or v* tags.
+
+on:
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Update the nightly release
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+    steps:
+      # Builds can finish out of order; only the commit main points at now is published.
+      - name: Check the commit is still the head of main
+        id: head
+        run: |
+          head=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          if [[ $head == "$SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main is at $head now; not publishing $SHA"
+          fi
+
+      - uses: actions/download-artifact@v8
+        if: steps.head.outputs.current == 'true'
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist/
+          run-id: ${{ env.RUN_ID }}
+          github-token: ${{ github.token }}
+
+      - name: Name the JARs without the mod version
+        if: steps.head.outputs.current == 'true'
+        run: |
+          shopt -s nullglob
+          manifests=(dist/*.manifest.json)
+          (( ${#manifests[@]} > 0 )) || { echo "::error::run $RUN_ID has no release-* artifacts"; exit 1; }
+          mkdir nightly
+          for manifest in "${manifests[@]}"; do
+            jar=dist/$(jq -r .jar "$manifest")
+            [[ -f $jar ]] || { echo "::error::$manifest names a missing JAR"; exit 1; }
+            name=$(jq -r '"meerkat-\(.loader)-\(.minecraft_version).jar"' "$manifest")
+            cp "$jar" "nightly/$name"
+            echo "$(basename "$jar") -> $name"
+          done
+
+      - name: Move the nightly tag and upload the JARs
+        if: steps.head.outputs.current == 'true'
+        run: |
+          short=${SHA:0:7}
+          notes="Built from [\`$short\`](https://github.com/$GH_REPO/commit/$SHA) on main ([Build run](https://github.com/$GH_REPO/actions/runs/$RUN_ID)). It passed CI, which on main runs only the quick smoke test; releases run them all."
+          if gh api "repos/$GH_REPO/git/ref/tags/nightly" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/nightly" -f sha="$SHA" -F force=true >/dev/null
+          else
+            gh api -X POST "repos/$GH_REPO/git/refs" -f ref=refs/tags/nightly -f sha="$SHA" >/dev/null
+          fi
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release edit nightly --prerelease --latest=false --title "Nightly ($short)" --notes "$notes"
+          else
+            gh release create nightly --verify-tag --prerelease --latest=false --title "Nightly ($short)" --notes "$notes"
+          fi
+          gh release upload nightly nightly/*.jar --clobber
+          # Drop JARs of versions or loaders that are gone.
+          for asset in $(gh release view nightly --json assets --jq '.assets[].name'); do
+            [[ -f nightly/$asset ]] || gh release delete-asset nightly "$asset" --yes
+          done
+          ls -l nightly
