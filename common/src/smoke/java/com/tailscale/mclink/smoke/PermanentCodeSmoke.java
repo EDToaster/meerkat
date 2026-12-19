@@ -744,6 +744,7 @@ final class PermanentCodeSmoke {
             return true;
         });
         test.screenshot(client, "guest-pause-menu-saved");
+        SnapshotSmoke.planFirstCapture(test, client);
         planDisconnect();
         test.step("the host is told the world was saved", () -> {
             test.write("guest-saved", "");

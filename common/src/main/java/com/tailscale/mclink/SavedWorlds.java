@@ -126,11 +126,17 @@ public final class SavedWorlds {
     private record Contents(List<Entry> worlds, boolean damaged) {}
 
     private final Path file;
+    private final WorldSnapshots snapshots;
     private Path setAside;
     private boolean damaged;
 
     public SavedWorlds(Path file) {
         this.file = file.toAbsolutePath();
+        snapshots = new WorldSnapshots(this.file.resolveSibling("snapshots"));
+    }
+
+    public WorldSnapshots snapshots() {
+        return snapshots;
     }
 
     /** The file under the game directory that holds the list. */
@@ -273,17 +279,34 @@ public final class SavedWorlds {
     /** Removes a saved world. Returns false if the invitation was not saved. */
     public synchronized boolean forget(String invite) throws IOException {
         String key = key(invite);
-        return update(worlds -> remove(worlds, key) != null);
+        return locked(() -> {
+            Entry forgotten = updateLocked(worlds -> remove(worlds, key));
+            if (forgotten == null) return false;
+            snapshots.delete(WorldSnapshots.idFor(forgotten));
+            return true;
+        });
+    }
+
+    /** Encoding runs in the background. Do not put a photo back if Forget won the race. */
+    synchronized void saveSnapshot(Entry entry, byte[] png) throws IOException {
+        locked(() -> {
+            if (read().worlds().stream().anyMatch(world -> world.id().equals(entry.id()))) {
+                snapshots.savePng(WorldSnapshots.idFor(entry), png);
+            }
+            return null;
+        });
     }
 
     /** Removes the saved world with this ID, whatever its invitation is by now. Returns false if there is none. */
     public synchronized boolean forgetById(String id) throws IOException {
-        return update(worlds -> {
-            int index = indexOfId(worlds, id);
-            if (index >= 0) {
-                worlds.remove(index);
-            }
-            return index >= 0;
+        return locked(() -> {
+            Entry forgotten = updateLocked(worlds -> {
+                int index = indexOfId(worlds, id);
+                return index >= 0 ? worlds.remove(index) : null;
+            });
+            if (forgotten == null) return false;
+            snapshots.delete(WorldSnapshots.idFor(forgotten));
+            return true;
         });
     }
 
@@ -484,16 +507,18 @@ public final class SavedWorlds {
 
     /** Applies a change to the list on disk, as one step that no other running game can interleave with. */
     private <T> T update(Change<T> change) throws IOException {
-        return locked(() -> {
-            List<Entry> before = recovered();
-            List<Entry> worlds = new ArrayList<>(before);
-            T result = change.apply(worlds);
-            List<Entry> after = sorted(worlds);
-            if (!after.equals(before)) {
-                write(after);
-            }
-            return result;
-        });
+        return locked(() -> updateLocked(change));
+    }
+
+    private <T> T updateLocked(Change<T> change) throws IOException {
+        List<Entry> before = recovered();
+        List<Entry> worlds = new ArrayList<>(before);
+        T result = change.apply(worlds);
+        List<Entry> after = sorted(worlds);
+        if (!after.equals(before)) {
+            write(after);
+        }
+        return result;
     }
 
     /**

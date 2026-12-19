@@ -63,11 +63,13 @@ final class SaveWorldPrompt {
             remindedInvite = null;
         } else if (!invite.equals(remindedInvite) && client.level != null && client.player != null) {
             remindedInvite = invite;
-            if (McLinkClient.savedWorlds().find(invite).isEmpty()) {
+            Optional<SavedWorlds.Entry> saved = McLinkClient.savedWorlds().find(invite);
+            if (saved.isEmpty()) {
                 client.getToasts().addToast(SystemToast.multiline(client, SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
                         Component.translatable("mclink.saved.reminder.title"),
                         Component.translatable("mclink.saved.reminder.message")));
             } else {
+                SnapshotCapture.schedule(saved.get());
                 // Only now has the player joined: the helper reaching the host is not yet that.
                 try {
                     McLinkClient.savedWorlds().markJoined(invite, Util.getEpochMillis());

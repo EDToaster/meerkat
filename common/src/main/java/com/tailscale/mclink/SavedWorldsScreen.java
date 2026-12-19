@@ -26,6 +26,7 @@ public final class SavedWorldsScreen extends Screen {
     private final Screen parent;
     private final SavedWorlds worlds = McLinkClient.savedWorlds();
     private final WorldPostcard[] cards = new WorldPostcard[PER_PAGE];
+    private PostcardTextures textures;
     private List<SavedWorlds.Entry> entries = List.of();
     private SavedWorlds.Entry selected;
     private int page;
@@ -127,9 +128,11 @@ public final class SavedWorldsScreen extends Screen {
     }
 
     private void displayPage() {
+        if (textures != null) textures.close();
+        textures = new PostcardTextures(minecraft.getTextureManager());
         for (int i = 0; i < PER_PAGE; i++) {
             int index = page * PER_PAGE + i;
-            cards[i].display(index < entries.size() ? entries.get(index) : null);
+            cards[i].display(index < entries.size() ? entries.get(index) : null, textures);
         }
         updateActions();
     }
@@ -197,6 +200,12 @@ public final class SavedWorldsScreen extends Screen {
      */
     public boolean offersUpdate() {
         return selected != null && !joining && failed != null && fixable && selected.id().equals(failed.id());
+    }
+
+    @Override
+    public void removed() {
+        if (textures != null) textures.close();
+        super.removed();
     }
 
     @Override

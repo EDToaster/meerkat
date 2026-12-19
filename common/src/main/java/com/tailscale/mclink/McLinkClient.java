@@ -53,6 +53,7 @@ public final class McLinkClient {
     public static void endClientTick(Minecraft client) {
         state.tick(client);
         SaveWorldPrompt.tick(client);
+        SnapshotCapture.tick(client);
     }
 
     public static void clientStopping() {
