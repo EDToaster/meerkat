@@ -1,0 +1,15 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "mclink:field_guide.ttf",
+      "size": 20.961,
+      "oversample": 3,
+      "shift": [0, -1.313]
+    },
+    {
+      "type": "reference",
+      "id": "minecraft:default"
+    }
+  ]
+}
