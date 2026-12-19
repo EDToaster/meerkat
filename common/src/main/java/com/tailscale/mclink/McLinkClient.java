@@ -1,12 +1,12 @@
 package com.tailscale.mclink;
 
+import com.tailscale.mclink.compat.McCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
-import net.minecraft.client.gui.screens.multiplayer.ServerSelectionList;
 import net.minecraft.network.chat.Component;
 
 import java.util.List;
@@ -84,8 +84,8 @@ public final class McLinkClient {
         buttons.stream().filter(button -> button.getY() > lan.getY())
                 .forEach(button -> button.setY(button.getY() + 24));
         addButton.accept(Button.builder(Component.translatable("mclink.share"),
-                        button -> client.setScreen(new ShareScreen(screen)))
-                .bounds(left, newY, lan.getRight() - left, lan.getHeight()).build());
+                        button -> McCompat.setScreen(client, new ShareScreen(screen)))
+                .bounds(left, newY, McCompat.right(lan) - left, lan.getHeight()).build());
     }
 
     private static void addConnectButton(Minecraft client, Screen screen, Consumer<? super Button> addButton) {
@@ -95,14 +95,9 @@ public final class McLinkClient {
         int firstRowY = direct.getY();
         buttons.stream().filter(button -> button.getY() == firstRowY)
                 .forEach(button -> button.setY(button.getY() - 24));
-        for (var child : screen.children()) {
-            if (child instanceof ServerSelectionList list) {
-                list.setRectangle(screen.width, screen.height - 120, 0, 32);
-                break;
-            }
-        }
+        McCompat.resizeServerList(screen, 0, 32, screen.width, screen.height - 120);
         addButton.accept(Button.builder(Component.translatable("mclink.join"),
-                        button -> client.setScreen(new JoinRemoteScreen(screen)))
+                        button -> McCompat.setScreen(client, new JoinRemoteScreen(screen)))
                 .bounds(screen.width / 2 - 102, firstRowY, 204, 20).build());
     }
 

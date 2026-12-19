@@ -1,8 +1,9 @@
 package com.tailscale.mclink;
 
-import net.minecraft.client.gui.GuiGraphics;
+import com.tailscale.mclink.compat.McCanvas;
+import com.tailscale.mclink.compat.McCompat;
+import com.tailscale.mclink.compat.McScreen;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
@@ -17,7 +18,7 @@ import java.util.function.BiFunction;
 import static com.tailscale.mclink.FieldGuide.Tone;
 import static com.tailscale.mclink.FieldGuide.button;
 
-public final class JoinRemoteScreen extends Screen {
+public final class JoinRemoteScreen extends McScreen {
     /**
      * Draws the field's text with all but its first characters masked. The end of a code gives
      * the session secret away, and that is the part a text field scrolls to after a paste.
@@ -28,7 +29,7 @@ public final class JoinRemoteScreen extends Screen {
     private final Screen parent;
     private final List<Button> recent = new ArrayList<>();
     private JoinPage page;
-    private EditBox invite;
+    private GuideEditBox invite;
     private Button connect;
     private Button update;
     private Button paste;
@@ -64,7 +65,7 @@ public final class JoinRemoteScreen extends Screen {
                 Component.translatable("mclink.invite"));
         invite.setMaxLength(InviteCode.MAX_INPUT_LENGTH);
         invite.setHint(Component.translatable("mclink.invite.hint"));
-        invite.setFormatter(MASK);
+        invite.setTextFormatter(MASK);
         invite.setResponder(this::entered);
         addRenderableWidget(invite);
         update = addRenderableWidget(button(Component.translatable("mclink.update_code"), b -> updateFailed(),
@@ -83,7 +84,7 @@ public final class JoinRemoteScreen extends Screen {
             failed = null;
         }
         saved = addRenderableWidget(button(Component.translatable("mclink.saved.open", worlds.size()),
-                b -> minecraft.setScreen(new SavedWorldsScreen(this)), page.x(), page.top(), page.railWidth(), 20, Tone.LINK));
+                b -> openScreen(new SavedWorldsScreen(this)), page.x(), page.top(), page.railWidth(), 20, Tone.LINK));
         recent.clear();
         List<SavedWorlds.Entry> recentWorlds = worlds.stream().limit(2).takeWhile(world -> world.lastJoined() > 0).toList();
         if (!connecting) McLinkClient.presence().show(recentWorlds);
@@ -93,7 +94,7 @@ public final class JoinRemoteScreen extends Screen {
         }
         setInitialFocus(invite);
         invite.setValue(text);
-        invite.moveCursorTo(cursor, false);
+        invite.placeCursor(cursor);
         feedback = shown;
         if (!opened) {
             opened = true;
@@ -141,8 +142,8 @@ public final class JoinRemoteScreen extends Screen {
      * that failure is shown. Connect gives it room and still submits the code in the field.
      */
     private void offerUpdate() {
-        update.visible = failed != null && fixable && !connecting;
-        int taken = update.visible ? update.getWidth() + 4 : 0;
+        McCompat.setVisible(update, failed != null && fixable && !connecting);
+        int taken = McCompat.isVisible(update) ? update.getWidth() + 4 : 0;
         connect.setX(page.formX() + taken);
         connect.setWidth(page.formWidth() - taken);
         if (failed != null) {
@@ -151,12 +152,12 @@ public final class JoinRemoteScreen extends Screen {
     }
 
     /** Whether Update Code is offered for a recent world that could not be joined. */
-    public boolean offersUpdate() { return update.visible; }
+    public boolean offersUpdate() { return McCompat.isVisible(update); }
 
     /** Saving a new code for the world joins it at once, from this screen and under its name. */
     private void updateFailed() {
-        if (update.visible) {
-            minecraft.setScreen(UpdateCodeScreen.andJoin(this, failed, updated -> join(updated.invite(), updated)));
+        if (McCompat.isVisible(update)) {
+            openScreen(UpdateCodeScreen.andJoin(this, failed, updated -> join(updated.invite(), updated)));
         }
     }
 
@@ -183,7 +184,7 @@ public final class JoinRemoteScreen extends Screen {
         }
         invite.setValue(found.canonical());
         // Leave the start of the code in view rather than a row of masked characters.
-        invite.moveCursorToStart(false);
+        invite.placeCursorAtStart();
         validate();
         return checked.valid() && checked.canonical().equals(found.canonical());
     }
@@ -247,19 +248,18 @@ public final class JoinRemoteScreen extends Screen {
     public void onClose() {
         McLinkClient.presence().stop();
         McLinkClient.state().stop();
-        minecraft.setScreen(parent);
+        openScreen(parent);
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        super.renderBackground(graphics, mouseX, mouseY, delta);
+    protected void drawBackground(McCanvas graphics, int mouseX, int mouseY, float delta) {
         page.draw(graphics, font, title, !recent.isEmpty());
         InviteFeedback shown = status.getString().isEmpty() ? feedback
                 : new InviteFeedback(status, connecting ? FieldGuide.MUTED : FieldGuide.RED);
         boolean clipped = page.drawFeedback(graphics, font, shown);
         if (clipped && mouseX >= page.formX() && mouseX < page.right()
-                && mouseY >= invite.getBottom() && mouseY < page.connectY()) {
-            setTooltipForNextRenderPass(shown.message());
+                && mouseY >= McCompat.bottom(invite) && mouseY < page.connectY()) {
+            graphics.setTooltip(font, shown.message(), mouseX, mouseY);
         }
     }
 }

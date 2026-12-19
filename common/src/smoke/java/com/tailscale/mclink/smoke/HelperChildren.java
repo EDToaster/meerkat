@@ -27,7 +27,7 @@ final class HelperChildren {
     static ProcessHandle only() {
         List<ProcessHandle> children = running();
         check(children.size() == 1, "exactly one helper process is running, found " + children.size());
-        return children.getFirst();
+        return children.get(0);
     }
 
     private static boolean isHelper(List<String> command) {

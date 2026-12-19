@@ -1,13 +1,15 @@
 package com.tailscale.mclink;
 
-import net.minecraft.client.gui.GuiGraphics;
+import com.tailscale.mclink.compat.McCanvas;
+import com.tailscale.mclink.compat.McKeys;
+import com.tailscale.mclink.compat.McScreen;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.FormattedCharSequence;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,7 +21,7 @@ import java.util.function.BooleanSupplier;
  * {@link ModPreflight} found, grouped by kind. The helper stays ready meanwhile, so joining
  * anyway connects at once, and Cancel and Escape end the join.
  */
-public final class ModMismatchScreen extends Screen {
+public final class ModMismatchScreen extends McScreen {
     private static final int PAD = 16;
     private static final int ROW = 12;
     private static final int BUTTON_GAP = 6;
@@ -88,8 +90,8 @@ public final class ModMismatchScreen extends Screen {
         int aboveList = 38 + messageLines.size() * (font.lineHeight + 2) + 6;
         int belowList = 10 + 21;
         // The list takes the room the window has left, and scrolls when that is too little.
-        visible = Math.clamp((height - 2 * PAD - 16 - aboveList - belowList) / ROW, 1, Math.max(1, rows.size()));
-        scroll = Math.clamp(scroll, 0, lastScroll());
+        visible = FieldGuide.clamp((height - 2 * PAD - 16 - aboveList - belowList) / ROW, 1, Math.max(1, rows.size()));
+        scroll = FieldGuide.clamp(scroll, 0, lastScroll());
         y = (height - aboveList - visible * ROW - belowList) / 2;
         listTop = y + aboveList;
         footerY = listTop + visible * ROW + 10;
@@ -103,16 +105,16 @@ public final class ModMismatchScreen extends Screen {
     }
 
     @Override
-    protected void setInitialFocus() {
+    protected GuiEventListener initialFocus() {
         // Vanilla's default keyboard traversal would advance past a button focused in init().
-        setInitialFocus(cancelButton);
+        return cancelButton;
     }
 
     @Override
     public void tick() {
         if (!joining.getAsBoolean()) {
             // The helper is gone, so there is nothing left to join; the join screen says why.
-            minecraft.setScreen(previous);
+            openScreen(previous);
             return;
         }
         copyButton.setMessage(copyLabel());
@@ -121,7 +123,7 @@ public final class ModMismatchScreen extends Screen {
     @Override
     public void onClose() {
         cancel.run();
-        minecraft.setScreen(previous);
+        openScreen(previous);
     }
 
     /** The differences as plain text, one to a line, for the player to send to the host. */
@@ -150,7 +152,7 @@ public final class ModMismatchScreen extends Screen {
     /** Moves the first line shown by {@code lines}. Returns whether the list moved. */
     public boolean scrollBy(int lines) {
         int before = scroll;
-        scroll = Math.clamp(scroll + lines, 0, lastScroll());
+        scroll = FieldGuide.clamp(scroll + lines, 0, lastScroll());
         return scroll != before;
     }
 
@@ -165,26 +167,26 @@ public final class ModMismatchScreen extends Screen {
 
     /** The wheel moves the list while the pointer is on the panel, and does nothing beside it. */
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+    protected boolean onMouseScrolled(double mouseX, double mouseY, double scrollY) {
         boolean onPanel = mouseX >= x - PAD && mouseX < x + contentWidth + PAD
                 && mouseY >= y - PAD && mouseY < footerY + 21 + PAD;
         if (!onPanel || scrollY == 0) {
-            return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+            return false;
         }
         scrollBy(scrollY > 0 ? -1 : 1);
         return true;
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
         boolean moved = switch (keyCode) {
-            case GLFW.GLFW_KEY_DOWN -> scrollBy(1);
-            case GLFW.GLFW_KEY_UP -> scrollBy(-1);
-            case GLFW.GLFW_KEY_PAGE_DOWN -> scrollBy(visible);
-            case GLFW.GLFW_KEY_PAGE_UP -> scrollBy(-visible);
+            case McKeys.DOWN -> scrollBy(1);
+            case McKeys.UP -> scrollBy(-1);
+            case McKeys.PAGE_DOWN -> scrollBy(visible);
+            case McKeys.PAGE_UP -> scrollBy(-visible);
             default -> false;
         };
-        return moved || super.keyPressed(keyCode, scanCode, modifiers);
+        return moved;
     }
 
     @Override
@@ -197,8 +199,7 @@ public final class ModMismatchScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        super.renderBackground(graphics, mouseX, mouseY, delta);
+    protected void drawBackground(McCanvas graphics, int mouseX, int mouseY, float delta) {
         FieldGuide.panel(graphics, x - PAD, y - PAD, contentWidth + 2 * PAD, footerY + 21 - y + 2 * PAD);
         FieldGuide.heading(graphics, font, Component.translatable("mclink.preflight.eyebrow"), title, x, y, contentWidth);
         FieldGuide.rule(graphics, x, y + 30, contentWidth);
@@ -222,7 +223,7 @@ public final class ModMismatchScreen extends Screen {
         FieldGuide.rule(graphics, x, footerY - 10, contentWidth);
     }
 
-    private void drawRow(GuiGraphics graphics, Row row, int top, int rowWidth) {
+    private void drawRow(McCanvas graphics, Row row, int top, int rowWidth) {
         if (row.detail() == null) {
             FieldGuide.text(graphics, font, row.text(), x, top + 1, rowWidth, FieldGuide.MUTED);
             return;

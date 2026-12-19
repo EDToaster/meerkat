@@ -1,11 +1,11 @@
+// See gradle/loader.gradle for what the shared part does. NeoForge runs on Mojang's names, so
+// there is no mixin refmap and the plain jar ships.
 plugins { id 'net.neoforged.moddev' }
 
-ext.shippedJar = 'jar'
-ext.loaderMetadata = 'META-INF/neoforge.mods.toml'
 apply from: rootProject.file('gradle/loader.gradle')
 
 neoForge {
-    version = rootProject.neoforge_version
+    version = vp.neoforge_version
     addModdingDependenciesTo sourceSets.smoke
     mods {
         meerkat { sourceSet sourceSets.main }
@@ -24,11 +24,4 @@ neoForge {
             programArguments.addAll smokeArguments
         }
     }
-}
-
-// NeoForge runs on Mojang's names, so the reference map the Fabric build generates for the
-// mixin accessor does not exist here; drop the pointer to it rather than ship a dangling one.
-processResources {
-    inputs.property 'mixinRefmap', 'removed'
-    filesMatching('mclink.mixins.json') { filter { line -> line.contains('"refmap"') ? null : line } }
 }

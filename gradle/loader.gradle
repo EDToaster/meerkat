@@ -1,14 +1,50 @@
-// Shared by the fabric and neoforge projects. The applying build script sets:
-//   ext.shippedJar     - name of the task producing the JAR that players install
-//   ext.loaderMetadata - path of this loader's metadata file inside that JAR
+// Shared by every loader project, versions/<ver>/<fabric|neoforge|forge>/build.gradle, which
+// applies its loader's Gradle plugin and then this file. The root build sets ext.vp (this
+// version's version.properties) and ext.javaVersion. The build script may set, before
+// applying this file:
+//   ext.shippedJar            - task producing the JAR players install
+//                               (default: fabric remapJar if fabric_obfuscated=true, else jar;
+//                               neoforge jar; forge reobfJar unless forge_obfuscated=false)
+//   ext.loaderMetadata        - path of this loader's metadata file inside that JAR
+//   ext.usesMixinRefmap       - whether the JAR ships mclink.refmap.json
+//                               (default: fabric with fabric_obfuscated=true)
+//   ext.expectedRefmapMembers - members verifyJar expects that refmap to map
 //
-// Each loader compiles the core and common sources and the common resources into its own
-// JAR, so it ships one self-contained mod file.
+// Each loader compiles the core sources, the shared common sources and this version's
+// adapters, and all the common resources, into its own JAR, so it ships one self-contained
+// mod file.
+
+def loaderMetadataFiles = [fabric: 'fabric.mod.json', neoforge: 'META-INF/neoforge.mods.toml', forge: 'META-INF/mods.toml']
+if (!loaderMetadataFiles.containsKey(project.name)) {
+    throw new GradleException("${project.path}: unknown loader ${project.name}; expected one of ${loaderMetadataFiles.keySet()}")
+}
+if (!ext.has('loaderMetadata')) ext.loaderMetadata = loaderMetadataFiles[project.name]
+if (!ext.has('shippedJar')) {
+    ext.shippedJar = [
+            fabric  : vp.fabric_obfuscated == 'true' ? 'remapJar' : 'jar',
+            neoforge: 'jar',
+            forge   : vp.forge_obfuscated == 'false' ? 'jar' : 'reobfJar',
+    ][project.name]
+}
+if (!ext.has('usesMixinRefmap')) ext.usesMixinRefmap = (project.name == 'fabric' && vp.fabric_obfuscated == 'true')
+if (!ext.has('expectedRefmapMembers')) {
+    ext.expectedRefmapMembers = ['publishedPort', 'publishedGameType', 'canPlayerLogin', 'canBypassPlayerLimit', 'getMaxPlayers']
+}
+
+def versionCommon = ":versions:${project.parent.name}:common"
+def versionCommonDir = new File(project.projectDir.parentFile, 'common')
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(javaVersion) } }
+def release = javaVersion as int
+['compileJava', 'compileTestJava', 'compileSmokeJava'].each { name ->
+    tasks.matching { it.name == name }.configureEach { options.release = release }
+}
+
 configurations {
     coreJava { canBeResolved = true; canBeConsumed = false }
-    commonJava { canBeResolved = true; canBeConsumed = false }
-    commonResources { canBeResolved = true; canBeConsumed = false }
-    commonSmokeJava { canBeResolved = true; canBeConsumed = false }
+    versionCommonJava { canBeResolved = true; canBeConsumed = false }
+    versionCommonResources { canBeResolved = true; canBeConsumed = false }
+    versionCommonSmokeJava { canBeResolved = true; canBeConsumed = false }
 }
 
 // A second, development-only mod holding the in-game smoke test. It compiles against the mod
@@ -21,23 +57,23 @@ sourceSets {
 }
 
 dependencies {
-    compileOnly project(':common')
+    compileOnly project(versionCommon)
     coreJava project(path: ':core', configuration: 'coreJava')
-    commonJava project(path: ':common', configuration: 'commonJava')
-    commonResources project(path: ':common', configuration: 'commonResources')
-    commonSmokeJava project(path: ':common', configuration: 'commonSmokeJava')
+    versionCommonJava project(path: versionCommon, configuration: 'versionCommonJava')
+    versionCommonResources project(path: versionCommon, configuration: 'versionCommonResources')
+    versionCommonSmokeJava project(path: versionCommon, configuration: 'versionCommonSmokeJava')
     smokeCompileOnly sourceSets.main.output
 }
 
 tasks.named('compileJava', JavaCompile) {
-    dependsOn configurations.coreJava, configurations.commonJava
+    dependsOn configurations.coreJava, configurations.versionCommonJava
     source configurations.coreJava
-    source configurations.commonJava
+    source configurations.versionCommonJava
 }
 
 tasks.named('compileSmokeJava', JavaCompile) {
-    dependsOn configurations.commonSmokeJava
-    source configurations.commonSmokeJava
+    dependsOn configurations.versionCommonSmokeJava
+    source configurations.versionCommonSmokeJava
 }
 
 def smokeHostNativeOnly = providers.gradleProperty('mclinkSmokeHostNativeOnly')
@@ -51,17 +87,18 @@ def hostNativePrefix = {
 }()
 
 processResources {
-    dependsOn configurations.commonResources
-    from configurations.commonResources
+    dependsOn configurations.versionCommonResources
+    from configurations.versionCommonResources
 
     doFirst { rootProject.ext.requireHelpers() }
 
-    def properties = [
-            version               : project.version,
-            minecraft_version     : rootProject.minecraft_version,
-            neoforge_version_range: rootProject.neoforge_version_range,
-    ]
+    // Every key of version.properties can be used as ${key} in the loader metadata and in
+    // mclink.mixins.json, as can ${version}.
+    def properties = new TreeMap<String, String>(vp)
+    properties.version = project.version.toString()
+    def refmap = usesMixinRefmap
     inputs.properties properties
+    inputs.property 'usesMixinRefmap', refmap
     inputs.property 'smokeHostNativeOnly', smokeHostNativeOnly
     if (smokeHostNativeOnly) {
         inputs.property 'hostNativePrefix', hostNativePrefix
@@ -74,15 +111,17 @@ processResources {
                 !path.startsWith(hostNativePrefix)
         }
     }
-    filesMatching(['fabric.mod.json', 'META-INF/neoforge.mods.toml']) { expand properties }
+    filesMatching(loaderMetadataFiles.values() as List) { expand properties }
+    filesMatching('mclink.mixins.json') {
+        expand properties
+        // Without a refmap (NeoForge, unobfuscated Fabric) drop the pointer to it rather
+        // than ship a dangling one.
+        if (!refmap) filter { line -> line.contains('"refmap"') ? null : line }
+    }
 }
 
 if (smokeHostNativeOnly) {
-    tasks.named('jar', Jar) {
-        inputs.property 'smokeHostNativeOnly', true
-        entryCompression = ZipEntryCompression.STORED
-    }
-    tasks.matching { it.name == 'remapJar' && it instanceof Jar }.configureEach {
+    tasks.matching { it.name in ['jar', 'remapJar', 'reobfJar'] && it instanceof Jar }.configureEach {
         inputs.property 'smokeHostNativeOnly', true
         entryCompression = ZipEntryCompression.STORED
     }
@@ -90,84 +129,136 @@ if (smokeHostNativeOnly) {
 
 java { withSourcesJar() }
 tasks.named('sourcesJar', Jar) {
-    dependsOn configurations.coreJava, configurations.commonJava
+    dependsOn configurations.coreJava, configurations.versionCommonJava
     from configurations.coreJava
-    from configurations.commonJava
+    from configurations.versionCommonJava
 }
 
 // ---- Checks on the JAR that ships -------------------------------------------------------
 
 def shipped = tasks.named(shippedJar)
-def otherLoaderMetadata = ['fabric.mod.json', 'META-INF/neoforge.mods.toml'] - [loaderMetadata]
+def shippedFile = { ->
+    def task = shipped.get()
+    task.hasProperty('archiveFile') ? task.archiveFile.get().asFile : task.outputs.files.singleFile
+}
+def otherLoaderMetadata = (loaderMetadataFiles.values() as List) - [loaderMetadata]
+
+// Every class the mod's sources define must be in the JAR: :core, the shared common sources
+// and this version's adapters (compat and mixin packages included).
+def classRoots = [rootProject.file('core/src/main/java'), rootProject.file('common/src/main/java'),
+                  new File(versionCommonDir, 'src/main/java')]
+def expectedClasses = providers.provider {
+    classRoots.findAll { it.isDirectory() }.collectMany { root ->
+        fileTree(root) { include '**/*.java'; exclude '**/package-info.java', '**/module-info.java' }.files.collect {
+            root.toPath().relativize(it.toPath()).toString().replace(File.separatorChar, '/' as char) - ~/\.java$/
+        }
+    }.sort()
+}
+def compatClasses = ['McCompat', 'McCanvas', 'McKeys', 'McScreen', 'McButton', 'McEditBox', 'McWidget', 'McTextureId']
+
+def manifestFile = shipped.flatMap { task ->
+    layout.buildDirectory.file("libs/${(task.hasProperty('archiveFile') ? task.archiveFile.get().asFile : task.outputs.files.singleFile).name - ~/\.jar$/}.manifest.json")
+}
 
 tasks.register('verifyJar') {
     group = 'verification'
-    description = 'Checks that the shipped JAR is complete and holds nothing it should not.'
+    description = 'Checks that the shipped JAR is complete and holds nothing it should not, and writes its manifest.'
     inputs.files shipped
+    def maxMajor = vp.max_class_major as int
+    def refmap = usesMixinRefmap
+    def refmapMembers = expectedRefmapMembers.collect { it.toString() }
+    def metadataRange = vp["minecraft_${project.name}_range".toString()]
+    def mixinLevel = vp.mixin_compat_level
+    def loader = project.name
+    def modVersion = project.version.toString()
+    def metadataPath = loaderMetadata
+    def manifestData = [
+            loader            : loader,
+            minecraft_version : vp.minecraft_version,
+            supported_versions: vp.minecraft_versions_supported.split(',').collect { it.trim() }.findAll { it },
+            mod_version       : modVersion,
+            java_version      : javaVersion,
+    ]
+    inputs.property 'maxMajor', maxMajor
+    inputs.property 'usesMixinRefmap', refmap
+    inputs.property 'expectedRefmapMembers', refmapMembers
+    inputs.property 'expectedClasses', expectedClasses
+    inputs.property 'manifest', manifestData
     def marker = layout.buildDirectory.file('verifyJar/passed')
     outputs.file marker
+    outputs.file manifestFile
     doLast {
+        def jarFile = shippedFile()
         def problems = []
         def expect = { boolean ok, String what -> if (!ok) problems << what }
         def sha256 = { byte[] bytes -> java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() }
-        new java.util.zip.ZipFile(shipped.get().archiveFile.get().asFile).withCloseable { zip ->
+        new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
             def names = zip.entries().collect { it.name } as Set
             def bytes = { String name -> zip.getInputStream(zip.getEntry(name)).withCloseable { it.bytes } }
             def text = { String name -> new String(bytes(name), 'UTF-8') }
 
-            expect names.contains(loaderMetadata), "missing ${loaderMetadata}"
-            if (names.contains(loaderMetadata)) {
-                expect !text(loaderMetadata).contains('${'), "${loaderMetadata} has an unexpanded placeholder"
-                expect text(loaderMetadata).contains(project.version.toString()), "${loaderMetadata} lacks version ${project.version}"
+            // 1. Every class runs on the Java this Minecraft version requires.
+            def tooNew = names.findAll { it.endsWith('.class') && !it.startsWith('META-INF/versions/') }.findResults { name ->
+                byte[] head = zip.getInputStream(zip.getEntry(name)).withCloseable { it.readNBytes(8) }
+                int major = head.length == 8 ? ((head[6] & 0xff) << 8) | (head[7] & 0xff) : -1
+                major > maxMajor ? "${name} (major ${major})".toString() : null
+            }
+            expect tooNew.isEmpty(), "classes newer than class file major ${maxMajor}: ${tooNew.take(5)}${tooNew.size() > 5 ? ' ...' : ''}"
+
+            // 2. The mixin config, the mixins it lists and, where the loader needs it, the refmap.
+            expect names.contains('mclink.mixins.json'), 'missing mclink.mixins.json'
+            if (names.contains('mclink.mixins.json')) {
+                def mixinText = text('mclink.mixins.json')
+                expect !mixinText.contains('${'), 'mclink.mixins.json has an unexpanded placeholder'
+                def mixins = new groovy.json.JsonSlurper().parseText(mixinText)
+                expect mixins.compatibilityLevel == mixinLevel, "mixin compatibilityLevel is ${mixins.compatibilityLevel}, not ${mixinLevel}"
+                def listed = ((mixins.mixins ?: []) + (mixins.client ?: []) + (mixins.server ?: [])) as List
+                expect !listed.isEmpty(), 'mclink.mixins.json lists no mixins'
+                def packagePath = (mixins.package ?: '').replace('.', '/')
+                listed.each { mixin ->
+                    def entry = "${packagePath}/${mixin.replace('.', '/')}.class".toString()
+                    expect names.contains(entry), "missing mixin ${mixin} (${entry})"
+                }
+                if (refmap) {
+                    expect mixins.refmap == 'mclink.refmap.json', 'mixin config does not name the refmap'
+                    expect names.contains('mclink.refmap.json'), 'missing mclink.refmap.json'
+                    if (names.contains('mclink.refmap.json')) {
+                        def mapped = text('mclink.refmap.json')
+                        refmapMembers.each { member ->
+                            expect mapped.contains("\"${member}".toString()), "refmap does not map ${member}"
+                        }
+                    }
+                } else {
+                    expect mixins.refmap == null, 'mixin config names a refmap this loader never ships'
+                    expect !names.contains('mclink.refmap.json'), 'contains a refmap this loader does not use'
+                }
+            }
+
+            // 3. This loader's metadata, filled in, and no other loader's.
+            expect names.contains(metadataPath), "missing ${metadataPath}"
+            if (names.contains(metadataPath)) {
+                def metadata = text(metadataPath)
+                expect !metadata.contains('${'), "${metadataPath} has an unexpanded placeholder"
+                expect metadata.contains(modVersion), "${metadataPath} lacks version ${modVersion}"
+                if (metadataRange != null) {
+                    expect metadata.contains(metadataRange), "${metadataPath} lacks the Minecraft range ${metadataRange}"
+                }
             }
             otherLoaderMetadata.each { expect !names.contains(it), "contains another loader's ${it}" }
 
-            ['HelperEvent', 'HelperInput', 'HelperProcess', 'WorkerMain', 'JoinRemoteScreen', 'LoaderPlatform', 'McLinkClient', 'NativeHelper',
-             'Platform', 'ScreenState', 'ShareScreen', 'mixin/IntegratedServerAccessor',
-             'CopyFeedback', 'InviteCode', 'InviteFeedback', 'InviteField', 'LegacyInvite',
-             'ConnectionLabel', 'ConnectionMonitor', 'ConnectionStatus', 'GuestListWidget', 'GuestNames',
-             'GuestWindow', 'QualityText', 'GuideEditBox',
-             'UdpEvent', 'UdpForwarding', 'UdpMonitor', 'UdpNotices', 'UdpSettings', 'UdpStatus',
-             'VoiceChatDetector', 'ModInventory', 'ModPreflight', 'ActivePlatform', 'Threads'].each {
-                expect names.contains("com/tailscale/mclink/${it}.class".toString()), "missing common class ${it}"
+            // 4. The core, common and compat classes, the entrypoint, and the resources.
+            expectedClasses.get().each {
+                expect names.contains("${it}.class".toString()), "missing class ${it.replace('/', '.')}"
             }
-            ['FieldGuide', 'GuideButton', 'JoinPage', 'WorldPostcard', 'SharePage', 'ResetCodeScreen',
-             'PostcardTextures', 'SnapshotCapture', 'WorldSnapshots',
-             'WorldPresence', 'ProbeEvent', 'PresenceBadge',
-             'ResetCode', 'SaveWorldPrompt', 'SavedWorldNameScreen', 'SavedWorlds', 'SavedWorldsScreen', 'WorldIdentity', 'WorldFolders', 'SnapshotImages',
-             'UpdateCode', 'UpdateCodeScreen', 'SubmitGuard', 'ModMismatchScreen'].each {
-                expect names.contains("com/tailscale/mclink/${it}.class".toString()), "missing common class ${it}"
+            compatClasses.each {
+                expect names.contains("com/tailscale/mclink/compat/${it}.class".toString()), "missing compat class ${it}"
             }
-            ['AutoShare', 'HostAccess', 'HostControls', 'HostControlsScreen', 'HostNotice', 'HostSessions',
-             'HostSettings', 'KickTargets', 'OpenWorldSettings', 'mixin/PlayerListMixin'].each {
-                expect names.contains("com/tailscale/mclink/${it}.class".toString()), "missing common class ${it}"
-            }
-            expect names.any { it.startsWith("com/tailscale/mclink/${project.name}/") && it.endsWith('.class') },
-                    "missing the ${project.name} entrypoint"
+            expect names.any { it.startsWith("com/tailscale/mclink/${loader}/") && it.endsWith('.class') },
+                    "missing the ${loader} entrypoint"
             expect !names.any { it.startsWith('com/tailscale/mclink/smoke/') }, 'contains smoke test classes'
             expect names.contains('assets/mclink/lang/en_us.json'), 'missing the language file'
             ['font/field_guide.json', 'font/field_guide.ttf', 'font/ofl.txt', 'textures/gui/postcards.png'].each { asset ->
                 expect names.contains("assets/mclink/${asset}".toString()), "missing Field Guide resource: ${asset}"
-            }
-
-            expect names.contains('mclink.mixins.json'), 'missing mclink.mixins.json'
-            if (names.contains('mclink.mixins.json')) {
-                def mixins = new groovy.json.JsonSlurper().parseText(text('mclink.mixins.json'))
-                expect mixins.client == ['IntegratedServerAccessor', 'PlayerListMixin'], 'mixin config does not list both mixins'
-                if (project.name == 'fabric') {
-                    // Fabric runs on intermediary names, so the accessor needs its reference map.
-                    expect mixins.refmap == 'mclink.refmap.json', 'mixin config does not name the refmap'
-                    expect names.contains('mclink.refmap.json'), 'missing mclink.refmap.json'
-                    if (names.contains('mclink.refmap.json')) {
-                        expect text('mclink.refmap.json').contains('"publishedPort"'), 'refmap does not map publishedPort'
-                        ['publishedGameType', 'canPlayerLogin', 'canBypassPlayerLimit', 'getMaxPlayers'].each { member ->
-                            expect text('mclink.refmap.json').contains("\"${member}\"".toString()), "refmap does not map ${member}"
-                        }
-                    }
-                } else {
-                    // NeoForge runs on Mojang's names, so there is nothing to map.
-                    expect mixins.refmap == null, 'mixin config names a refmap that NeoForge never ships'
-                }
             }
 
             def sums = new groovy.json.JsonSlurper().parseText(text('assets/mclink/native/checksums.json'))
@@ -185,7 +276,11 @@ tasks.register('verifyJar') {
                 if (names.contains(entry)) expect sha256(bytes(entry)) == sums[helper], "checksum mismatch for ${helper}"
             }
         }
-        if (problems) throw new GradleException("${shipped.get().archiveFile.get().asFile.name}:\n  " + problems.join('\n  '))
+        if (problems) throw new GradleException("${jarFile.name}:\n  " + problems.join('\n  '))
+
+        // 5. What release tooling needs to know about the JAR.
+        def manifest = [jar: jarFile.name] + manifestData
+        manifestFile.get().asFile.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(manifest)) + '\n'
         marker.get().asFile.text = 'ok\n'
     }
 }

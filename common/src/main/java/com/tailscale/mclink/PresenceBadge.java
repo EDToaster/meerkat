@@ -1,7 +1,7 @@
 package com.tailscale.mclink;
 
+import com.tailscale.mclink.compat.McCanvas;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.CommonComponents;
@@ -45,12 +45,12 @@ final class PresenceBadge {
         return shown.status() == WorldPresence.Status.ONLINE ? FieldGuide.GREEN : 0xff625f59;
     }
 
-    void dot(GuiGraphics g, int x, int y) {
+    void dot(McCanvas g, int x, int y) {
         g.fill(x, y, x + 4, y + 4, colour());
         if (shown.status() == WorldPresence.Status.CHECKING) g.fill(x + 1, y + 1, x + 3, y + 3, FieldGuide.CARD);
     }
 
-    void draw(GuiGraphics g, Font font, int right, int y, int room) {
+    void draw(McCanvas g, Font font, int right, int y, int room) {
         Component text = label;
         if (font.width(text) + 14 > room && shown.status() == WorldPresence.Status.ONLINE) {
             text = Component.translatable("mclink.presence.online");

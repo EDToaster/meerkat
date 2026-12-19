@@ -1,8 +1,7 @@
 package com.tailscale.mclink;
 
-import com.mojang.authlib.GameProfile;
 import com.tailscale.mclink.HostSettings.Settings;
-import com.tailscale.mclink.mixin.IntegratedServerAccessor;
+import com.tailscale.mclink.compat.McCompat;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
@@ -49,8 +48,7 @@ public final class HostAccess {
             if (!server.isPublished()) {
                 return HostSessions.Lan.CLOSED;
             }
-            return new HostSessions.Lan(((IntegratedServerAccessor) server).mclink$getLanGameType(),
-                    server.getPlayerList().isAllowCommandsForAllPlayers());
+            return new HostSessions.Lan(McCompat.lanGameType(server), McCompat.isAllowCommands(server));
         }
 
         @Override
@@ -117,14 +115,17 @@ public final class HostAccess {
         return current != null && server != null && current.server() == server;
     }
 
-    /** Called from the login check. The reason to turn the player away, or null to let Minecraft decide. */
-    public static Component loginDenial(PlayerList players, GameProfile profile) {
+    /**
+     * Called from the login check. The reason to turn the player away, or null to let Minecraft decide.
+     *
+     * @param isOwner whether the player is the one whose singleplayer world this is
+     */
+    public static Component loginDenial(PlayerList players, String playerName, boolean isOwner) {
         HostSessions.Hosted<IntegratedServer> current = SESSIONS.hosted();
         if (current == null || current.server().getPlayerList() != players) {
             return null;
         }
-        return switch (decide(current.rules(), profile.getName(), current.server().isSingleplayerOwner(profile),
-                players.getPlayerCount())) {
+        return switch (decide(current.rules(), playerName, isOwner, players.getPlayerCount())) {
             case ALLOW -> null;
             case NOT_ALLOWED -> message("mclink.host.not_allowed");
             case WORLD_FULL -> message("mclink.host.world_full");
@@ -151,8 +152,8 @@ public final class HostAccess {
             return Settings.DEFAULTS;
         }
         // A world open in its own default mode keeps following that default.
-        GameType lan = ((IntegratedServerAccessor) server).mclink$getLanGameType();
-        return Settings.DEFAULTS.withAllowCommands(server.getPlayerList().isAllowCommandsForAllPlayers())
+        GameType lan = McCompat.lanGameType(server);
+        return Settings.DEFAULTS.withAllowCommands(McCompat.isAllowCommands(server))
                 .withGameMode(lan == server.getDefaultGameType() ? null : lan);
     }
 
@@ -168,17 +169,17 @@ public final class HostAccess {
         PlayerList players = server.getPlayerList();
         List<ServerPlayer> online = List.copyOf(players.getPlayers());
         GameType before = server.getForcedGameType();
-        ((IntegratedServerAccessor) server).mclink$setLanGameType(mode);
+        McCompat.setLanGameType(server, mode);
         GameType after = server.getForcedGameType();
         if (after != null && after != before) {
             for (ServerPlayer player : online) {
-                if (!server.isSingleplayerOwner(player.getGameProfile())) {
+                if (!McCompat.isSingleplayerOwner(server, player)) {
                     player.setGameMode(after);
                 }
             }
         }
-        if (players.isAllowCommandsForAllPlayers() != commands) {
-            players.setAllowCommandsForAllPlayers(commands);
+        if (McCompat.isAllowCommands(server) != commands) {
+            McCompat.setAllowCommands(server, commands);
             // Each player's client learns its new permission level and which commands it may use.
             online.forEach(players::sendPlayerPermissionLevel);
         }

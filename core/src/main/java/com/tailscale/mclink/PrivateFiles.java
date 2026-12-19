@@ -45,9 +45,11 @@ final class PrivateFiles {
     /**
      * Takes away whatever access users other than the owner have to an existing file. A file
      * that is already stricter than that, such as a read-only one, is left as it is. A
-     * symbolic link is not followed.
+     * symbolic link is left alone: its own mode means nothing, and since Java 25 setting it
+     * with {@link LinkOption#NOFOLLOW_LINKS} on Linux changes the target's instead.
      */
     static void tighten(Path file) throws IOException {
+        if (Files.isSymbolicLink(file)) return;
         Set<String> views = file.getFileSystem().supportedFileAttributeViews();
         if (views.contains("posix")) {
             PosixFileAttributeView view = Files.getFileAttributeView(file, PosixFileAttributeView.class,

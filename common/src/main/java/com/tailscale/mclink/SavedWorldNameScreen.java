@@ -1,19 +1,19 @@
 package com.tailscale.mclink;
 
-import net.minecraft.Util;
-import net.minecraft.client.gui.GuiGraphics;
+import com.tailscale.mclink.compat.McCanvas;
+import com.tailscale.mclink.compat.McCompat;
+import com.tailscale.mclink.compat.McKeys;
+import com.tailscale.mclink.compat.McScreen;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
-import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
 
 /** Asks for the name under which a world is kept in the saved worlds list. */
-public final class SavedWorldNameScreen extends Screen {
+public final class SavedWorldNameScreen extends McScreen {
     private static final int PAD = 16;
     private static final int CONTENT_HEIGHT = 118;
     private final Screen parent;
@@ -21,7 +21,7 @@ public final class SavedWorldNameScreen extends Screen {
     private final String id;
     private final String invite;
     private final String initialName;
-    private EditBox name;
+    private GuideEditBox name;
     private Button save;
     private int left;
     private int top;
@@ -77,7 +77,7 @@ public final class SavedWorldNameScreen extends Screen {
         }
         try {
             if (id == null) {
-                SavedWorlds.Entry saved = McLinkClient.savedWorlds().save(name.getValue(), invite, Util.getEpochMillis());
+                SavedWorlds.Entry saved = McLinkClient.savedWorlds().save(name.getValue(), invite, McCompat.epochMillis());
                 if (SaveWorldPrompt.isGuest(minecraft)) SnapshotCapture.schedule(saved);
             } else if (McLinkClient.savedWorlds().renameById(id, name.getValue()).isEmpty()) {
                 status = Component.translatable("mclink.saved.rename.missing");
@@ -90,17 +90,17 @@ public final class SavedWorldNameScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (name.isFocused() && (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)) {
+    protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
+        if (name.isFocused() && (keyCode == McKeys.ENTER || keyCode == McKeys.KP_ENTER)) {
             submit();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return false;
     }
 
     @Override
     public void onClose() {
-        minecraft.setScreen(parent);
+        openScreen(parent);
     }
 
     @Override
@@ -109,17 +109,16 @@ public final class SavedWorldNameScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        super.renderBackground(graphics, mouseX, mouseY, delta);
+    protected void drawBackground(McCanvas graphics, int mouseX, int mouseY, float delta) {
         var lines = font.split(status, contentWidth);
         int extra = lines.isEmpty() ? 0 : 8 + 11 * lines.size();
         FieldGuide.panel(graphics, left - PAD, top - PAD, contentWidth + 2 * PAD, CONTENT_HEIGHT + 2 * PAD + extra);
         FieldGuide.heading(graphics, font, FieldGuide.brand(), title, left, top, contentWidth);
         FieldGuide.rule(graphics, left, top + 32, contentWidth);
         FieldGuide.text(graphics, font, name.getMessage(), left, top + 43, contentWidth, FieldGuide.INK);
-        graphics.renderOutline(left, name.getY() - 1, contentWidth, name.getHeight() + 2, FieldGuide.LINE);
+        graphics.outline(left, name.getY() - 1, contentWidth, name.getHeight() + 2, FieldGuide.LINE);
         FieldGuide.rule(graphics, left, save.getY() - 9, contentWidth);
-        int y = save.getBottom() + 8;
+        int y = McCompat.bottom(save) + 8;
         for (FormattedCharSequence line : lines) {
             graphics.drawString(font, line, left, y, FieldGuide.RED, false);
             y += 11;

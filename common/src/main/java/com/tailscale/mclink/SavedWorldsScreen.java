@@ -1,8 +1,10 @@
 package com.tailscale.mclink;
 
+import com.tailscale.mclink.compat.McCanvas;
+import com.tailscale.mclink.compat.McCompat;
+import com.tailscale.mclink.compat.McKeys;
+import com.tailscale.mclink.compat.McScreen;
 import net.minecraft.ChatFormatting;
-import net.minecraft.Util;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -10,13 +12,12 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
-import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
 import java.util.List;
 
 /** A page of saved worlds. Invitations never reach the renderer or narrator. */
-public final class SavedWorldsScreen extends Screen {
+public final class SavedWorldsScreen extends McScreen {
     private static final int PER_PAGE = 3;
     private static final int PADDING = 14;
     private static final int GAP = 7;
@@ -100,7 +101,7 @@ public final class SavedWorldsScreen extends Screen {
         int buttonWidth = Math.min(font.width(label) + 20, refreshRight - left - 72);
         refresh = addRenderableWidget(FieldGuide.button(label, b -> {
             b.active = false;
-            refreshAfter = Util.getMillis() + 3000;
+            refreshAfter = McCompat.nowMillis() + 3000;
             McLinkClient.presence().refresh(visibleWorlds());
         }, refreshRight - buttonWidth, top + 11, buttonWidth, 20, FieldGuide.Tone.SECONDARY));
         if (buttonWidth < font.width(label) + 20) refresh.setTooltip(Tooltip.create(label));
@@ -165,18 +166,18 @@ public final class SavedWorldsScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+    protected boolean onMouseScrolled(double mouseX, double mouseY, double scrollY) {
         return scrollY != 0 && turn(scrollY > 0 ? -1 : 1);
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
         return switch (keyCode) {
-            case GLFW.GLFW_KEY_PAGE_UP -> turn(-1);
-            case GLFW.GLFW_KEY_PAGE_DOWN -> turn(1);
-            case GLFW.GLFW_KEY_HOME -> turn(-page);
-            case GLFW.GLFW_KEY_END -> turn(lastPage() - page);
-            default -> super.keyPressed(keyCode, scanCode, modifiers);
+            case McKeys.PAGE_UP -> turn(-1);
+            case McKeys.PAGE_DOWN -> turn(1);
+            case McKeys.HOME -> turn(-page);
+            case McKeys.END -> turn(lastPage() - page);
+            default -> false;
         };
     }
 
@@ -221,7 +222,7 @@ public final class SavedWorldsScreen extends Screen {
 
     @Override
     public void tick() {
-        refresh.active = refresh.visible && !joining && Util.getMillis() >= refreshAfter;
+        refresh.active = McCompat.isVisible(refresh) && !joining && McCompat.nowMillis() >= refreshAfter;
     }
 
     @Override
@@ -235,7 +236,7 @@ public final class SavedWorldsScreen extends Screen {
     public void onClose() {
         McLinkClient.presence().stop();
         McLinkClient.state().stop();
-        minecraft.setScreen(parent);
+        openScreen(parent);
     }
 
     @Override
@@ -248,8 +249,7 @@ public final class SavedWorldsScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        super.renderBackground(graphics, mouseX, mouseY, delta);
+    protected void drawBackground(McCanvas graphics, int mouseX, int mouseY, float delta) {
         FieldGuide.panel(graphics, left - PADDING, top - PADDING, contentWidth + 2 * PADDING,
                 footer + 20 - top + 2 * PADDING);
         Component count = Component.translatable("mclink.saved.count", entries.size());
@@ -273,7 +273,7 @@ public final class SavedWorldsScreen extends Screen {
         }
     }
 
-    private void drawEmpty(GuiGraphics graphics, int middle) {
+    private void drawEmpty(McCanvas graphics, int middle) {
         Component empty = Component.translatable("mclink.saved.empty").withStyle(ChatFormatting.BOLD);
         List<FormattedCharSequence> hint = font.split(Component.translatable("mclink.saved.empty_hint"), contentWidth - 24);
         int y = middle - 8 - hint.size() * 6;
@@ -307,7 +307,7 @@ public final class SavedWorldsScreen extends Screen {
     private void renameSelected() {
         if (selected != null && !joining) {
             report(Component.empty());
-            minecraft.setScreen(SavedWorldNameScreen.rename(this, selected));
+            openScreen(SavedWorldNameScreen.rename(this, selected));
         }
     }
 
@@ -320,7 +320,7 @@ public final class SavedWorldsScreen extends Screen {
         if (selected == null || joining) return;
         // Joined with the entry that was stored, not with what the list holds for it a moment
         // later, which another running game may have changed.
-        minecraft.setScreen(offersUpdate() ? UpdateCodeScreen.andJoin(this, selected, this::join)
+        openScreen(offersUpdate() ? UpdateCodeScreen.andJoin(this, selected, this::join)
                 : new UpdateCodeScreen(this, selected, this::updated));
     }
 
@@ -334,7 +334,7 @@ public final class SavedWorldsScreen extends Screen {
     private void forgetSelected() {
         if (selected == null || joining) return;
         SavedWorlds.Entry entry = selected;
-        minecraft.setScreen(new ConfirmScreen(confirmed -> {
+        openScreen(new ConfirmScreen(confirmed -> {
             if (confirmed) {
                 try {
                     // By ID: the code it had may be another world's by now.
@@ -344,19 +344,22 @@ public final class SavedWorldsScreen extends Screen {
                     report(describe(e));
                 }
             }
-            minecraft.setScreen(this);
+            openScreen(this);
         }, Component.translatable("mclink.saved.forget.title", entry.name()),
                 Component.translatable("mclink.saved.forget.message"),
                 Component.translatable("mclink.saved.forget"), CommonComponents.GUI_CANCEL));
     }
 
     private void updateActions() {
-        refresh.visible = !entries.isEmpty();
-        refresh.active = refresh.visible && !joining && Util.getMillis() >= refreshAfter;
-        previous.visible = next.visible = lastPage() > 0;
+        McCompat.setVisible(refresh, !entries.isEmpty());
+        refresh.active = McCompat.isVisible(refresh) && !joining && McCompat.nowMillis() >= refreshAfter;
+        McCompat.setVisible(previous, lastPage() > 0);
+        McCompat.setVisible(next, lastPage() > 0);
         previous.active = page > 0 && !joining;
         next.active = page < lastPage() && !joining;
-        update.visible = rename.visible = forget.visible = selected != null;
+        McCompat.setVisible(update, selected != null);
+        McCompat.setVisible(rename, selected != null);
+        McCompat.setVisible(forget, selected != null);
         update.active = rename.active = forget.active = selected != null && !joining;
         update.setTone(offersUpdate() ? FieldGuide.Tone.PRIMARY : FieldGuide.Tone.SECONDARY);
         update.setTooltip(selected == null ? null

@@ -1,11 +1,8 @@
 package com.tailscale.mclink;
 
-import com.tailscale.mclink.mixin.IntegratedServerAccessor;
+import com.tailscale.mclink.compat.McCompat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.multiplayer.ServerData;
-import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.util.HttpUtil;
@@ -72,7 +69,7 @@ public final class ScreenState implements AutoCloseable {
         invite.whenComplete((value, error) -> client.execute(() -> {
             if (error != null) {
                 Notices.failure(error).ifPresent(message -> {
-                    if (!(client.screen instanceof ShareScreen)) Notices.toast(client, message);
+                    if (!(McCompat.currentScreen(client) instanceof ShareScreen)) Notices.toast(client, message);
                 });
             }
         }));
@@ -102,11 +99,11 @@ public final class ScreenState implements AutoCloseable {
         boolean overridden = enableDevelopmentOfflineAuth(server);
         // The host's rules are in place before the world is open to anybody.
         HostSessions.Session session = HostControls.sharingBegins(server, chosen);
-        int port = ((IntegratedServerAccessor) server).mclink$getLanPort();
+        int port = McCompat.lanPort(server);
         if (port <= 0) {
             port = HttpUtil.getAvailablePort();
             GameType mode = session.gameMode() != null ? session.gameMode() : server.getDefaultGameType();
-            if (!server.publishServer(mode, session.allowCommands(), port)) {
+            if (!McCompat.publishLan(server, mode, session.allowCommands(), port)) {
                 HostAccess.end(session.id());
                 if (overridden) server.setUsesAuthentication(onlineMode);
                 return CompletableFuture.failedFuture(
@@ -117,7 +114,7 @@ public final class ScreenState implements AutoCloseable {
         HelperSessions.Attempt attempt;
         try {
             List<String> arguments = new ArrayList<>(List.of("host", "--target", "127.0.0.1:" + port));
-            arguments.addAll(WorldIdentity.hostArguments(platform, WorldFolders.worldDirectory(server)));
+            arguments.addAll(WorldIdentity.hostArguments(platform, McCompat.worldDirectory(server)));
             // The helper answers guests that ask what this game runs.
             attempt = ModPreflight.startHost(sessions, arguments, platform);
         } catch (IOException | RuntimeException e) {
@@ -153,17 +150,16 @@ public final class ScreenState implements AutoCloseable {
             if (error == null && sessions.isCurrent(attempt)) {
                 Runnable connect = () -> {
                     if (!sessions.isCurrent(attempt)) return;
-                    ServerData info = new ServerData(I18n.get("mclink.world_name"), event.address(), ServerData.Type.OTHER);
-                    ConnectScreen.startConnecting(parent, client, ServerAddress.parseString(event.address()), info, false, null);
-                    watch.connecting(client.screen);
+                    McCompat.connectToServer(parent, client, event.address(), I18n.get("mclink.world_name"));
+                    watch.connecting(McCompat.currentScreen(client));
                     connecting.complete(null);
                 };
                 ModPreflight.Report report = ModPreflight.differences(attempt.preflight(), platform);
                 if (report.notable()) {
                     // The helper stays ready while the player decides whether to join anyway.
-                    client.setScreen(new ModMismatchScreen(client.screen, report, connect, () -> endJoin(client),
+                    McCompat.setScreen(client, new ModMismatchScreen(McCompat.currentScreen(client), report, connect, () -> endJoin(client),
                             () -> sessions.isCurrent(attempt)));
-                    watch.connecting(client.screen);
+                    watch.connecting(McCompat.currentScreen(client));
                 } else {
                     connect.run();
                 }

@@ -14,20 +14,16 @@ import com.tailscale.mclink.SavedWorldNameScreen;
 import com.tailscale.mclink.SavedWorlds;
 import com.tailscale.mclink.SavedWorldsScreen;
 import com.tailscale.mclink.ShareScreen;
-import com.tailscale.mclink.WorldFolders;
 import com.tailscale.mclink.WorldIdentity;
-import net.minecraft.Util;
+import com.tailscale.mclink.compat.McCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.AlertScreen;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
-import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
-import net.minecraft.client.gui.screens.ReceivingLevelScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
@@ -121,11 +117,11 @@ final class PermanentCodeSmoke {
         });
 
         test.step("Reset Code asks for confirmation", () -> {
-            client.getToasts().clear();
-            click(client.screen, text("mclink.reset_code"));
-            check(client.screen instanceof ResetCodeScreen, "a reset confirmation screen is open");
-            check(client.screen.getFocused() == button(client.screen, text("gui.cancel")), "Cancel has the initial focus");
-            String spoken = client.screen.getNarrationMessage().getString();
+            SmokeCompat.clearToasts(client);
+            click(McCompat.currentScreen(client), text("mclink.reset_code"));
+            check(McCompat.currentScreen(client) instanceof ResetCodeScreen, "a reset confirmation screen is open");
+            check(McCompat.currentScreen(client).getFocused() == button(McCompat.currentScreen(client), text("gui.cancel")), "Cancel has the initial focus");
+            String spoken = McCompat.currentScreen(client).getNarrationMessage().getString();
             String drawn = InviteSmoke.drawnText(client);
             for (String key : List.of("mclink.reset_code.title", "mclink.reset_code.message",
                     "mclink.reset_code.saved", "mclink.reset_code.new_invite")) {
@@ -134,13 +130,13 @@ final class PermanentCodeSmoke {
             }
             check(!InviteSmoke.holdsPartOf(spoken, firstCode) && !InviteSmoke.holdsPartOf(drawn, firstCode),
                     "the warning does not repeat the invitation");
-            checkLayout(client.screen);
+            checkLayout(McCompat.currentScreen(client));
             return true;
         });
         test.screenshot(client, "reset-confirm");
         test.step("cancelling the reset keeps the code and the session", () -> {
-            click(client.screen, text("gui.cancel"));
-            check(client.screen instanceof ShareScreen, "back on the share screen");
+            click(McCompat.currentScreen(client), text("gui.cancel"));
+            check(McCompat.currentScreen(client) instanceof ShareScreen, "back on the share screen");
             check(firstCode.equals(shownCode()), "the code is unchanged");
             check(McLinkClient.state().isRunning(), "the world is still shared");
             return true;
@@ -279,7 +275,7 @@ final class PermanentCodeSmoke {
         test.step("another running game starts to share the same world", () -> {
             IntegratedServer server = client.getSingleplayerServer();
             List<String> arguments = new ArrayList<>(List.of("host", "--target", "127.0.0.1:" + server.getPort()));
-            arguments.addAll(WorldIdentity.hostArguments(McLinkClient.platform(), WorldFolders.worldDirectory(server)));
+            arguments.addAll(WorldIdentity.hostArguments(McLinkClient.platform(), McCompat.worldDirectory(server)));
             try {
                 stored[0] = Files.readAllBytes(identityFile());
                 // The helper stops when its input closes, which it does when this game exits.
@@ -304,10 +300,10 @@ final class PermanentCodeSmoke {
         });
         planFailedShare("share-in-use", stored, "identity_in_use");
         test.step("Reset Code is confirmed while the other game shares the world", () -> {
-            button(client.screen, text("mclink.reset_code")).onPress();
-            button(client.screen, text("mclink.reset_code")).onPress();
-            check(client.screen instanceof GenericMessageScreen, "the reset is shown as in progress");
-            check(client.screen.getTitle().getString().equals(text("mclink.reset_code.working")), "it says what is in progress");
+            McCompat.pressButton(button(McCompat.currentScreen(client), text("mclink.reset_code")));
+            McCompat.pressButton(button(McCompat.currentScreen(client), text("mclink.reset_code")));
+            check(SmokeCompat.isGenericMessageScreen(McCompat.currentScreen(client)), "the reset is shown as in progress");
+            check(McCompat.currentScreen(client).getTitle().getString().equals(text("mclink.reset_code.working")), "it says what is in progress");
             return true;
         });
         test.screenshot(client, "reset-working");
@@ -335,21 +331,21 @@ final class PermanentCodeSmoke {
     private void planResetRefused(String screenshot, String messageKey, byte[][] stored, boolean[] skipped) {
         test.step("the reset is refused with an explanation", () -> {
             if (skipped[0]) return true;
-            check(!(client.screen instanceof ShareScreen), "no share screen opens as if the code were new");
-            if (!(client.screen instanceof AlertScreen)) return false;
-            String shown = client.screen.getNarrationMessage().getString();
+            check(!(McCompat.currentScreen(client) instanceof ShareScreen), "no share screen opens as if the code were new");
+            if (!(McCompat.currentScreen(client) instanceof AlertScreen)) return false;
+            String shown = McCompat.currentScreen(client).getNarrationMessage().getString();
             check(shown.contains(text("mclink.reset_code.failed.title")) && shown.contains(text(messageKey)),
                     "the alert says \"" + text(messageKey) + "\" (it says \"" + shown + "\")");
-            check(client.font.split(Component.translatable(messageKey), client.screen.width - 50).size() <= 4,
+            check(client.font.split(Component.translatable(messageKey), McCompat.currentScreen(client).width - 50).size() <= 4,
                     "the explanation fits above the button");
-            checkLayout(client.screen);
+            checkLayout(McCompat.currentScreen(client));
             return true;
         });
         test.screenshot(client, screenshot);
         test.step("the alert returns to the pause menu with the code unchanged", () -> {
             if (skipped[0]) return true;
-            button(client.screen, text("gui.back")).onPress();
-            check(client.screen instanceof PauseScreen, "back on the pause menu");
+            McCompat.pressButton(button(McCompat.currentScreen(client), text("gui.back")));
+            check(McCompat.currentScreen(client) instanceof PauseScreen, "back on the pause menu");
             check(!McLinkClient.state().isRunning(), "this game is not sharing");
             try {
                 check(Arrays.equals(stored[0], Files.readAllBytes(identityFile())), "the stored identity was left exactly as it was");
@@ -384,15 +380,15 @@ final class PermanentCodeSmoke {
         });
         test.step("Reset Code is confirmed", () -> {
             if (skipped[0]) return true;
-            button(client.screen, text("mclink.share")).onPress();
-            button(client.screen, text("mclink.reset_code")).onPress();
-            button(client.screen, text("mclink.reset_code")).onPress();
+            McCompat.pressButton(button(McCompat.currentScreen(client), text("mclink.share")));
+            McCompat.pressButton(button(McCompat.currentScreen(client), text("mclink.reset_code")));
+            McCompat.pressButton(button(McCompat.currentScreen(client), text("mclink.reset_code")));
             return true;
         });
         test.step("the reset fails", () -> {
             if (skipped[0]) return true;
-            check(!(client.screen instanceof ShareScreen), "no share screen opens as if the code were new");
-            return client.screen instanceof AlertScreen;
+            check(!(McCompat.currentScreen(client) instanceof ShareScreen), "no share screen opens as if the code were new");
+            return McCompat.currentScreen(client) instanceof AlertScreen;
         });
         test.step("the identities folder is writable again", () -> {
             if (skipped[0]) {
@@ -453,7 +449,7 @@ final class PermanentCodeSmoke {
         String hosted = "Howard's World";
         String renamed = "Renamed World";
         test.step("saved worlds start empty", () -> {
-            client.getToasts().clear();
+            SmokeCompat.clearToasts(client);
             InviteSmoke.setClipboard(client, InviteSmoke.NOT_AN_INVITATION);
             forgetAll();
             return true;
@@ -464,8 +460,8 @@ final class PermanentCodeSmoke {
             for (String key : List.of("mclink.saved.join", "mclink.saved.rename", "mclink.saved.forget")) {
                 checkUnavailable(key);
             }
-            check(button(client.screen, text("mclink.saved.back")).active, "Back is enabled");
-            checkLayout(client.screen);
+            check(button(McCompat.currentScreen(client), text("mclink.saved.back")).active, "Back is enabled");
+            checkLayout(McCompat.currentScreen(client));
             return true;
         });
         test.screenshot(client, "saved-empty");
@@ -473,14 +469,14 @@ final class PermanentCodeSmoke {
         test.step("one saved world is listed", () -> {
             // The world behind this code was closed above, so its host is offline.
             save(hosted, offlineCode.get());
-            client.setScreen(new SavedWorldsScreen(new TitleScreen()));
+            McCompat.setScreen(client, new SavedWorldsScreen(new TitleScreen()));
             check(savedScreen().names().equals(List.of(hosted)), "the saved world is listed");
-            check(button(client.screen, text("mclink.saved.join")).active, "the postcard can be joined without selecting it");
+            check(button(McCompat.currentScreen(client), text("mclink.saved.join")).active, "the postcard can be joined without selecting it");
             checkUnavailable("mclink.saved.rename");
             checkUnavailable("mclink.saved.forget");
-            click(client.screen, text("mclink.saved.more"));
-            check(button(client.screen, text("mclink.saved.rename")).active, "the options button exposes Rename");
-            checkLayout(client.screen);
+            click(McCompat.currentScreen(client), text("mclink.saved.more"));
+            check(button(McCompat.currentScreen(client), text("mclink.saved.rename")).active, "the options button exposes Rename");
+            checkLayout(McCompat.currentScreen(client));
             return true;
         });
         test.screenshot(client, "saved-one");
@@ -489,21 +485,21 @@ final class PermanentCodeSmoke {
         UpdateCodeSmoke.planRecovery(test, client, hosted);
 
         test.step("Rename opens the name screen", () -> {
-            click(client.screen, text("mclink.saved.rename"));
-            check(client.screen instanceof SavedWorldNameScreen, "the name screen is open");
-            EditBox name = only(client.screen, EditBox.class);
-            Button save = button(client.screen, text("mclink.saved.save"));
+            click(McCompat.currentScreen(client), text("mclink.saved.rename"));
+            check(McCompat.currentScreen(client) instanceof SavedWorldNameScreen, "the name screen is open");
+            EditBox name = only(McCompat.currentScreen(client), EditBox.class);
+            Button save = button(McCompat.currentScreen(client), text("mclink.saved.save"));
             check(name.getValue().equals(hosted), "the current name is filled in");
             name.setValue("   ");
             check(!save.active, "Save is disabled for a blank name");
             name.setValue(renamed);
             check(save.active, "Save is enabled for a name");
-            checkLayout(client.screen);
+            checkLayout(McCompat.currentScreen(client));
             return true;
         });
         test.screenshot(client, "saved-rename");
         test.step("the new name is listed and stored", () -> {
-            click(client.screen, text("mclink.saved.save"));
+            click(McCompat.currentScreen(client), text("mclink.saved.save"));
             check(savedScreen().names().equals(List.of(renamed)), "the list shows the new name");
             check(storedNames().equals(List.of(renamed)), "the file holds the new name");
             return true;
@@ -514,28 +510,28 @@ final class PermanentCodeSmoke {
                 save(String.format("Server Friends %02d", number), "smoke-placeholder-" + number);
             }
             save("A world with the longest name allowed", "smoke-placeholder-long");
-            client.setScreen(new SavedWorldsScreen(new TitleScreen()));
+            McCompat.setScreen(client, new SavedWorldsScreen(new TitleScreen()));
             check(savedScreen().names().size() == 13, "all 13 worlds are listed");
             check(savedScreen().select("Server Friends 05"), "a row can be selected");
-            checkLayout(client.screen);
+            checkLayout(McCompat.currentScreen(client));
             return true;
         });
         test.screenshot(client, "saved-many");
         test.step("Forget asks for confirmation", () -> {
-            click(client.screen, text("mclink.saved.forget"));
-            check(client.screen instanceof ConfirmScreen, "a confirmation screen is open");
-            checkLayout(client.screen);
+            click(McCompat.currentScreen(client), text("mclink.saved.forget"));
+            check(McCompat.currentScreen(client) instanceof ConfirmScreen, "a confirmation screen is open");
+            checkLayout(McCompat.currentScreen(client));
             return true;
         });
         test.screenshot(client, "saved-forget-confirm");
         test.step("cancelling keeps the world", () -> {
-            click(client.screen, text("gui.cancel"));
+            click(McCompat.currentScreen(client), text("gui.cancel"));
             check(savedScreen().names().contains("Server Friends 05"), "the world is still listed");
             return true;
         });
         test.step("Forget removes the world from the list and the file", () -> {
-            click(client.screen, text("mclink.saved.forget"));
-            click(client.screen, text("mclink.saved.forget"));
+            click(McCompat.currentScreen(client), text("mclink.saved.forget"));
+            click(McCompat.currentScreen(client), text("mclink.saved.forget"));
             check(savedScreen().names().size() == 12 && !savedScreen().names().contains("Server Friends 05"),
                     "the world is no longer listed");
             check(storedNames().equals(savedScreen().names()), "the file matches the list");
@@ -553,8 +549,8 @@ final class PermanentCodeSmoke {
 
     /** Empty and unselected pages may hide actions rather than drawing disabled buttons. */
     private void checkUnavailable(String key) {
-        check(client.screen.children().stream().noneMatch(child -> child instanceof Button b
-                && b.active && b.visible && b.getMessage().getString().equals(text(key))), text(key) + " is unavailable");
+        check(McCompat.currentScreen(client).children().stream().noneMatch(child -> child instanceof Button b
+                && b.active && McCompat.isVisible(b) && b.getMessage().getString().equals(text(key))), text(key) + " is unavailable");
     }
 
     /** A list that can be neither read nor moved aside is reported in a message that fits above the buttons. */
@@ -575,14 +571,14 @@ final class PermanentCodeSmoke {
                 throw new AssertionError("could not damage the saved worlds file", e);
             }
             if (skipped[0]) return true;
-            client.setScreen(new SavedWorldsScreen(new TitleScreen()));
+            McCompat.setScreen(client, new SavedWorldsScreen(new TitleScreen()));
             Component status = savedScreen().status();
             check(status.getString().equals(text("mclink.saved.damaged")), "the screen says that the list cannot be read (it says \""
                     + status.getString() + "\")");
             check(savedScreen().names().isEmpty(), "no rows are shown");
             // The status has room for two lines above the buttons.
-            check(client.font.split(status, client.screen.width - 40).size() <= 2, "the message takes at most two lines");
-            checkLayout(client.screen);
+            check(client.font.split(status, McCompat.currentScreen(client).width - 40).size() <= 2, "the message takes at most two lines");
+            checkLayout(McCompat.currentScreen(client));
             return true;
         });
         test.screenshot(client, "saved-cannot-be-read");
@@ -620,7 +616,7 @@ final class PermanentCodeSmoke {
         }
         test.step("the world from the previous run is opened", () -> {
             firstCode = read(record).trim();
-            client.createWorldOpenFlows().openWorld(WORLD, () -> {
+            SmokeCompat.openWorld(client, WORLD, () -> {
                 throw new AssertionError("the world from the previous run could not be opened");
             });
             return true;
@@ -643,7 +639,7 @@ final class PermanentCodeSmoke {
         test.step("the code is published for the guest", () -> {
             firstCode = test.invite;
             test.write("invite.txt", firstCode);
-            client.setScreen(null);
+            McCompat.setScreen(client, null);
             return true;
         });
         planGuestArrives("the guest joins with the code");
@@ -656,7 +652,7 @@ final class PermanentCodeSmoke {
         test.step("the guest is told the host is offline", PEER_TIMEOUT, () -> exists("guest-saw-offline"));
 
         test.step("the pause menu is opened to share again", () -> {
-            client.setScreen(new PauseScreen(true));
+            McCompat.setScreen(client, new PauseScreen(true));
             return true;
         });
         planShareFromPause("for the returning guest");
@@ -729,27 +725,27 @@ final class PermanentCodeSmoke {
         planSubmitCode(() -> firstCode);
         planEnterRemoteWorld("the guest joins with the code");
         test.step("the pause menu offers to save the world", () -> {
-            client.setScreen(new PauseScreen(true));
-            button(client.screen, text("mclink.saved.pause.save"));
-            button(client.screen, text("menu.disconnect"));
-            checkLayout(client.screen);
+            McCompat.setScreen(client, new PauseScreen(true));
+            button(McCompat.currentScreen(client), text("mclink.saved.pause.save"));
+            button(McCompat.currentScreen(client), text("menu.disconnect"));
+            checkLayout(McCompat.currentScreen(client));
             return true;
         });
         test.screenshot(client, "guest-pause-menu");
         test.step("the name screen suggests the host's name", () -> {
-            button(client.screen, text("mclink.saved.pause.save")).onPress();
-            check(client.screen instanceof SavedWorldNameScreen, "the name screen is open");
+            McCompat.pressButton(button(McCompat.currentScreen(client), text("mclink.saved.pause.save")));
+            check(McCompat.currentScreen(client) instanceof SavedWorldNameScreen, "the name screen is open");
             savedAs[0] = Component.translatable("mclink.saved.default_name.host", "SmokeRehost").getString();
-            check(only(client.screen, EditBox.class).getValue().equals(savedAs[0]), "the name is \"" + savedAs[0] + "\"");
-            checkLayout(client.screen);
+            check(only(McCompat.currentScreen(client), EditBox.class).getValue().equals(savedAs[0]), "the name is \"" + savedAs[0] + "\"");
+            checkLayout(McCompat.currentScreen(client));
             return true;
         });
         test.screenshot(client, "guest-save-world");
         test.step("saving returns to a pause menu that shows the saved name", () -> {
-            button(client.screen, text("mclink.saved.save")).onPress();
-            check(client.screen instanceof PauseScreen, "back on the pause menu");
-            button(client.screen, Component.translatable("mclink.saved.pause.saved", savedAs[0]).getString());
-            checkLayout(client.screen);
+            McCompat.pressButton(button(McCompat.currentScreen(client), text("mclink.saved.save")));
+            check(McCompat.currentScreen(client) instanceof PauseScreen, "back on the pause menu");
+            button(McCompat.currentScreen(client), Component.translatable("mclink.saved.pause.saved", savedAs[0]).getString());
+            checkLayout(McCompat.currentScreen(client));
             check(storedNames().equals(List.of(savedAs[0])), "the world is in the saved worlds file");
             lastJoined[0] = McLinkClient.savedWorlds().find(firstCode).orElseThrow().lastJoined();
             return true;
@@ -781,12 +777,12 @@ final class PermanentCodeSmoke {
         planJoinSelected();
         planEnterRemoteWorld("the saved world reconnects");
         test.step("the pause menu shows the world as saved, and the visit is recorded", () -> {
-            client.setScreen(new PauseScreen(true));
-            button(client.screen, Component.translatable("mclink.saved.pause.saved", savedAs[0]).getString());
-            checkLayout(client.screen);
+            McCompat.setScreen(client, new PauseScreen(true));
+            button(McCompat.currentScreen(client), Component.translatable("mclink.saved.pause.saved", savedAs[0]).getString());
+            checkLayout(McCompat.currentScreen(client));
             check(McLinkClient.savedWorlds().find(firstCode).orElseThrow().lastJoined() > lastJoined[0],
                     "entering the world records the visit");
-            client.setScreen(null);
+            McCompat.setScreen(client, null);
             return true;
         });
         test.step("the host is told the guest is settled in the world", () -> {
@@ -819,7 +815,7 @@ final class PermanentCodeSmoke {
                 throw new AssertionError("could not read the time of the host's note", e);
             }
             check(waited < 10_000, "the guest is told within 10 seconds, not left to time out");
-            if (client.level != null || !(client.screen instanceof DisconnectedScreen)) return false;
+            if (client.level != null || !(McCompat.currentScreen(client) instanceof DisconnectedScreen)) return false;
             Component toast = Notices.lastToast();
             if (toast == toastBefore[0] || McLinkClient.state().isRunning()) return false;
             check(toast.getString().equals(text("mclink.error.host_stopped")), "the toast gives the reason: " + toast.getString());
@@ -856,8 +852,8 @@ final class PermanentCodeSmoke {
             return true;
         });
         test.step("the join screen is opened for the new code", () -> {
-            click(client.screen, text("mclink.saved.back"));
-            check(client.screen instanceof JoinRemoteScreen, "Back returns to the join screen");
+            click(McCompat.currentScreen(client), text("mclink.saved.back"));
+            check(McCompat.currentScreen(client) instanceof JoinRemoteScreen, "Back returns to the join screen");
             return true;
         });
         planSubmitCode(() -> currentCode);
@@ -874,14 +870,14 @@ final class PermanentCodeSmoke {
 
     private void planSubmitCode(java.util.function.Supplier<String> code) {
         test.step("the code is submitted", () -> {
-            only(client.screen, EditBox.class).setValue(code.get());
-            Button connect = button(client.screen, text("mclink.connect"));
+            only(McCompat.currentScreen(client), EditBox.class).setValue(code.get());
+            Button connect = button(McCompat.currentScreen(client), text("mclink.connect"));
             check(connect.active, "Connect is enabled for the host's code");
             String savedWorlds = Component.translatable("mclink.saved.open", McLinkClient.savedWorlds().list().size()).getString();
-            check(button(client.screen, savedWorlds).active, "Saved Worlds is offered before connecting");
-            connect.onPress();
-            check(client.screen instanceof JoinRemoteScreen, "the join screen stays while the helper starts");
-            check(!button(client.screen, savedWorlds).active, "Saved Worlds cannot be opened while this join is starting");
+            check(button(McCompat.currentScreen(client), savedWorlds).active, "Saved Worlds is offered before connecting");
+            McCompat.pressButton(connect);
+            check(McCompat.currentScreen(client) instanceof JoinRemoteScreen, "the join screen stays while the helper starts");
+            check(!button(McCompat.currentScreen(client), savedWorlds).active, "Saved Worlds cannot be opened while this join is starting");
             return true;
         });
     }
@@ -889,8 +885,8 @@ final class PermanentCodeSmoke {
     /** Waits until this client is in the host's world, then checks how it got there. */
     private void planEnterRemoteWorld(String name) {
         test.step(name, () -> {
-            check(!(client.screen instanceof DisconnectedScreen), "the connection is not refused or dropped");
-            if (client.screen instanceof SavedWorldsScreen saved && !McLinkClient.state().isRunning()) {
+            check(!(McCompat.currentScreen(client) instanceof DisconnectedScreen), "the connection is not refused or dropped");
+            if (McCompat.currentScreen(client) instanceof SavedWorldsScreen saved && !McLinkClient.state().isRunning()) {
                 throw new AssertionError("joining failed: " + saved.status().getString());
             }
             return client.level != null && client.player != null && client.getConnection() != null;
@@ -918,12 +914,12 @@ final class PermanentCodeSmoke {
 
     private void planDisconnect() {
         test.step("the guest disconnects", () -> {
-            if (!(client.screen instanceof PauseScreen)) client.setScreen(new PauseScreen(true));
-            button(client.screen, text("menu.disconnect")).onPress();
+            if (!(McCompat.currentScreen(client) instanceof PauseScreen)) McCompat.setScreen(client, new PauseScreen(true));
+            McCompat.pressButton(button(McCompat.currentScreen(client), text("menu.disconnect")));
             return true;
         });
         test.step("the guest is back on the server list and its helper has stopped", () ->
-                client.level == null && client.screen instanceof JoinMultiplayerScreen && !McLinkClient.state().isRunning());
+                client.level == null && McCompat.currentScreen(client) instanceof JoinMultiplayerScreen && !McLinkClient.state().isRunning());
     }
 
     // ---- shared steps -----------------------------------------------------------------------
@@ -931,13 +927,13 @@ final class PermanentCodeSmoke {
     /** From the pause menu: opens the share screen and waits for the code. */
     private void planShareFromPause(String when) {
         test.step("Share is pressed " + when, () -> {
-            check(client.screen instanceof PauseScreen, "the pause menu is open");
-            button(client.screen, text("mclink.share")).onPress();
-            check(client.screen instanceof ShareScreen, "the share screen is open");
+            check(McCompat.currentScreen(client) instanceof PauseScreen, "the pause menu is open");
+            McCompat.pressButton(button(McCompat.currentScreen(client), text("mclink.share")));
+            check(McCompat.currentScreen(client) instanceof ShareScreen, "the share screen is open");
             return true;
         });
         test.step("the helper returns a code " + when, () -> {
-            check(client.screen instanceof ShareScreen, "the share screen is still open");
+            check(McCompat.currentScreen(client) instanceof ShareScreen, "the share screen is still open");
             check(McLinkClient.state().isRunning() || shareScreen().invite() != null,
                     "sharing did not fail: " + shareScreen().status().getString());
             return shareScreen().invite() != null;
@@ -947,17 +943,17 @@ final class PermanentCodeSmoke {
     /** From the share screen: confirms a reset and waits for the code of the new share screen. */
     private void planReset(String when) {
         test.step("Reset Code is confirmed " + when, () -> {
-            Screen before = client.screen;
+            Screen before = McCompat.currentScreen(client);
             click(before, text("mclink.reset_code"));
-            check(client.screen instanceof ResetCodeScreen, "a reset confirmation screen is open");
-            click(client.screen, text("mclink.reset_code"));
+            check(McCompat.currentScreen(client) instanceof ResetCodeScreen, "a reset confirmation screen is open");
+            click(McCompat.currentScreen(client), text("mclink.reset_code"));
             check(!McLinkClient.state().isRunning(), "sharing stops before the code is reset");
-            check(client.screen instanceof GenericMessageScreen, "the reset is shown as in progress");
+            check(SmokeCompat.isGenericMessageScreen(McCompat.currentScreen(client)), "the reset is shown as in progress");
             return true;
         });
         test.step("the helper returns a code " + when, () -> {
-            check(!(client.screen instanceof AlertScreen), "the reset did not fail");
-            if (!(client.screen instanceof ShareScreen)) return false;
+            check(!(McCompat.currentScreen(client) instanceof AlertScreen), "the reset did not fail");
+            if (!(McCompat.currentScreen(client) instanceof ShareScreen)) return false;
             check(McLinkClient.state().isRunning() || shareScreen().invite() != null,
                     "sharing did not fail: " + shareScreen().status().getString());
             return shareScreen().invite() != null;
@@ -973,10 +969,10 @@ final class PermanentCodeSmoke {
         Component[] toastBefore = {null};
         test.step("Share is pressed", () -> {
             // What is left of an earlier failure's toast would be in the picture of this failure.
-            client.getToasts().clear();
+            SmokeCompat.clearToasts(client);
             toastBefore[0] = Notices.lastToast();
-            button(client.screen, text("mclink.share")).onPress();
-            check(client.screen instanceof ShareScreen, "the share screen is open");
+            McCompat.pressButton(button(McCompat.currentScreen(client), text("mclink.share")));
+            check(McCompat.currentScreen(client) instanceof ShareScreen, "the share screen is open");
             return true;
         });
         test.step("sharing fails with " + codes[0], () -> {
@@ -987,18 +983,18 @@ final class PermanentCodeSmoke {
             check(List.of(codes).stream().anyMatch(code -> status.equals(text(ErrorMessages.forCode(code).key()))),
                     "the share screen gives the message for " + String.join(" or ", codes) + " (it says \"" + status + "\")");
             LOG.info("[{}/{}] share screen status: {}", test.loader, test.role, status);
-            int width = only(client.screen, GuestListWidget.class).getWidth();
+            int width = only(McCompat.currentScreen(client), GuestListWidget.class).getWidth();
             List<FormattedCharSequence> lines = client.font.split(shareScreen().status(), width);
             check(!lines.isEmpty() && lines.size() <= 3, "the message takes at most three lines (\"" + status + "\")");
-            int bottom = button(client.screen, text("mclink.reset_code")).getY();
+            int bottom = button(McCompat.currentScreen(client), text("mclink.reset_code")).getY();
             check(InviteSmoke.containsWrapped(InviteSmoke.drawnText(client, shareScreen().udpLineY(), bottom), status),
                     "the whole error fits between the invitation and the actions");
             check(!status.contains("/") && !status.contains("\\"), "the message names no file (\"" + status + "\")");
             check(List.of(codes).stream().noneMatch(status::contains), "the message does not show the helper's code (\"" + status + "\")");
-            check(!button(client.screen, text("mclink.copy")).active, "there is nothing to copy");
-            check(button(client.screen, text("mclink.reset_code")).active, "Reset Code is offered");
+            check(!button(McCompat.currentScreen(client), text("mclink.copy")).active, "there is nothing to copy");
+            check(button(McCompat.currentScreen(client), text("mclink.reset_code")).active, "Reset Code is offered");
             check(Notices.lastToast() == toastBefore[0], "a failure shown on the share screen is not repeated as a toast");
-            checkLayout(client.screen);
+            checkLayout(McCompat.currentScreen(client));
             if (stored == null) return true;
             try {
                 check(Arrays.equals(stored[0], Files.readAllBytes(identityFile())),
@@ -1013,8 +1009,8 @@ final class PermanentCodeSmoke {
 
     private void planStopSharing() {
         test.step("sharing is stopped", () -> {
-            button(client.screen, text("mclink.stop")).onPress();
-            check(client.screen instanceof PauseScreen, "back on the pause menu");
+            McCompat.pressButton(button(McCompat.currentScreen(client), text("mclink.stop")));
+            check(McCompat.currentScreen(client) instanceof PauseScreen, "back on the pause menu");
             check(!McLinkClient.state().isRunning(), "the helper has stopped");
             return true;
         });
@@ -1022,20 +1018,20 @@ final class PermanentCodeSmoke {
 
     private void planQuitToTitle() {
         test.step("the world is saved and closed", () -> {
-            button(client.screen, text("menu.returnToMenu")).onPress();
+            McCompat.pressButton(button(McCompat.currentScreen(client), text("menu.returnToMenu")));
             return true;
         });
         test.step("the title screen is back", () -> client.level == null && !client.hasSingleplayerServer()
-                && client.screen instanceof TitleScreen);
+                && McCompat.currentScreen(client) instanceof TitleScreen);
     }
 
     private void planEnterOwnWorld() {
         test.step("the player enters the world", () -> client.level != null && client.player != null
-                && client.hasSingleplayerServer() && !(client.screen instanceof LevelLoadingScreen)
-                && !(client.screen instanceof ReceivingLevelScreen));
+                && client.hasSingleplayerServer() && !(McCompat.currentScreen(client) instanceof LevelLoadingScreen)
+                && !McCompat.isReceivingLevelScreen(McCompat.currentScreen(client)));
         test.pause(40);
         test.step("the pause menu is opened", () -> {
-            client.setScreen(new PauseScreen(true));
+            McCompat.setScreen(client, new PauseScreen(true));
             return true;
         });
     }
@@ -1043,17 +1039,17 @@ final class PermanentCodeSmoke {
     /** Server list, then the join screen, then its Saved Worlds button. */
     private void planOpenSavedWorlds(int expectedCount) {
         test.step("the join screen offers the saved worlds", () -> {
-            client.setScreen(new JoinMultiplayerScreen(new TitleScreen()));
-            button(client.screen, text("mclink.join")).onPress();
-            check(client.screen instanceof JoinRemoteScreen, "the join screen is open");
-            button(client.screen, Component.translatable("mclink.saved.open", expectedCount).getString());
-            checkLayout(client.screen);
+            McCompat.setScreen(client, new JoinMultiplayerScreen(new TitleScreen()));
+            McCompat.pressButton(button(McCompat.currentScreen(client), text("mclink.join")));
+            check(McCompat.currentScreen(client) instanceof JoinRemoteScreen, "the join screen is open");
+            button(McCompat.currentScreen(client), Component.translatable("mclink.saved.open", expectedCount).getString());
+            checkLayout(McCompat.currentScreen(client));
             return true;
         });
         if (expectedCount == 0) test.screenshot(client, "join-screen-saved-button");
         test.step("Saved Worlds opens the list", () -> {
-            click(client.screen, Component.translatable("mclink.saved.open", expectedCount).getString());
-            check(client.screen instanceof SavedWorldsScreen, "the saved worlds screen is open");
+            click(McCompat.currentScreen(client), Component.translatable("mclink.saved.open", expectedCount).getString());
+            check(McCompat.currentScreen(client) instanceof SavedWorldsScreen, "the saved worlds screen is open");
             check(savedScreen().names().size() == expectedCount, expectedCount + " saved worlds are listed");
             return true;
         });
@@ -1061,9 +1057,9 @@ final class PermanentCodeSmoke {
 
     private void planJoinSelected() {
         test.step("Join is pressed for the selected world", () -> {
-            click(client.screen, text("mclink.saved.join"));
+            click(McCompat.currentScreen(client), text("mclink.saved.join"));
             joinPressed = System.nanoTime();
-            check(!button(client.screen, text("mclink.saved.join")).active, "Join is disabled while connecting");
+            check(!button(McCompat.currentScreen(client), text("mclink.saved.join")).active, "Join is disabled while connecting");
             return true;
         });
     }
@@ -1071,7 +1067,7 @@ final class PermanentCodeSmoke {
     /** After Join was pressed for a world nobody is sharing: a clear message, soon, and the list usable again. */
     private void planHostOffline(Supplier<String> name, String screenshot) {
         test.step("the host is reported as offline", () -> {
-            check(client.screen instanceof SavedWorldsScreen, "still on the saved worlds screen");
+            check(McCompat.currentScreen(client) instanceof SavedWorldsScreen, "still on the saved worlds screen");
             check(client.level == null, "not in a world");
             String status = savedScreen().status().getString();
             Duration waited = Duration.ofNanos(System.nanoTime() - joinPressed);
@@ -1081,12 +1077,12 @@ final class PermanentCodeSmoke {
             if (McLinkClient.state().isRunning() || status.equals(connecting)) return false;
             String expected = Component.translatable("mclink.saved.host_offline", name.get()).getString();
             check(status.equals(expected), "the status is \"" + expected + "\" (it is \"" + status + "\")");
-            check(client.font.split(savedScreen().status(), client.screen.width - 40).size() <= 2, "the message fits in two lines");
-            int top = button(client.screen, text("mclink.saved.join")).getBottom();
-            int bottom = button(client.screen, text("mclink.saved.back")).getY();
+            check(client.font.split(savedScreen().status(), McCompat.currentScreen(client).width - 40).size() <= 2, "the message fits in two lines");
+            int top = McCompat.bottom(button(McCompat.currentScreen(client), text("mclink.saved.join")));
+            int bottom = button(McCompat.currentScreen(client), text("mclink.saved.back")).getY();
             check(InviteSmoke.containsWrapped(InviteSmoke.drawnText(client, top, bottom), expected),
                     "the entire message fits between the postcard and the footer");
-            check(button(client.screen, text("mclink.saved.join")).active, "Join can be tried again");
+            check(button(McCompat.currentScreen(client), text("mclink.saved.join")).active, "Join can be tried again");
             // The host may have reset the code, so the way to put in a new one is pointed out.
             check(savedScreen().offersUpdate(), "Update Code is offered for the world that could not be joined");
             LOG.info("[{}/{}] host reported offline after {} ms", test.loader, test.role, waited.toMillis());
@@ -1102,8 +1098,8 @@ final class PermanentCodeSmoke {
     }
 
     private ShareScreen shareScreen() {
-        check(client.screen instanceof ShareScreen, "the share screen is open");
-        return (ShareScreen) client.screen;
+        check(McCompat.currentScreen(client) instanceof ShareScreen, "the share screen is open");
+        return (ShareScreen) McCompat.currentScreen(client);
     }
 
     private String shownCode() {
@@ -1113,8 +1109,8 @@ final class PermanentCodeSmoke {
     }
 
     private SavedWorldsScreen savedScreen() {
-        check(client.screen instanceof SavedWorldsScreen, "the saved worlds screen is open");
-        return (SavedWorldsScreen) client.screen;
+        check(McCompat.currentScreen(client) instanceof SavedWorldsScreen, "the saved worlds screen is open");
+        return (SavedWorldsScreen) McCompat.currentScreen(client);
     }
 
     private boolean exists(String name) {
@@ -1124,7 +1120,7 @@ final class PermanentCodeSmoke {
     private Path worldFolder() {
         IntegratedServer server = client.getSingleplayerServer();
         check(server != null, "a world is open");
-        Path world = WorldFolders.worldDirectory(server);
+        Path world = McCompat.worldDirectory(server);
         Path expected = client.gameDirectory.toPath().resolve("saves").resolve(WORLD);
         check(world.equals(expected.toAbsolutePath().normalize()), "the world is the smoke world (" + world + ")");
         return world;
@@ -1184,12 +1180,12 @@ final class PermanentCodeSmoke {
 
     /** Whether the mod's failure toast is showing or waiting its turn to. */
     private static boolean failureToastIsUp(Minecraft client) {
-        return client.getToasts().getToast(SystemToast.class, Notices.FAILURE_TOAST) != null;
+        return SmokeCompat.hasToast(client, McCompat.FAILURE_TOAST);
     }
 
     private static void save(String name, String code) {
         try {
-            McLinkClient.savedWorlds().save(name, code, Util.getEpochMillis());
+            McLinkClient.savedWorlds().save(name, code, McCompat.epochMillis());
         } catch (IOException e) {
             throw new AssertionError("could not save a world", e);
         }

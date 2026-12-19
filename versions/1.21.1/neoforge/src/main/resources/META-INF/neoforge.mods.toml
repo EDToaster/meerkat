@@ -24,6 +24,6 @@ side = "CLIENT"
 [[dependencies.meerkat]]
 modId = "minecraft"
 type = "required"
-versionRange = "[${minecraft_version},1.21.2)"
+versionRange = "${minecraft_neoforge_range}"
 ordering = "NONE"
 side = "CLIENT"

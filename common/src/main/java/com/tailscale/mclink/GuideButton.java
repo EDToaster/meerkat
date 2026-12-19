@@ -1,20 +1,21 @@
 package com.tailscale.mclink;
 
+import com.tailscale.mclink.compat.McButton;
+import com.tailscale.mclink.compat.McCanvas;
+import com.tailscale.mclink.compat.McCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 
 import static com.tailscale.mclink.FieldGuide.*;
 
 /** Only the paint changes: vanilla retains its focus, sound, input and narration behavior. */
-class GuideButton extends Button {
+class GuideButton extends McButton {
     private Tone tone;
 
     GuideButton(Component label, OnPress press, int x, int y, int w, int h, Tone tone) {
-        super(x, y, w, h, label, press, DEFAULT_NARRATION);
+        super(x, y, w, h, label, press);
         this.tone = tone;
     }
 
@@ -24,8 +25,8 @@ class GuideButton extends Button {
     }
 
     @Override
-    protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        boolean hot = active && isHoveredOrFocused();
+    protected void drawWidget(McCanvas g, int mouseX, int mouseY, float delta) {
+        boolean hot = active && hoveredOrFocused();
         int x = getX();
         int y = getY();
         int w = getWidth();
@@ -42,13 +43,13 @@ class GuideButton extends Button {
         };
         if (tone != Tone.LINK || hot) {
             g.fill(x, y, x + w, y + h, background);
-            if (tone == Tone.SECONDARY || !active) g.renderOutline(x, y, w, h, LINE);
+            if (tone == Tone.SECONDARY || !active) g.outline(x, y, w, h, LINE);
         }
-        if (active && isFocused()) g.renderOutline(x - 2, y - 2, w + 4, h + 4, INK);
+        if (active && isFocused()) g.outline(x - 2, y - 2, w + 4, h + 4, INK);
         drawLabel(g, Minecraft.getInstance().font, color);
     }
 
-    private void drawLabel(GuiGraphics g, Font font, int color) {
+    private void drawLabel(McCanvas g, Font font, int color) {
         int width = font.width(getMessage());
         int direction = 0;
         if (width + 17 <= getWidth() && getMessage().getContents() instanceof TranslatableContents label) {
@@ -62,7 +63,7 @@ class GuideButton extends Button {
                 Math.max(3, (getWidth() - width - 10 * Math.abs(direction)) / 2));
         int y = getY() + (getHeight() - font.lineHeight) / 2 + 1;
         if (direction < 0) x += 10;
-        FieldGuide.text(g, font, getMessage(), x, y, getRight() - x - 3, color);
+        FieldGuide.text(g, font, getMessage(), x, y, McCompat.right(this) - x - 3, color);
         if (direction != 0) {
             int tip = direction > 0 ? x + width + 8 : x - 10;
             for (int i = -2; i <= 2; i++) {

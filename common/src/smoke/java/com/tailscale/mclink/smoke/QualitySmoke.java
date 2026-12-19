@@ -13,11 +13,12 @@ import com.tailscale.mclink.JoinRemoteScreen;
 import com.tailscale.mclink.McLinkClient;
 import com.tailscale.mclink.Notices;
 import com.tailscale.mclink.ShareScreen;
+import com.tailscale.mclink.compat.McCompat;
+import com.tailscale.mclink.compat.McKeys;
 import io.netty.channel.Channel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -25,7 +26,6 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -87,12 +87,12 @@ final class QualitySmoke {
             GuestListWidget.Contents contents = guestList(client).contents();
             if (contents == null) return false;
             // The toast of the earlier scripted failure would still be up in these pictures.
-            client.getToasts().clear();
+            SmokeCompat.clearToasts(client);
             real[0] = monitor().view();
             check(real[0].role() == Role.HOST, "the helper that shares the world is the one reporting");
             check(contents.heading().getString().equals("No guests connected yet"), "heading for an empty list");
             check(contents.rows().isEmpty() && contents.more() == null, "no guest lines");
-            checkPlacement(client.screen, guestList(client));
+            checkPlacement(McCompat.currentScreen(client), guestList(client));
             return true;
         });
         screenshot.accept("guests-none");
@@ -152,12 +152,12 @@ final class QualitySmoke {
                 check(contents.rows().get(2).name().equals("Guest"), "a guest without a player yet has a neutral name");
                 check(contents.rows().get(2).quality().getString().equals("Measuring…"), "unmeasured guest text");
             }
-            checkPlacement(client.screen, list);
+            checkPlacement(McCompat.currentScreen(client), list);
 
-            client.screen.setFocused(list);
-            check(client.screen.keyPressed(GLFW.GLFW_KEY_DOWN, 0, 0), "the down arrow scrolls the focused guest list");
+            McCompat.currentScreen(client).setFocused(list);
+            check(SmokeCompat.keyPress(McCompat.currentScreen(client), McKeys.DOWN), "the down arrow scrolls the focused guest list");
             check(list.contents().rows().get(0).name().equals("Steve"), "scrolling moves to the next guest");
-            check(client.screen.keyPressed(GLFW.GLFW_KEY_UP, 0, 0), "the up arrow scrolls back");
+            check(SmokeCompat.keyPress(McCompat.currentScreen(client), McKeys.UP), "the up arrow scrolls back");
             check(list.contents().rows().get(0).name().equals("Alex"), "the first guest is back");
             check(list.scrollBy(1), "the list scrolls down");
             int moves = 1;
@@ -180,7 +180,7 @@ final class QualitySmoke {
     /** With the pause menu open and no session: nothing, then a made-up joined session. */
     void planGuestLine(Minecraft client) {
         step.accept("pause menu has no connection line outside a joined game", () -> {
-            check(client.screen instanceof PauseScreen, "pause menu is open");
+            check(McCompat.currentScreen(client) instanceof PauseScreen, "pause menu is open");
             check(monitor().view().role() == Role.NONE, "no session is running");
             return connectionLine(client).text() == null;
         });
@@ -208,8 +208,8 @@ final class QualitySmoke {
     /** On the host, once the second player is in: its line in the guest list, from the real helpers. */
     void planHostSeesGuest(Minecraft client, Supplier<String> invite, java.nio.file.Path directory) {
         step.accept("share screen reopens on the running session", () -> {
-            client.setScreen(new PauseScreen(true));
-            client.setScreen(new ShareScreen(client.screen));
+            McCompat.setScreen(client, new PauseScreen(true));
+            McCompat.setScreen(client, new ShareScreen(McCompat.currentScreen(client)));
             checkSameSession(client, invite.get());
             return true;
         });
@@ -225,14 +225,14 @@ final class QualitySmoke {
                     .filter(name -> !name.equals(client.getUser().getName())).toList();
             if (!others.contains(row.name()) || !Pattern.matches(MEASURED, quality)) return false;
             LOG.info("host lists guest \"{}\" as \"{}\"", row.name(), quality);
-            checkPlacement(client.screen, guestList(client));
+            checkPlacement(McCompat.currentScreen(client), guestList(client));
             monitor().view().status().peers().forEach(peer -> earlierGuests.add(peer.id()));
             return true;
         });
         screenshot.accept("guest-list");
         step.accept("the guest is told it was listed", () -> {
             put(directory, HOST_SAW_GUEST, invite.get());
-            client.setScreen(null);
+            McCompat.setScreen(client, null);
             return true;
         });
     }
@@ -243,7 +243,7 @@ final class QualitySmoke {
      */
     void planGuestSeesHost(Minecraft client, Supplier<String> invite, java.nio.file.Path directory) {
         step.accept("pause menu shows this guest's path and latency", () -> {
-            if (!(client.screen instanceof PauseScreen)) client.setScreen(new PauseScreen(true));
+            if (!(McCompat.currentScreen(client) instanceof PauseScreen)) McCompat.setScreen(client, new PauseScreen(true));
             check(monitor().view().role() == Role.JOIN, "the monitor knows this game joined");
             Component text = connectionLine(client).text();
             check(text != null && text.getString().startsWith("Connection to host: "), "the connection line is shown");
@@ -255,7 +255,7 @@ final class QualitySmoke {
         screenshot.accept("guest-connection");
         step.accept("the host has listed this guest", () -> {
             if (!holds(directory, HOST_SAW_GUEST, invite.get())) return false;
-            client.setScreen(null);
+            McCompat.setScreen(client, null);
             return true;
         });
     }
@@ -282,14 +282,14 @@ final class QualitySmoke {
             return false;
         });
         step.accept("Stop Sharing ends the session while the guest is in the world", () -> {
-            client.setScreen(new PauseScreen(true));
-            client.setScreen(new ShareScreen(client.screen));
+            McCompat.setScreen(client, new PauseScreen(true));
+            McCompat.setScreen(client, new ShareScreen(McCompat.currentScreen(client)));
             checkSameSession(client, invite.get());
             // The guest times its disconnect from when it sees this file.
             put(directory, HOST_IS_STOPPING, invite.get());
-            stopSharing(client.screen).onPress();
+            McCompat.pressButton(stopSharing(McCompat.currentScreen(client)));
             check(!McLinkClient.state().isRunning(), "the session has ended");
-            client.setScreen(null);
+            McCompat.setScreen(client, null);
             return true;
         });
         step.accept("the guest reports that it was told", () -> holds(directory, GUEST_WAS_TOLD, invite.get()));
@@ -302,12 +302,12 @@ final class QualitySmoke {
     void planGuestIsToldWhenTheHostStops(Minecraft client, Supplier<String> invite, java.nio.file.Path directory) {
         CountDownLatch[] held = {null};
         step.accept("the guest joins again with the same invitation", () -> {
-            client.setScreen(new JoinRemoteScreen(new JoinMultiplayerScreen(new TitleScreen())));
+            McCompat.setScreen(client, new JoinRemoteScreen(new JoinMultiplayerScreen(new TitleScreen())));
             InviteSmoke.setClipboard(client, invite.get());
             return InviteSmoke.pasteAndConnect(client, invite.get());
         });
         step.accept("the guest is in the host's world again", () -> {
-            check(!(client.screen instanceof DisconnectedScreen), "connection is not refused or dropped");
+            check(!(McCompat.currentScreen(client) instanceof DisconnectedScreen), "connection is not refused or dropped");
             if (client.level == null || client.player == null || monitor().view().role() != Role.JOIN) return false;
             if (!"1".equals(System.getenv(LEAVE_ORDER_TO_CHANCE))) held[0] = holdConnection(client);
             put(directory, GUEST_IS_BACK, invite.get());
@@ -333,7 +333,7 @@ final class QualitySmoke {
                 }
                 return false;
             }
-            if (!(client.screen instanceof DisconnectedScreen)) return false;
+            if (!(McCompat.currentScreen(client) instanceof DisconnectedScreen)) return false;
             Component toast = Notices.lastToast();
             if (toast == null || McLinkClient.state().isRunning()) return false;
             check(toast.getString().equals("The host stopped sharing this world."), "the toast gives the reason: " + toast.getString());
@@ -358,7 +358,7 @@ final class QualitySmoke {
 
     /** Whether the mod's failure toast is showing or waiting its turn to. */
     private static boolean failureToastIsUp(Minecraft client) {
-        return client.getToasts().getToast(SystemToast.class, Notices.FAILURE_TOAST) != null;
+        return SmokeCompat.hasToast(client, McCompat.FAILURE_TOAST);
     }
 
     /**
@@ -428,11 +428,11 @@ final class QualitySmoke {
     }
 
     private static GuestListWidget guestList(Minecraft client) {
-        return only(client.screen, GuestListWidget.class);
+        return only(McCompat.currentScreen(client), GuestListWidget.class);
     }
 
     private static ConnectionLabel connectionLine(Minecraft client) {
-        return only(client.screen, ConnectionLabel.class);
+        return only(McCompat.currentScreen(client), ConnectionLabel.class);
     }
 
     private static void checkLine(Minecraft client, String expected) {
@@ -440,27 +440,27 @@ final class QualitySmoke {
         Component text = line.text();
         check(text != null && text.getString().equals(expected),
                 "connection line \"" + expected + "\", got " + (text == null ? "nothing" : text.getString()));
-        check(client.font.width(text) <= client.screen.width, "the connection line fits the screen's width");
-        checkPlacement(client.screen, line);
+        check(client.font.width(text) <= McCompat.currentScreen(client).width, "the connection line fits the screen's width");
+        checkPlacement(McCompat.currentScreen(client), line);
     }
 
     /** The open share screen must show {@code invite} as a session that is already up. */
     private static void checkSameSession(Minecraft client, String invite) {
-        check(client.screen instanceof ShareScreen, "share screen is open");
-        check(invite.equals(((ShareScreen) client.screen).invite()),
+        check(McCompat.currentScreen(client) instanceof ShareScreen, "share screen is open");
+        check(invite.equals(((ShareScreen) McCompat.currentScreen(client)).invite()),
                 "the invitation is the one already given out, so guests stay connected");
-        check(button(client.screen, "mclink.copy").active, "the invitation can be copied at once");
+        check(button(McCompat.currentScreen(client), "mclink.copy").active, "the invitation can be copied at once");
     }
 
     /** The widget must be inside the screen and must not cover a button. */
     private static void checkPlacement(Screen screen, AbstractWidget widget) {
         String name = widget.getClass().getSimpleName();
-        check(widget.getX() >= 0 && widget.getY() >= 0 && widget.getRight() <= screen.width
-                && widget.getBottom() <= screen.height, name + " is inside the screen");
+        check(widget.getX() >= 0 && widget.getY() >= 0 && McCompat.right(widget) <= screen.width
+                && McCompat.bottom(widget) <= screen.height, name + " is inside the screen");
         for (var child : screen.children()) {
-            if (child instanceof Button button && button.visible) {
-                boolean apart = widget.getRight() <= button.getX() || button.getRight() <= widget.getX()
-                        || widget.getBottom() <= button.getY() || button.getBottom() <= widget.getY();
+            if (child instanceof Button button && McCompat.isVisible(button)) {
+                boolean apart = McCompat.right(widget) <= button.getX() || McCompat.right(button) <= widget.getX()
+                        || McCompat.bottom(widget) <= button.getY() || McCompat.bottom(button) <= widget.getY();
                 check(apart, name + " does not overlap \"" + button.getMessage().getString() + "\"");
             }
         }

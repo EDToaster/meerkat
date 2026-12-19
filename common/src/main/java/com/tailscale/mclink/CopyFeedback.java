@@ -1,6 +1,6 @@
 package com.tailscale.mclink;
 
-import net.minecraft.Util;
+import com.tailscale.mclink.compat.McCompat;
 import net.minecraft.network.chat.Component;
 
 /** Confirms on the share screen, for a short time, that the invitation reached the clipboard. */
@@ -11,12 +11,12 @@ public final class CopyFeedback {
 
     /** Call when the invitation has been copied. */
     public void copied() {
-        shownUntil = Util.getMillis() + SHOWN_FOR_MILLIS;
+        shownUntil = McCompat.nowMillis() + SHOWN_FOR_MILLIS;
     }
 
     /** Whether the confirmation is still on screen. */
     public boolean showing() {
-        return Util.getMillis() < shownUntil;
+        return McCompat.nowMillis() < shownUntil;
     }
 
     /** The label of the copy button. */

@@ -5,7 +5,6 @@ import com.tailscale.mclink.UdpEvent;
 import com.tailscale.mclink.UdpForwarding;
 import com.tailscale.mclink.UdpMonitor;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.toasts.SystemToast;
 
 import java.util.List;
 
@@ -31,7 +30,8 @@ final class GuestNoticeSmoke {
     private final Minecraft client;
     /** Stands for the guest session whose helper is being played, or null before it starts. */
     private Object session;
-    private SystemToast first;
+    /** The first notice as {@link SmokeCompat#findToast} gave it; only compared by identity. */
+    private Object first;
     private int changes;
     private int lastPort;
     private int ticksShown;
@@ -46,8 +46,8 @@ final class GuestNoticeSmoke {
     }
 
     /** The toast with the notice's id that is on screen or waiting for room there, or null. */
-    private SystemToast toast() {
-        return client.getToasts().getToast(SystemToast.class, UdpForwarding.NOTICE_TOAST);
+    private Object toast() {
+        return SmokeCompat.findToast(client, UdpForwarding.NOTICE_TOAST);
     }
 
     /** Shows what the helper of the given guest session reports: that the host's one UDP port is this one. */
@@ -79,7 +79,7 @@ final class GuestNoticeSmoke {
      */
     boolean changesDoNotReplaceTheNoticeEarly() {
         change();
-        SystemToast now = toast();
+        Object now = toast();
         if (changes <= CHANGES_WHILE_FIRST_STAYS) {
             // A notice that had been replaced would be gone within 0.6 seconds, and this
             // would find its successor.

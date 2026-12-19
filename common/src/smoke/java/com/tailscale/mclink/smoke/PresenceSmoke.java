@@ -4,10 +4,9 @@ import com.tailscale.mclink.McLinkClient;
 import com.tailscale.mclink.ProbeEvent;
 import com.tailscale.mclink.SavedWorlds;
 import com.tailscale.mclink.WorldPresence;
-import net.minecraft.Util;
+import com.tailscale.mclink.compat.McCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.language.I18n;
-import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
 import java.util.List;
@@ -24,7 +23,7 @@ final class PresenceSmoke {
         test.step("saved world checks start with the two recent rows", () -> {
             PermanentCodeSmoke.forgetAll();
             SavedWorlds worlds = McLinkClient.savedWorlds();
-            long now = Util.getEpochMillis();
+            long now = McCompat.epochMillis();
             try {
                 worlds.save("Oak Haven", "qa-presence-A", now);
                 worlds.save("Snowcap", "qa-presence-B", now - 1);
@@ -44,9 +43,9 @@ final class PresenceSmoke {
                 }
                 stop.join();
             });
-            GLFW.glfwSetCursorPos(client.getWindow().getWindow(), 1, 1);
+            SmokeCompat.parkCursor(client);
             InviteSmoke.setClipboard(client, InviteSmoke.NOT_AN_INVITATION);
-            click(client.screen, I18n.get("mclink.join"));
+            click(McCompat.currentScreen(client), I18n.get("mclink.join"));
             check(McLinkClient.presence().state(ids.get(2)).status() == WorldPresence.Status.UNKNOWN,
                     "the third world wasn't checked on Connect");
             return true;
@@ -57,32 +56,32 @@ final class PresenceSmoke {
             if (!spoken.contains(I18n.get("mclink.presence.online_ms", 24))
                     || !spoken.contains(I18n.get("mclink.presence.offline"))) return false;
             for (String row : List.of("Oak Haven", "Snowcap")) {
-                check(button(client.screen, row).getTooltip() != null, "recent row has a tooltip");
+                check(SmokeCompat.hasTooltip(button(McCompat.currentScreen(client), row)), "recent row has a tooltip");
             }
-            checkLayout(client.screen);
+            checkLayout(McCompat.currentScreen(client));
             return true;
         });
         test.screenshot(client, "recent-presence");
         test.step("postcards show and narrate the states of only the first page", () -> {
-            click(client.screen, I18n.get("mclink.saved.open", 4));
-            click(client.screen, "Oak Haven");
-            checkLayout(client.screen);
+            click(McCompat.currentScreen(client), I18n.get("mclink.saved.open", 4));
+            click(McCompat.currentScreen(client), "Oak Haven");
+            checkLayout(McCompat.currentScreen(client));
             String drawn = InviteSmoke.drawnText(client);
             String spoken = InviteSmoke.narration(client);
             for (String status : List.of(I18n.get("mclink.presence.online_ms", 24),
                     I18n.get("mclink.presence.offline"), I18n.get("mclink.presence.checking"))) {
                 check(drawn.contains(status) && spoken.contains(status), "presence is both drawn and narrated");
             }
-            check(button(client.screen, "Coral Bay").getTooltip() != null, "postcard has a tooltip");
-            String last = WorldPresence.idFor(McLinkClient.savedWorlds().list().getLast());
+            check(SmokeCompat.hasTooltip(button(McCompat.currentScreen(client), "Coral Bay")), "postcard has a tooltip");
+            String last = WorldPresence.idFor(last(McLinkClient.savedWorlds().list()));
             check(McLinkClient.presence().state(last).status() == WorldPresence.Status.UNKNOWN, "page two wasn't checked");
             return true;
         });
         test.screenshot(client, "saved-presence");
         test.step("Refresh rechecks this page", () -> {
             refreshed.set(true);
-            click(client.screen, I18n.get("mclink.presence.refresh"));
-            check(!button(client.screen, I18n.get("mclink.presence.refresh")).active,
+            click(McCompat.currentScreen(client), I18n.get("mclink.presence.refresh"));
+            check(!button(McCompat.currentScreen(client), I18n.get("mclink.presence.refresh")).active,
                     "Refresh is temporarily disabled after a click");
             return true;
         });
@@ -90,16 +89,20 @@ final class PresenceSmoke {
             String drawn = InviteSmoke.drawnText(client);
             if (!drawn.contains(I18n.get("mclink.presence.online_ms", 33))
                     || drawn.contains(I18n.get("mclink.presence.checking"))) return false;
-            click(client.screen, I18n.get("mclink.saved.next"));
+            click(McCompat.currentScreen(client), I18n.get("mclink.saved.next"));
             return true;
         });
         test.step("changing pages probes the remaining world", () -> {
             if (!InviteSmoke.drawnText(client).contains(I18n.get("mclink.presence.offline"))) return false;
-            click(client.screen, I18n.get("mclink.saved.back"));
-            click(client.screen, I18n.get("mclink.join.back"));
+            click(McCompat.currentScreen(client), I18n.get("mclink.saved.back"));
+            click(McCompat.currentScreen(client), I18n.get("mclink.join.back"));
             McLinkClient.presence().overrideForTest(null);
             PermanentCodeSmoke.forgetAll();
             return true;
         });
+    }
+
+    private static <T> T last(java.util.List<T> list) {
+        return list.get(list.size() - 1);
     }
 }

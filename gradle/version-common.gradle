@@ -1,0 +1,71 @@
+// Applied by versions/<ver>/common/build.gradle, after the plugin that puts vanilla Minecraft
+// with Mojang's names on the class path (ModDevGradle's neoFormVersion, or legacyforge's MCP).
+//
+// :versions:<ver>:common compiles the shared, loader-independent sources in the root common/
+// directory together with this version's own adapters in versions/<ver>/common/src: the
+// com.tailscale.mclink.compat classes, the mixins and mclink.mixins.json, and the smoke test's
+// SmokeCompat. Nothing in here can reach for a Fabric, Forge or NeoForge API by accident.
+// The loader projects compile the same sources into their own JARs; this project's JAR is
+// never shipped. Its own outputs are for the unit tests and for compileSmokeJava.
+//
+// The root build sets ext.vp (this version's version.properties) and ext.javaVersion.
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(javaVersion) } }
+def release = javaVersion as int
+['compileJava', 'compileTestJava', 'compileSmokeJava'].each { name ->
+    tasks.matching { it.name == name }.configureEach { options.release = release }
+}
+
+def shared = rootProject.file('common/src')
+
+// The in-game smoke test driver. The loader projects compile it into their runSmoke runs only.
+sourceSets {
+    smoke
+    main {
+        java.srcDir new File(shared, 'main/java')
+        resources.srcDir new File(shared, 'main/resources')
+    }
+    test { java.srcDir new File(shared, 'test/java') }
+    smoke { java.srcDir new File(shared, 'smoke/java') }
+}
+
+repositories {
+    exclusiveContent {
+        forRepository { maven { name = 'Sponge'; url = 'https://repo.spongepowered.org/repository/maven-public' } }
+        filter { includeGroupAndSubgroups('org.spongepowered') }
+    }
+}
+
+def mixinLibrary = "org.spongepowered:mixin:${vp.getOrDefault('mixin_version', '0.8.5')}"
+dependencies {
+    api project(':core')
+    compileOnly mixinLibrary
+    smokeCompileOnly sourceSets.main.output
+    smokeCompileOnly project(':core')
+    smokeCompileOnly mixinLibrary
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// The tests of the game-independent code, the packaged helpers among them, are in :core.
+test { useJUnitPlatform() }
+
+processResources {
+    doFirst { rootProject.ext.requireHelpers() }
+    def properties = [mixin_compat_level: vp.mixin_compat_level]
+    inputs.properties properties
+    filesMatching('mclink.mixins.json') { expand properties }
+}
+
+// What the loader projects of this version compile into their JARs: the source directories,
+// shared ones first, then this version's own.
+configurations {
+    versionCommonJava { canBeResolved = false; canBeConsumed = true }
+    versionCommonResources { canBeResolved = false; canBeConsumed = true }
+    versionCommonSmokeJava { canBeResolved = false; canBeConsumed = true }
+}
+artifacts {
+    sourceSets.main.java.srcDirs.findAll { it.isDirectory() }.each { versionCommonJava it }
+    sourceSets.main.resources.srcDirs.findAll { it.isDirectory() }.each { versionCommonResources it }
+    sourceSets.smoke.java.srcDirs.findAll { it.isDirectory() }.each { versionCommonSmokeJava it }
+}

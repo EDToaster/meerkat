@@ -101,7 +101,7 @@ public final class HostSettings {
         public static final Settings DEFAULTS = new Settings(null, false, DEFAULT_PLAYERS, false, false, List.of());
 
         public Settings {
-            maxPlayers = Math.clamp(maxPlayers, MIN_PLAYERS, MAX_PLAYERS);
+            maxPlayers = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, maxPlayers));
             allowlist = cleanList(allowlist);
         }
 

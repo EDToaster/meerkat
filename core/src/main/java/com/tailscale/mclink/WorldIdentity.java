@@ -29,7 +29,7 @@ public final class WorldIdentity {
 
     /**
      * The helper arguments that say which world to share and where its identity is kept.
-     * {@code worldDirectory} is the world's folder, as {@link WorldFolders} finds it.
+     * {@code worldDirectory} is the world's folder, as {@code McCompat.worldDirectory} finds it.
      */
     public static List<String> hostArguments(LoaderPlatform platform, Path worldDirectory) {
         return locations(worldDirectory, identitiesIn(platform.gameDirectory()));

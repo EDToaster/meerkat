@@ -1,5 +1,6 @@
 package com.tailscale.mclink;
 
+import com.tailscale.mclink.compat.McCompat;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -37,7 +38,7 @@ public final class GuestNames {
             Map<SocketAddress, String> connections = new HashMap<>();
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 if (player.connection != null) {
-                    connections.put(player.connection.getRemoteAddress(), player.getGameProfile().getName());
+                    connections.put(player.connection.getRemoteAddress(), McCompat.playerName(player));
                 }
             }
             byPort = byLoopbackPort(connections);
@@ -72,8 +73,8 @@ public final class GuestNames {
         server.execute(() -> {
             try {
                 for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
-                    if (player.connection != null && !server.isSingleplayerOwner(player.getGameProfile())
-                            && player.getGameProfile().getName().equals(name)
+                    if (player.connection != null && !McCompat.isSingleplayerOwner(server, player)
+                            && McCompat.playerName(player).equals(name)
                             && arrivesThrough(player.connection.getRemoteAddress(), ports)) {
                         player.connection.disconnect(reason);
                         kicked.complete(true);

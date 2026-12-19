@@ -28,5 +28,6 @@ helper/bin/
 *.log
 # Minecraft's logging configuration is on the unit tests' classpath and writes here.
 common/logs/
+versions/*/common/logs/
 *.tmp
 hs_err_pid*

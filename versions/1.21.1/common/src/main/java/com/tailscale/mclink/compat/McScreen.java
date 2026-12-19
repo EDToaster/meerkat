@@ -1,0 +1,109 @@
+package com.tailscale.mclink.compat;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+/**
+ * The base of every Meerkat screen. Shared code overrides the {@code draw...} and
+ * {@code on...} hooks below, never the game's own render or input methods, whose signatures
+ * change between versions. {@code init}, {@code tick}, {@code onClose}, {@code removed},
+ * {@code getNarrationMessage}, {@code addRenderableWidget} and {@code rebuildWidgets} are
+ * used as they are.
+ *
+ * <p>Drawing order in every version: the game's own background (blur or dirt), then
+ * {@link #drawBackground}, then the widgets, then {@link #drawForeground}, then tooltips.
+ *
+ * <p>Input hooks receive this version's codes ({@link McKeys}) and return true to consume the
+ * event; when they return false the game handles it as it would have (Escape closes, Tab
+ * moves the focus, the focused widget gets the key or character). A hook must not call the
+ * matching final method (such as {@code super.keyPressed}): that calls the hook again.
+ */
+public abstract class McScreen extends Screen {
+    protected McScreen(Component title) {
+        super(title);
+    }
+
+    /** Draws the screen's own panels behind its widgets. */
+    protected void drawBackground(McCanvas canvas, int mouseX, int mouseY, float delta) {}
+
+    /** Draws over the widgets, before the tooltips. */
+    protected void drawForeground(McCanvas canvas, int mouseX, int mouseY, float delta) {}
+
+    /** A key went down. */
+    protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) { return false; }
+
+    /** A key came up. */
+    protected boolean onKeyReleased(int keyCode, int scanCode, int modifiers) { return false; }
+
+    /** A character was typed. */
+    protected boolean onCharTyped(char character, int modifiers) { return false; }
+
+    /** A mouse button went down at (mouseX, mouseY); {@code button} is {@link McKeys#MOUSE_LEFT} or another. */
+    protected boolean onMouseClicked(double mouseX, double mouseY, int button) { return false; }
+
+    /** The wheel turned; {@code scrollY} is positive away from the player. */
+    protected boolean onMouseScrolled(double mouseX, double mouseY, double scrollY) { return false; }
+
+    /** The widget that has the focus when the screen opens, or null for the game's choice. */
+    protected GuiEventListener initialFocus() { return null; }
+
+    /** The game. */
+    protected final Minecraft client() {
+        return minecraft;
+    }
+
+    /** Shows another screen in place of this one; null closes it. */
+    protected final void openScreen(Screen screen) {
+        minecraft.setScreen(screen);
+    }
+
+    @Override
+    public final void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+        super.renderBackground(graphics, mouseX, mouseY, delta);
+        drawBackground(new McCanvas(graphics), mouseX, mouseY, delta);
+    }
+
+    @Override
+    public final void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+        super.render(graphics, mouseX, mouseY, delta);
+        drawForeground(new McCanvas(graphics), mouseX, mouseY, delta);
+    }
+
+    @Override
+    public final boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        return onKeyPressed(keyCode, scanCode, modifiers) || super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public final boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        return onKeyReleased(keyCode, scanCode, modifiers) || super.keyReleased(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public final boolean charTyped(char character, int modifiers) {
+        return onCharTyped(character, modifiers) || super.charTyped(character, modifiers);
+    }
+
+    @Override
+    public final boolean mouseClicked(double mouseX, double mouseY, int button) {
+        return onMouseClicked(mouseX, mouseY, button) || super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public final boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        return onMouseScrolled(mouseX, mouseY, scrollY) || super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    @Override
+    protected final void setInitialFocus() {
+        GuiEventListener focus = initialFocus();
+        if (focus != null) {
+            setInitialFocus(focus);
+        } else {
+            super.setInitialFocus();
+        }
+    }
+}

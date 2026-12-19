@@ -1,6 +1,12 @@
 plugins {
-    id 'fabric-loom' version '1.8-SNAPSHOT' apply false
+    // Fabric for obfuscated Minecraft (up to 1.21.11), which remaps through intermediary names.
+    id 'net.fabricmc.fabric-loom-remap' version '1.20.2' apply false
+    // Fabric for unobfuscated Minecraft (26.1 and later).
+    id 'net.fabricmc.fabric-loom' version '1.20.2' apply false
+    // NeoForge, and the vanilla game the versions/<ver>/common projects compile against.
     id 'net.neoforged.moddev' version '2.0.151' apply false
+    // Forge up to 1.20.1.
+    id 'net.neoforged.moddev.legacyforge' version '2.0.151' apply false
 }
 
 // The helpers are built from helper/ by scripts/build-natives.sh, not by Gradle, and are not
@@ -11,21 +17,37 @@ ext.requireHelpers = {
     }
 }
 
-subprojects {
+// Reads versions/<ver>/version.properties, the one place a Minecraft version's settings live.
+ext.loadVersionProps = { File dir ->
+    def file = new File(dir, 'version.properties')
+    if (!file.isFile()) throw new GradleException("missing ${file}")
+    def props = new Properties()
+    file.withInputStream { props.load(it) }
+    def required = ['minecraft_version', 'minecraft_versions_supported', 'java_version', 'max_class_major',
+                    'loaders', 'mixin_compat_level']
+    def missing = required.findAll { !props.containsKey(it) }
+    if (missing) throw new GradleException("${file} lacks ${missing.join(', ')}")
+    return props.collectEntries { k, v -> [(k.toString()): v.toString().trim()] }
+}
+
+// Projects that build code: :core and :versions:<ver>:<common|loader>. The :versions and
+// :versions:<ver> projects only group them.
+def isVersionProject = { Project p -> p.parent?.parent?.path == ':versions' }
+configure(subprojects.findAll { it.path == ':core' || isVersionProject(it) }) {
     apply plugin: 'java-library'
 
     group = rootProject.maven_group
     version = rootProject.mod_version
-    base { archivesName = "${rootProject.archives_base_name}-${project.name}-${rootProject.minecraft_version}" }
 
     repositories { mavenCentral() }
 
-    java {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
-    }
     tasks.withType(JavaCompile).configureEach {
-        options.release = 21
         options.encoding = 'UTF-8'
+    }
+
+    if (isVersionProject(project)) {
+        ext.vp = rootProject.loadVersionProps(project.projectDir.parentFile)
+        ext.javaVersion = vp.java_version as int
+        base { archivesName = "${rootProject.archives_base_name}-${project.name}-${vp.minecraft_version}" }
     }
 }

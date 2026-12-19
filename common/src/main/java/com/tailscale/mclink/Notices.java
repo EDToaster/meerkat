@@ -1,9 +1,9 @@
 package com.tailscale.mclink;
 
+import com.tailscale.mclink.compat.McCanvas;
+import com.tailscale.mclink.compat.McCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import org.slf4j.Logger;
@@ -14,9 +14,6 @@ import java.util.Optional;
 /** What the player is told when sharing or joining fails, and how it is drawn. */
 public final class Notices {
     private static final Logger LOG = LoggerFactory.getLogger("mclink");
-    /** Identifies the mod's failure toast, which stays up long enough to read two lines. */
-    public static final SystemToast.SystemToastId FAILURE_TOAST = new SystemToast.SystemToastId(8000L);
-
     private static volatile Component lastToast;
 
     private Notices() {}
@@ -56,12 +53,12 @@ public final class Notices {
     /** Shows a failure that no open screen is displaying. */
     public static void toast(Minecraft client, Component message) {
         lastToast = message;
-        client.getToasts().addToast(SystemToast.multiline(client, FAILURE_TOAST,
-                Component.translatable("mclink.error.title"), message));
+        // A failure toast stays up long enough to read two lines.
+        McCompat.showFailureToast(client, Component.translatable("mclink.error.title"), message);
     }
 
     /** Draws a status line centered on {@code centerX}, wrapped to {@code maxWidth}. */
-    public static void drawCentered(GuiGraphics graphics, Font font, Component text, int centerX, int y,
+    public static void drawCentered(McCanvas graphics, Font font, Component text, int centerX, int y,
                                     int maxWidth, int color) {
         for (FormattedCharSequence line : font.split(text, maxWidth)) {
             graphics.drawCenteredString(font, line, centerX, y, color);

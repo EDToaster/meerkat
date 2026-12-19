@@ -1,9 +1,8 @@
 package com.tailscale.mclink;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import net.minecraft.Util;
+import com.tailscale.mclink.compat.McCompat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Screenshot;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,7 +22,7 @@ final class SnapshotCapture {
 
     static void tick(Minecraft client) {
         String guest = SaveWorldPrompt.isGuest(client) ? McLinkClient.state().joinedInvite() : null;
-        boolean playing = client.player != null && client.screen == null && client.getOverlay() == null;
+        boolean playing = client.player != null && McCompat.currentScreen(client) == null && !McCompat.hasOverlay(client);
         SavedWorlds.Entry due = VISIT.tick(guest, playing);
         if (due != null) capture(client, due);
     }
@@ -55,17 +54,19 @@ final class SnapshotCapture {
     }
 
     private static void capture(Minecraft client, SavedWorlds.Entry entry) {
-        NativeImage frame;
         try {
-            frame = Screenshot.takeScreenshot(client.getMainRenderTarget());
+            McCompat.takeScreenshot(client, frame -> save(frame, entry));
         } catch (RuntimeException | OutOfMemoryError e) {
             LOG.warn("Could not capture the postcard snapshot");
-            return;
         }
+    }
+
+    /** Takes ownership of {@code frame}. */
+    private static void save(NativeImage frame, SavedWorlds.Entry entry) {
         try {
-            Util.ioPool().execute(() -> {
+            McCompat.ioExecutor().execute(() -> {
                 try (frame; NativeImage thumbnail = SnapshotImages.cropAndResize(frame, WorldSnapshots.WIDTH, WorldSnapshots.HEIGHT)) {
-                    McLinkClient.savedWorlds().saveSnapshot(entry, thumbnail.asByteArray());
+                    McLinkClient.savedWorlds().saveSnapshot(entry, McCompat.encodePng(thumbnail));
                 } catch (IOException | RuntimeException | OutOfMemoryError e) {
                     LOG.warn("Could not save the postcard snapshot");
                 }

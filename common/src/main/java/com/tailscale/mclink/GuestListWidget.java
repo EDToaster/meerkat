@@ -1,15 +1,16 @@
 package com.tailscale.mclink;
 
+import com.tailscale.mclink.compat.McCanvas;
+import com.tailscale.mclink.compat.McCompat;
+import com.tailscale.mclink.compat.McKeys;
+import com.tailscale.mclink.compat.McWidget;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,7 +27,7 @@ import java.util.function.Supplier;
  * the end of its line, which removes that player from the world at once. A click on Kick goes to
  * the guest that action was drawn for ({@link KickTargets}), whoever is on that line by then.
  */
-public final class GuestListWidget extends AbstractWidget {
+public final class GuestListWidget extends McWidget {
     private static final int LINE_HEIGHT = 14;
     private static final int COLUMN_GAP = 8;
     private static final int NAME_OFFSET = 17;
@@ -104,7 +105,7 @@ public final class GuestListWidget extends AbstractWidget {
 
     private KickArea kickAreaOf(int row) {
         int kickWidth = kickWidth();
-        return new KickArea(getRight() - kickWidth, getY() + LINE_HEIGHT * (row + 1), kickWidth, KICK_HEIGHT);
+        return new KickArea(getX() + width - kickWidth, getY() + LINE_HEIGHT * (row + 1), kickWidth, KICK_HEIGHT);
     }
 
     private int kickWidth() {
@@ -145,7 +146,7 @@ public final class GuestListWidget extends AbstractWidget {
     }
 
     @Override
-    protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+    protected void drawWidget(McCanvas graphics, int mouseX, int mouseY, float delta) {
         // Only what this frame draws can be clicked until the next one.
         kicks.clear();
         Shown shown = shown();
@@ -170,7 +171,7 @@ public final class GuestListWidget extends AbstractWidget {
             avatar(graphics, getX(), y, row.name());
             FieldGuide.text(graphics, font, Component.literal(row.name()), getX() + NAME_OFFSET, y + 3,
                     width - NAME_OFFSET - COLUMN_GAP - qualityWidth - actions, FieldGuide.INK);
-            FieldGuide.text(graphics, font, row.quality(), getRight() - actions - qualityWidth, y + 3, qualityWidth,
+            FieldGuide.text(graphics, font, row.quality(), getX() + width - actions - qualityWidth, y + 3, qualityWidth,
                     FieldGuide.MUTED);
             KickArea area = kickAreaOf(index);
             boolean overKick = line.named() && area.holds(mouseX, mouseY);
@@ -179,16 +180,16 @@ public final class GuestListWidget extends AbstractWidget {
                 graphics.fill(area.x(), area.y(), area.x() + area.width(), area.y() + area.height(),
                         overKick ? FieldGuide.RED : FieldGuide.INSET);
                 if (!overKick) {
-                    graphics.renderOutline(area.x(), area.y(), area.width(), area.height(), FieldGuide.LINE);
+                    graphics.outline(area.x(), area.y(), area.width(), area.height(), FieldGuide.LINE);
                 }
                 FieldGuide.text(graphics, font, kickLabel, area.x() + 4, area.y() + 2, area.width() - 4,
                         overKick ? FieldGuide.CARD : FieldGuide.INK);
             }
-            if (client.screen != null && overKick) {
-                client.screen.setTooltipForNextRenderPass(Component.translatable("mclink.host.kick.hint", row.name()));
-            } else if (row.hint() != null && client.screen != null && mouseX >= getX() && mouseX < getRight()
+            if (overKick) {
+                graphics.setTooltip(font, Component.translatable("mclink.host.kick.hint", row.name()), mouseX, mouseY);
+            } else if (row.hint() != null && mouseX >= getX() && mouseX < getX() + width
                     && mouseY >= y && mouseY < y + LINE_HEIGHT) {
-                client.screen.setTooltipForNextRenderPass(row.hint());
+                graphics.setTooltip(font, row.hint(), mouseX, mouseY);
             }
             y += LINE_HEIGHT;
         }
@@ -198,11 +199,11 @@ public final class GuestListWidget extends AbstractWidget {
         }
         // A click on Kick focuses the list like any widget; the frame is for a list that the keyboard can scroll.
         if (isFocused() && contents.more() != null) {
-            graphics.renderOutline(getX() - 3, getY() - 3, width + 6, height + 5, FieldGuide.GREEN);
+            graphics.outline(getX() - 3, getY() - 3, width + 6, height + 5, FieldGuide.GREEN);
         }
     }
 
-    private static void avatar(GuiGraphics graphics, int x, int y, String name) {
+    private static void avatar(McCanvas graphics, int x, int y, String name) {
         int color = (name.hashCode() & 1) == 0 ? 0xff865d44 : 0xff525d85;
         graphics.fill(x, y, x + 12, y + 12, color);
         graphics.fill(x + 4, y + 2, x + 8, y + 6, FieldGuide.PAPER);
@@ -210,16 +211,16 @@ public final class GuestListWidget extends AbstractWidget {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+    protected boolean onScroll(double mouseX, double mouseY, double scrollY) {
         return scrollBy(scrollY > 0 ? -1 : 1);
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_DOWN) {
+    protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == McKeys.DOWN) {
             return scrollBy(1);
         }
-        return keyCode == GLFW.GLFW_KEY_UP && scrollBy(-1);
+        return keyCode == McKeys.UP && scrollBy(-1);
     }
 
     /** Moves the first guest shown by {@code lines}. Returns whether the list moved. */
@@ -239,15 +240,15 @@ public final class GuestListWidget extends AbstractWidget {
      * looked up again here: one who left since that frame would have moved the next onto their line.
      */
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (!active || !visible || button != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+    protected boolean onMouseClicked(double mouseX, double mouseY, int button) {
+        if (!active || !McCompat.isVisible(this) || button != McKeys.MOUSE_LEFT) {
             return false;
         }
         KickTargets.Target target = kicks.at(mouseX, mouseY);
         if (target == null) {
             return false;
         }
-        playDownSound(Minecraft.getInstance().getSoundManager());
+        playClickSound();
         kick.accept(target.name(), target.ports());
         return true;
     }

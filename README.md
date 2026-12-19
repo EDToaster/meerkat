@@ -45,7 +45,9 @@ https://github.com/user-attachments/assets/18cb9999-c6bc-482b-b4e8-5d37423a6259
 
 ## Build
 
-Requirements are JDK 21, `curl`, `tar` and Python 3.8+ on Linux or macOS.
+Requirements are JDK 25 to run Gradle, the JDK of each Minecraft version built (21 for
+1.21.1; see `java_version` in `versions/<ver>/version.properties`), `curl`, `tar` and
+Python 3.8+ on Linux or macOS.
 Linux and Windows targets use Zig 0.14.1 as the C cross-compiler (`zig` on PATH).
 The macOS targets require Xcode Command Line Tools on a Mac for Apple's
 CoreFoundation and Security frameworks. The build script downloads the pinned
@@ -55,7 +57,7 @@ For local development, build just the current platform and launch a client:
 
 ```sh
 scripts/build-natives.sh local
-./gradlew :fabric:runClient
+./gradlew :versions:1.21.1:fabric:runClient
 ```
 
 This also works with `runSmoke`. Local-only JARs are not for distribution:
@@ -85,8 +87,8 @@ for Windows, macOS and Linux (x86-64 and ARM64), not standalone helper executabl
 
 | Loader | JAR | Also needs |
 | --- | --- | --- |
-| Fabric | `fabric/build/libs/meerkat-fabric-1.21.1-<version>.jar` | Fabric Loader 0.16.10 or newer, Fabric API |
-| NeoForge | `neoforge/build/libs/meerkat-neoforge-1.21.1-<version>.jar` | NeoForge 21.1 |
+| Fabric | `versions/1.21.1/fabric/build/libs/meerkat-fabric-1.21.1-<version>.jar` | Fabric Loader 0.16.10 or newer, Fabric API |
+| NeoForge | `versions/1.21.1/neoforge/build/libs/meerkat-neoforge-1.21.1-<version>.jar` | NeoForge 21.1 |
 
 For Java-only development, `scripts/tsgo.sh build -o /tmp/mclink-helper ./cmd/mclink-helper`
 builds a standalone CLI. Set `MCLINK_HELPER=/tmp/mclink-helper` only to test
@@ -142,8 +144,8 @@ process exits non-zero on the first failed step,
 and screenshots are saved under `<loader>/run-smoke-ui/screenshots/`:
 
 ```sh
-./gradlew :fabric:runSmoke
-./gradlew :neoforge:runSmoke
+./gradlew :versions:1.21.1:fabric:runSmoke
+./gradlew :versions:1.21.1:neoforge:runSmoke
 ```
 
 On a machine without a display, prefix the command with
@@ -155,8 +157,8 @@ over its invitation:
 
 ```sh
 export MCLINK_SMOKE_DIR=/tmp/mclink-smoke MCLINK_DEV_OFFLINE_AUTH=1
-MCLINK_SMOKE=host ./gradlew :fabric:runSmoke &
-MCLINK_SMOKE=join ./gradlew :neoforge:runSmoke
+MCLINK_SMOKE=host ./gradlew :versions:1.21.1:fabric:runSmoke &
+MCLINK_SMOKE=join ./gradlew :versions:1.21.1:neoforge:runSmoke
 ```
 
 The host waits for the second player and the joiner checks that it is in the
@@ -186,10 +188,10 @@ only commands you trust under it. It is not a sandbox:
 ```sh
 export MCLINK_SMOKE_DIR=/tmp/mclink-smoke MCLINK_DEV_OFFLINE_AUTH=1
 MCLINK_SMOKE=host MCLINK_SMOKE_MODS=$(scripts/fetch-voice-mods.sh fabric) \
-  ./gradlew :fabric:runSmoke &
+  ./gradlew :versions:1.21.1:fabric:runSmoke &
 # In a second checkout:
 MCLINK_SMOKE=join MCLINK_SMOKE_MODS=$(scripts/fetch-voice-mods.sh neoforge) \
-  GRADLE_USER_HOME=$HOME/.gradle-netns scripts/netns-run.sh ./gradlew :neoforge:runSmoke
+  GRADLE_USER_HOME=$HOME/.gradle-netns scripts/netns-run.sh ./gradlew :versions:1.21.1:neoforge:runSmoke
 ```
 
 Now and then a Fabric run with another mod installed stops while the game is
@@ -208,8 +210,8 @@ must also connect on every visit, the one under the new code included:
 
 ```sh
 export MCLINK_SMOKE_DIR=$(mktemp -d) MCLINK_DEV_OFFLINE_AUTH=1
-MCLINK_SMOKE=rehost ./gradlew :fabric:runSmoke &
-MCLINK_SMOKE=rejoin ./gradlew :neoforge:runSmoke
+MCLINK_SMOKE=rehost ./gradlew :versions:1.21.1:fabric:runSmoke &
+MCLINK_SMOKE=rejoin ./gradlew :versions:1.21.1:neoforge:runSmoke
 ```
 
 The `controls` and `visitor` roles test host access controls live across two
@@ -219,8 +221,8 @@ the visitor with the inline **Kick** button:
 
 ```sh
 export MCLINK_SMOKE_DIR=$(mktemp -d) MCLINK_DEV_OFFLINE_AUTH=1
-MCLINK_SMOKE=controls ./gradlew :fabric:runSmoke &
-MCLINK_SMOKE=visitor ./gradlew :neoforge:runSmoke
+MCLINK_SMOKE=controls ./gradlew :versions:1.21.1:fabric:runSmoke &
+MCLINK_SMOKE=visitor ./gradlew :versions:1.21.1:neoforge:runSmoke
 ```
 
 The `restart` role checks that a code survives a restart of the game. Run it
@@ -233,7 +235,7 @@ invitation to `$MCLINK_SMOKE_DIR/invite.txt` and runs until a file named `stop`
 appears in that directory:
 
 ```sh
-MCLINK_SMOKE=serve MCLINK_SMOKE_DIR=/tmp/mclink-serve ./gradlew :fabric:runSmoke
+MCLINK_SMOKE=serve MCLINK_SMOKE_DIR=/tmp/mclink-serve ./gradlew :versions:1.21.1:fabric:runSmoke
 ```
 
 Every push to `main` and every pull request builds the helpers from source and
@@ -714,19 +716,19 @@ What happens at those limits, and what they do not cover:
 ### Local two-client development
 
 To test with one Minecraft account, launch only the host with the explicitly
-development-only offline-auth switch. Use `:neoforge:runClient` instead for
+development-only offline-auth switch. Use `:versions:1.21.1:neoforge:runClient` instead for
 NeoForge:
 
 ```sh
-MCLINK_DEV_OFFLINE_AUTH=1 ./gradlew :fabric:runClient
+MCLINK_DEV_OFFLINE_AUTH=1 ./gradlew :versions:1.21.1:fabric:runClient
 ```
 
 Launch the second client from another terminal with an isolated game directory
 and a different offline username:
 
 ```sh
-mkdir -p fabric/run-client2
-./gradlew :fabric:runClient --args='--gameDir ../run-client2 --username Client2'
+mkdir -p versions/1.21.1/fabric/run-client2
+./gradlew :versions:1.21.1:fabric:runClient --args='--gameDir ../run-client2 --username Client2'
 ```
 
 The switch is ignored outside a development environment and the server's

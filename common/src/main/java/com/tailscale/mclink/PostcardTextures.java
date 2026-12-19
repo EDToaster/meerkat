@@ -1,9 +1,9 @@
 package com.tailscale.mclink;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.tailscale.mclink.compat.McCompat;
+import com.tailscale.mclink.compat.McTextureId;
 import net.minecraft.client.renderer.texture.TextureManager;
-import net.minecraft.resources.ResourceLocation;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -13,13 +13,13 @@ import java.util.List;
 /** Owns just the visible page's textures. No files are opened while drawing a frame. */
 final class PostcardTextures implements AutoCloseable {
     private final TextureManager manager;
-    private final List<ResourceLocation> loaded = new ArrayList<>();
+    private final List<McTextureId> loaded = new ArrayList<>();
 
     PostcardTextures(TextureManager manager) {
         this.manager = manager;
     }
 
-    ResourceLocation load(SavedWorlds.Entry entry) {
+    McTextureId load(SavedWorlds.Entry entry) {
         return McLinkClient.savedWorlds().snapshots().read(WorldSnapshots.idFor(entry))
                 .map(this::upload).orElse(null);
     }
@@ -34,30 +34,24 @@ final class PostcardTextures implements AutoCloseable {
         return image;
     }
 
-    private ResourceLocation upload(byte[] png) {
-        NativeImage image = null;
-        DynamicTexture texture = null;
-        ResourceLocation location = null;
+    private McTextureId upload(byte[] png) {
+        McTextureId location = null;
         try {
-            image = decode(png);
-            // DynamicTexture takes ownership of the pixels and uploads them on construction.
-            texture = new DynamicTexture(image);
-            texture.setFilter(true, false);
-            location = manager.register("meerkat_postcard", texture);
+            NativeImage image = decode(png);
+            // The texture takes ownership of the pixels and uploads them on construction.
+            location = McCompat.registerDynamicTexture(manager, "meerkat_postcard", image);
             loaded.add(location);
             return location;
         } catch (IOException | RuntimeException | OutOfMemoryError e) {
-            // Release the last owner, then let the card draw its illustration instead.
-            if (location != null) manager.release(location);
-            else if (texture != null) texture.close();
-            else if (image != null) image.close();
+            // Release the texture if it was made, then let the card draw its illustration instead.
+            if (location != null) McCompat.releaseTexture(manager, location);
             return null;
         }
     }
 
     @Override
     public void close() {
-        loaded.forEach(manager::release);
+        loaded.forEach(texture -> McCompat.releaseTexture(manager, texture));
         loaded.clear();
     }
 }

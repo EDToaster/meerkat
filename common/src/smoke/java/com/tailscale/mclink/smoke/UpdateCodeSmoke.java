@@ -6,7 +6,8 @@ import com.tailscale.mclink.McLinkClient;
 import com.tailscale.mclink.SavedWorlds;
 import com.tailscale.mclink.SavedWorldsScreen;
 import com.tailscale.mclink.UpdateCodeScreen;
-import net.minecraft.Util;
+import com.tailscale.mclink.compat.McCompat;
+import com.tailscale.mclink.compat.McKeys;
 import net.minecraft.client.InputType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
@@ -14,7 +15,6 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.resources.language.I18n;
-import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -66,33 +66,33 @@ final class UpdateCodeSmoke {
         test.step("Update Code stands beside Rename and Forget once a world is selected", () -> {
             PermanentCodeSmoke.forgetAll();
             InviteSmoke.setClipboard(client, InviteSmoke.NOT_AN_INVITATION);
-            client.getToasts().clear();
+            SmokeCompat.clearToasts(client);
             // A hovered postcard's tooltip would cover its neighbors in the screenshot.
-            GLFW.glfwSetCursorPos(client.getWindow().getWindow(), 1, 1);
-            long now = Util.getEpochMillis();
+            SmokeCompat.parkCursor(client);
+            long now = McCompat.epochMillis();
             save(RECENT, InviteSmoke.REFUSED_BY_HELPER, now - Duration.ofMinutes(5).toMillis());
             save(CHOSEN, refused(1), now - Duration.ofHours(2).toMillis());
             save(UNVISITED, refused(2), 0);
             before[0] = stored(client, CHOSEN);
             check(before[0].id().matches("[0-9a-f]{32}"), "a saved world has an ID of 32 hexadecimal digits, not of "
                     + before[0].id().length() + " characters");
-            click(client.screen, text("mclink.join"));
-            click(client.screen, I18n.get("mclink.saved.open", 3));
+            click(McCompat.currentScreen(client), text("mclink.join"));
+            click(McCompat.currentScreen(client), I18n.get("mclink.saved.open", 3));
             SavedWorldsScreen screen = savedScreen(client);
-            check(!button(screen, text(UPDATE)).visible, "without a selected world there is no code to update");
+            check(!McCompat.isVisible(button(screen, text(UPDATE))), "without a selected world there is no code to update");
             check(screen.select(CHOSEN), "a postcard can be selected");
             for (String key : List.of(UPDATE, "mclink.saved.rename", "mclink.saved.forget")) {
-                check(button(screen, text(key)).visible && button(screen, text(key)).active, text(key) + " is offered for the selected world");
+                check(McCompat.isVisible(button(screen, text(key))) && button(screen, text(key)).active, text(key) + " is offered for the selected world");
             }
             check(!screen.offersUpdate(), "nothing has failed, so Update Code is one action among three");
             checkLayout(screen);
             checkNarrow(client, screen);
-            check(button(screen, text(UPDATE)).visible, "the world is still selected after a resize");
+            check(McCompat.isVisible(button(screen, text(UPDATE))), "the world is still selected after a resize");
             return true;
         });
         test.screenshot(client, "update-code-button");
         test.step("Update Code opens on an empty field and shows nothing of the code the world has", () -> {
-            click(client.screen, text(UPDATE));
+            click(McCompat.currentScreen(client), text(UPDATE));
             UpdateCodeScreen screen = updateScreen(client);
             check(field(screen).getValue().isEmpty(), "the field is not filled from a clipboard without an invitation");
             check(!button(screen, text(SAVE)).active && button(screen, text(CANCEL)).active, "only Cancel can be pressed");
@@ -155,7 +155,7 @@ final class UpdateCodeSmoke {
             // What another running game does to the list while this screen is open.
             save(LATECOMER, InviteSmoke.SAMPLE, 0);
             click(screen, text(SAVE));
-            check(client.screen == screen, "the screen stays open");
+            check(McCompat.currentScreen(client) == screen, "the screen stays open");
             String status = screen.status().getString();
             check(status.equals(text(TAKEN)), "the refusal reads \"" + text(TAKEN) + "\", not \"" + status + "\"");
             check(InviteSmoke.containsWrapped(InviteSmoke.drawnText(client), status), "the whole refusal is drawn");
@@ -178,7 +178,7 @@ final class UpdateCodeSmoke {
             check(button(screen, text(SAVE)).active, "the code is free again once the other world is forgotten");
             click(screen, text(CANCEL));
             SavedWorldsScreen saved = savedScreen(client);
-            check(saved.status().getString().isEmpty() && button(saved, text(UPDATE)).visible, "back on the selected world, with nothing to report");
+            check(saved.status().getString().isEmpty() && McCompat.isVisible(button(saved, text(UPDATE))), "back on the selected world, with nothing to report");
             check(stored(client, CHOSEN).equals(before[0]) && fresh(client).list().size() == 3, "the list is as it was");
             return true;
         });
@@ -186,14 +186,14 @@ final class UpdateCodeSmoke {
             for (String leftOver : List.of(refused(1), InviteSmoke.asPastedFromChat(InviteSmoke.REFUSED_BY_HELPER),
                     InviteSmoke.SAMPLE.substring(0, 70))) {
                 InviteSmoke.setClipboard(client, leftOver);
-                click(client.screen, text(UPDATE));
+                click(McCompat.currentScreen(client), text(UPDATE));
                 check(field(updateScreen(client)).getValue().isEmpty(),
                         "a clipboard of " + leftOver.length() + " characters that this world cannot be given stays out of the field");
-                check(!button(client.screen, text(SAVE)).active, "there is nothing to save");
-                click(client.screen, text(CANCEL));
+                check(!button(McCompat.currentScreen(client), text(SAVE)).active, "there is nothing to save");
+                click(McCompat.currentScreen(client), text(CANCEL));
             }
             InviteSmoke.setClipboard(client, InviteSmoke.asPastedFromChat(InviteSmoke.SAMPLE));
-            click(client.screen, text(UPDATE));
+            click(McCompat.currentScreen(client), text(UPDATE));
             UpdateCodeScreen screen = updateScreen(client);
             expectFeedback(client, screen, text("mclink.invite.prefilled"));
             check(button(screen, text(SAVE)).active, "Save Code is enabled for the prefilled code");
@@ -211,7 +211,7 @@ final class UpdateCodeSmoke {
                 // On a game that stalls for longer than a double-click takes, there is no early click to make.
                 boolean early = false;
                 for (int attempt = 0; attempt < 5 && !early; attempt++) {
-                    click(client.screen, text(UPDATE));
+                    click(McCompat.currentScreen(client), text(UPDATE));
                     UpdateCodeScreen screen = updateScreen(client);
                     check(button(screen, text(SAVE)).active, "the code on the clipboard is ready to be saved");
                     check(field(screen).isFocused() && screen.getFocused() == field(screen) && !button(screen, text(SAVE)).isFocused(),
@@ -222,10 +222,10 @@ final class UpdateCodeSmoke {
                     }
                     click(screen, text(SAVE));
                     early = true;
-                    check(client.screen == screen && screen.status().getString().isEmpty(),
+                    check(McCompat.currentScreen(client) == screen && screen.status().getString().isEmpty(),
                             "a click on Save Code that follows the one on Update Code at once is not taken");
                     check(stored(client, CHOSEN).equals(before[0]), "and the world still has the code it had");
-                    screen.resize(client, screen.width, screen.height);
+                    SmokeCompat.resize(client, screen, screen.width, screen.height);
                     check(field(screen).isFocused() && screen.getFocused() == field(screen), "the field keeps the focus when the window is resized");
                     expectFeedback(client, screen, text("mclink.invite.prefilled"));
                 }
@@ -238,7 +238,7 @@ final class UpdateCodeSmoke {
         test.screenshot(client, "update-code-prefilled");
         test.step("Save Code replaces the code in place and keeps the world's name, visit and ID", () -> {
             if (!updateScreen(client).takesClicks()) return false;
-            click(client.screen, text(SAVE));
+            click(McCompat.currentScreen(client), text(SAVE));
             SavedWorldsScreen screen = savedScreen(client);
             String status = screen.status().getString();
             String expected = I18n.get("mclink.update_code.updated", CHOSEN);
@@ -246,7 +246,7 @@ final class UpdateCodeSmoke {
             check(screen.names().equals(List.of(RECENT, CHOSEN, UNVISITED)), "every world kept its name and its place");
             expectReplaced(client, before[0], InviteSmoke.SAMPLE);
             check(fresh(client).find(refused(1)).isEmpty() && fresh(client).list().size() == 3, "the old code is gone and no world with it");
-            check(button(screen, text(UPDATE)).visible && button(screen, text(UPDATE)).active && !screen.offersUpdate(),
+            check(McCompat.isVisible(button(screen, text(UPDATE))) && button(screen, text(UPDATE)).active && !screen.offersUpdate(),
                     "the world is still selected, with nothing more to do");
             String drawn = InviteSmoke.drawnText(client);
             check(InviteSmoke.containsWrapped(drawn, status), "the whole confirmation is drawn");
@@ -259,11 +259,11 @@ final class UpdateCodeSmoke {
         test.screenshot(client, "update-code-saved");
 
         test.step("a recent world is joined with a code its host no longer accepts", () -> {
-            click(client.screen, text("mclink.saved.back"));
+            click(McCompat.currentScreen(client), text("mclink.saved.back"));
             JoinRemoteScreen screen = joinScreen(client);
             Button connect = button(screen, text("mclink.connect"));
             connectWidth[0] = connect.getWidth();
-            check(!screen.offersUpdate() && !button(screen, text(UPDATE)).visible, "nothing has failed, so there is no code to update");
+            check(!screen.offersUpdate() && !McCompat.isVisible(button(screen, text(UPDATE))), "nothing has failed, so there is no code to update");
             before[0] = stored(client, RECENT);
             click(screen, RECENT);
             check(InviteSmoke.REFUSED_BY_HELPER.equals(McLinkClient.state().joinedInvite()), "the helper got the recent world's code");
@@ -282,7 +282,7 @@ final class UpdateCodeSmoke {
         });
         test.screenshot(client, "join-update-code");
         test.step("Update Code on Connect asks for that world's code, and Cancel keeps the offer", () -> {
-            click(client.screen, text(UPDATE));
+            click(McCompat.currentScreen(client), text(UPDATE));
             UpdateCodeScreen screen = updateScreen(client);
             check(InviteSmoke.drawnText(client).contains(I18n.get("mclink.update_code.label", RECENT)), "the screen names the world that failed");
             check(field(screen).getValue().isEmpty() && !button(screen, text(SAVE_AND_JOIN)).active, "the button that saves will also join");
@@ -292,9 +292,9 @@ final class UpdateCodeSmoke {
             expectOffer(client, joinScreen(client), refusal.get());
             expectDoubleClickIgnored(client, before[0], refused(3));
             expectOffer(client, joinScreen(client), refusal.get());
-            click(client.screen, text(UPDATE));
+            click(McCompat.currentScreen(client), text(UPDATE));
             field(updateScreen(client)).setValue(refused(3));
-            check(button(client.screen, text(SAVE_AND_JOIN)).active, "Save and Join is enabled for a new code");
+            check(button(McCompat.currentScreen(client), text(SAVE_AND_JOIN)).active, "Save and Join is enabled for a new code");
             expectHidden(client, updateScreen(client), refused(3), false);
             return true;
         });
@@ -304,13 +304,13 @@ final class UpdateCodeSmoke {
             check(field(ask).isFocused() && ask.getFocused() == field(ask), "the field has the focus");
             // A key that was let go and pressed again, which is all the game can be given here:
             // one that is held down since before the screen opened is SubmitGuardTest's.
-            ask.keyReleased(GLFW.GLFW_KEY_ENTER, 0, 0);
-            check(ask.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0), "Enter is taken by the field");
+            ask.keyReleased(McKeys.ENTER, 0, 0);
+            check(SmokeCompat.keyPress(ask, McKeys.ENTER), "Enter is taken by the field");
             JoinRemoteScreen screen = joinScreen(client);
             check(refused(3).equals(McLinkClient.state().joinedInvite()), "the helper got the new code");
             String status = screen.status().getString();
             check(status.equals(I18n.get("mclink.saved.joining", RECENT)), "the screen says which world it is joining: \"" + status + "\"");
-            check(!screen.offersUpdate() && !button(screen, text(UPDATE)).visible && button(screen, text(CANCEL)).active,
+            check(!screen.offersUpdate() && !McCompat.isVisible(button(screen, text(UPDATE))) && button(screen, text(CANCEL)).active,
                     "the offer is gone and the join can be cancelled");
             expectReplaced(client, before[0], refused(3));
             return true;
@@ -321,7 +321,7 @@ final class UpdateCodeSmoke {
             expectOffer(client, screen, refusal.get());
             field(screen).setValue(InviteSmoke.SAMPLE);
             Button connect = button(screen, text("mclink.connect"));
-            check(screen.status().getString().isEmpty() && !screen.offersUpdate() && !button(screen, text(UPDATE)).visible,
+            check(screen.status().getString().isEmpty() && !screen.offersUpdate() && !McCompat.isVisible(button(screen, text(UPDATE))),
                     "the refusal and its offer are gone");
             check(connect.active && connect.getWidth() == connectWidth[0], "Connect has its whole row again");
             checkLayout(screen);
@@ -331,7 +331,7 @@ final class UpdateCodeSmoke {
             return true;
         });
         test.step("a refusal is not left behind for a world that is given another code on the saved worlds screen", () -> {
-            if (client.screen instanceof JoinRemoteScreen screen) {
+            if (McCompat.currentScreen(client) instanceof JoinRemoteScreen screen) {
                 if (stillJoining(screen.status().getString(), RECENT)) return false;
                 expectOffer(client, screen, refusal.get());
                 click(screen, I18n.get("mclink.saved.open", 3));
@@ -340,19 +340,19 @@ final class UpdateCodeSmoke {
                         "the saved worlds screen was opened anew and reports no failure of its own");
                 click(saved, text(UPDATE));
                 field(updateScreen(client)).setValue(refused(4));
-                check(button(client.screen, text(SAVE)).active, "the code is only saved from here");
+                check(button(McCompat.currentScreen(client), text(SAVE)).active, "the code is only saved from here");
             }
             if (!updateScreen(client).takesClicks()) return false;
-            click(client.screen, text(SAVE));
+            click(McCompat.currentScreen(client), text(SAVE));
             String status = savedScreen(client).status().getString();
             check(status.equals(I18n.get("mclink.update_code.updated", RECENT)), "the code was saved: \"" + status + "\"");
             expectReplaced(client, before[0], refused(4));
-            click(client.screen, text("mclink.saved.back"));
+            click(McCompat.currentScreen(client), text("mclink.saved.back"));
             JoinRemoteScreen screen = joinScreen(client);
             Button connect = button(screen, text("mclink.connect"));
             check(screen.status().getString().isEmpty(), "the refusal was about a code the world no longer has, and is gone: \""
                     + screen.status().getString() + "\"");
-            check(!screen.offersUpdate() && !button(screen, text(UPDATE)).visible, "and so is the offer to update it");
+            check(!screen.offersUpdate() && !McCompat.isVisible(button(screen, text(UPDATE))), "and so is the offer to update it");
             check(connect.getWidth() == connectWidth[0], "Connect has its whole row again");
             check(!InviteSmoke.containsWrapped(InviteSmoke.drawnText(client), refusal.get()), "nothing of the refusal is drawn");
             checkLayout(screen);
@@ -362,7 +362,7 @@ final class UpdateCodeSmoke {
         test.step("Back returns to Multiplayer", () -> {
             JoinRemoteScreen screen = joinScreen(client);
             click(screen, text("mclink.join.back"));
-            check(client.screen instanceof JoinMultiplayerScreen, "Back returns to Multiplayer");
+            check(McCompat.currentScreen(client) instanceof JoinMultiplayerScreen, "Back returns to Multiplayer");
             PermanentCodeSmoke.forgetAll();
             return true;
         });
@@ -389,18 +389,18 @@ final class UpdateCodeSmoke {
             UpdateCodeScreen ask = updateScreen(client);
             check(field(ask).getValue().isEmpty() && !button(ask, text(SAVE_AND_JOIN)).active, "the button that saves will also join");
             click(ask, text(CANCEL));
-            check(client.screen == screen, "Cancel returns to the saved worlds");
+            check(McCompat.currentScreen(client) == screen, "Cancel returns to the saved worlds");
             expectOffer(screen, offline.get());
             click(screen, text(UPDATE));
             field(updateScreen(client)).setValue(InviteSmoke.REFUSED_BY_HELPER);
-            check(button(client.screen, text(SAVE_AND_JOIN)).active, "Save and Join is enabled for a new code");
-            checkLayout(client.screen);
+            check(button(McCompat.currentScreen(client), text(SAVE_AND_JOIN)).active, "Save and Join is enabled for a new code");
+            checkLayout(McCompat.currentScreen(client));
             return true;
         });
         test.screenshot(client, "update-code-recovery");
         test.step("Save and Join replaces the code in place and joins the world with it", () -> {
             if (!updateScreen(client).takesClicks()) return false;
-            click(client.screen, text(SAVE_AND_JOIN));
+            click(McCompat.currentScreen(client), text(SAVE_AND_JOIN));
             SavedWorldsScreen screen = savedScreen(client);
             check(InviteSmoke.REFUSED_BY_HELPER.equals(McLinkClient.state().joinedInvite()), "the helper got the new code");
             String status = screen.status().getString();
@@ -423,12 +423,12 @@ final class UpdateCodeSmoke {
             SavedWorlds.Entry shown = stored(client, world);
             replace(client, shown, refused(5));
             // This game learns of it when it next reads the list, as it does on returning to the screen.
-            screen.resize(client, screen.width, screen.height);
+            SmokeCompat.resize(client, screen, screen.width, screen.height);
             check(screen.status().getString().isEmpty(), "the refusal was about a code the world no longer has, and is gone: \""
                     + screen.status().getString() + "\"");
-            check(!screen.offersUpdate() && button(screen, text(UPDATE)).visible, "the world is still selected, and Update Code is one action among three");
+            check(!screen.offersUpdate() && McCompat.isVisible(button(screen, text(UPDATE))), "the world is still selected, and Update Code is one action among three");
             replace(client, stored(client, world), shown.invite());
-            screen.resize(client, screen.width, screen.height);
+            SmokeCompat.resize(client, screen, screen.width, screen.height);
             check(screen.status().getString().isEmpty() && !screen.offersUpdate(), "the report does not return with the code");
             check(stored(client, world).equals(shown) && screen.names().equals(List.of(world)), "the world is as it was");
             checkLayout(screen);
@@ -450,18 +450,18 @@ final class UpdateCodeSmoke {
     }
 
     private static SavedWorldsScreen savedScreen(Minecraft client) {
-        check(client.screen instanceof SavedWorldsScreen, "the saved worlds screen is open");
-        return (SavedWorldsScreen) client.screen;
+        check(McCompat.currentScreen(client) instanceof SavedWorldsScreen, "the saved worlds screen is open");
+        return (SavedWorldsScreen) McCompat.currentScreen(client);
     }
 
     private static UpdateCodeScreen updateScreen(Minecraft client) {
-        check(client.screen instanceof UpdateCodeScreen, "the Update Code screen is open");
-        return (UpdateCodeScreen) client.screen;
+        check(McCompat.currentScreen(client) instanceof UpdateCodeScreen, "the Update Code screen is open");
+        return (UpdateCodeScreen) McCompat.currentScreen(client);
     }
 
     private static JoinRemoteScreen joinScreen(Minecraft client) {
-        check(client.screen instanceof JoinRemoteScreen, "the join screen is open");
-        return (JoinRemoteScreen) client.screen;
+        check(McCompat.currentScreen(client) instanceof JoinRemoteScreen, "the join screen is open");
+        return (JoinRemoteScreen) McCompat.currentScreen(client);
     }
 
     private static EditBox field(Screen screen) {
@@ -503,12 +503,12 @@ final class UpdateCodeSmoke {
     private static void expectDoubleClickIgnored(Minecraft client, SavedWorlds.Entry before, String code) {
         InviteSmoke.setClipboard(client, code);
         try {
-            Button update = button(client.screen, text(UPDATE));
+            Button update = button(McCompat.currentScreen(client), text(UPDATE));
             int left = update.getX();
             int top = update.getY();
-            int right = update.getRight();
-            int bottom = update.getBottom();
-            click(client.screen, text(UPDATE));
+            int right = McCompat.right(update);
+            int bottom = McCompat.bottom(update);
+            click(McCompat.currentScreen(client), text(UPDATE));
             UpdateCodeScreen screen = updateScreen(client);
             check(field(screen).getValue().equals(code) && button(screen, text(SAVE_AND_JOIN)).active,
                     "the code on the clipboard is ready to be saved and joined");
@@ -519,9 +519,9 @@ final class UpdateCodeSmoke {
             for (int y = top; y < bottom; y++) {
                 for (int x = left; x < right && !screen.takesClicks(); x++) {
                     if (cancel.isMouseOver(x, y)) continue;
-                    screen.mouseClicked(x, y, 0);
-                    screen.mouseReleased(x, y, 0);
-                    check(client.screen == screen, "a second click at " + x + ", " + y + " leaves the screen open");
+                    SmokeCompat.mouseClick(screen, x, y, 0);
+                    SmokeCompat.mouseRelease(screen, x, y, 0);
+                    check(McCompat.currentScreen(client) == screen, "a second click at " + x + ", " + y + " leaves the screen open");
                 }
             }
             check(McLinkClient.state().joinedInvite() == null && stored(client, before.name()).equals(before),
@@ -549,18 +549,18 @@ final class UpdateCodeSmoke {
 
     /** Everything the narrator can be given on the open screen: its own summary and each widget. */
     private static String spoken(Minecraft client) {
-        return client.screen.getNarrationMessage().getString() + '\n' + InviteSmoke.narration(client);
+        return McCompat.currentScreen(client).getNarrationMessage().getString() + '\n' + InviteSmoke.narration(client);
     }
 
     /** Builds the screen for Minecraft's narrowest window, checks its buttons there too, and puts it back. */
     private static void checkNarrow(Minecraft client, Screen screen) {
         int width = screen.width;
         int height = screen.height;
-        screen.resize(client, 320, 240);
+        SmokeCompat.resize(client, screen, 320, 240);
         try {
             checkLayout(screen);
         } finally {
-            screen.resize(client, width, height);
+            SmokeCompat.resize(client, screen, width, height);
         }
     }
 
@@ -570,7 +570,7 @@ final class UpdateCodeSmoke {
         check(shown.equals(message), "the feedback reads \"" + message + "\", not \"" + shown + "\"");
         check(!shown.isBlank() && !shown.contains("mclink."), "the feedback is translated text: " + shown);
         check(screen.status().getString().isEmpty(), "nothing is left of an earlier refusal");
-        int top = field(screen).getBottom();
+        int top = McCompat.bottom(field(screen));
         int bottom = button(screen, text(CANCEL)).getY();
         check(InviteSmoke.containsWrapped(InviteSmoke.drawnText(client, top, bottom), shown),
                 "\"" + shown + "\" fits between the field and the buttons");
@@ -582,8 +582,8 @@ final class UpdateCodeSmoke {
         expectFeedback(client, screen, message);
         Button save = button(screen, text(SAVE));
         check(!save.active, "Save Code is disabled for the " + field(screen).getValue().length() + " characters in the field");
-        screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
-        check(client.screen == screen && screen.status().getString().isEmpty(), "Enter saves nothing either");
+        SmokeCompat.keyPress(screen, McKeys.ENTER);
+        check(McCompat.currentScreen(client) == screen && screen.status().getString().isEmpty(), "Enter saves nothing either");
     }
 
     /**
@@ -630,8 +630,8 @@ final class UpdateCodeSmoke {
         check(screen.offersUpdate(), "Update Code is offered for the world that could not be joined");
         Button update = button(screen, text(UPDATE));
         Button connect = button(screen, text("mclink.connect"));
-        check(update.visible && update.active, "Update Code can be pressed");
-        check(update.getY() == connect.getY() && update.getRight() < connect.getX(), "Update Code stands beside Connect");
+        check(McCompat.isVisible(update) && update.active, "Update Code can be pressed");
+        check(update.getY() == connect.getY() && McCompat.right(update) < connect.getX(), "Update Code stands beside Connect");
         InviteSmoke.checkJoinStatus(client, screen.status());
         checkLayout(screen);
     }
@@ -642,6 +642,6 @@ final class UpdateCodeSmoke {
         check(status.equals(failure), "the status is \"" + failure + "\" (it is \"" + status + "\")");
         check(screen.offersUpdate(), "Update Code is offered for the world that could not be joined");
         Button update = button(screen, text(UPDATE));
-        check(update.visible && update.active, "Update Code can be pressed");
+        check(McCompat.isVisible(update) && update.active, "Update Code can be pressed");
     }
 }
