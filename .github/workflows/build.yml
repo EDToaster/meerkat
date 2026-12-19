@@ -326,6 +326,7 @@ jobs:
       # Only bundle the host platform's native library in the smoke JAR to avoid compressing
       # and remapping 5 foreign binaries that cannot run here; build/verifyJar tests all 6.
       - run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon -PmcVersion=1.21.1 :versions:1.21.1:${{ matrix.loader }}:runSmoke -PmclinkSmokeHostNativeOnly=true
+        env:
           LIBGL_ALWAYS_SOFTWARE: 1
           MCLINK_SMOKE: ${{ matrix.role }}
 
