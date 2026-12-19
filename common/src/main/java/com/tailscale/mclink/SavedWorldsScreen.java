@@ -20,6 +20,8 @@ public final class SavedWorldsScreen extends Screen {
     private static final int PADDING = 14;
     private static final int GAP = 7;
     private static final int PAGER_WIDTH = 84;
+    private static final int ACTION_GAP = 4;
+    private static final int UPDATE_WIDTH = 72;
 
     private final Screen parent;
     private final SavedWorlds worlds = McLinkClient.savedWorlds();
@@ -29,6 +31,7 @@ public final class SavedWorldsScreen extends Screen {
     private int page;
     private Button previous;
     private Button next;
+    private GuideButton update;
     private Button rename;
     private Button forget;
     private int left;
@@ -38,6 +41,12 @@ public final class SavedWorldsScreen extends Screen {
     private Component status = Component.empty();
     private List<FormattedCharSequence> lines = List.of();
     private boolean joining;
+    /** Whether the status is good news, which is drawn like progress and not like a failure. */
+    private boolean confirmed;
+    /** The world that the status reports a failed join of, as it was then; or null. */
+    private SavedWorlds.Entry failed;
+    /** Whether a new code may put that failure right. */
+    private boolean fixable;
     private boolean reportedSetAside;
 
     public SavedWorldsScreen(Screen parent) {
@@ -48,18 +57,23 @@ public final class SavedWorldsScreen extends Screen {
     @Override
     protected void init() {
         entries = worlds.list();
+        // A failed join was reported for the name and the code the world had. If it has others
+        // by now, or is gone, the report and what it offered are about a world that is no more.
+        if (failed != null && !UpdateCode.stillFailed(failed, entries)) {
+            report(Component.empty());
+        }
         // A rename or a visit can change the order. Follow the same world across pages.
+        // The ID stays when the world's code is replaced, which its invitation does not.
         if (selected != null) {
-            String invite = selected.invite();
-            selected = entries.stream().filter(e -> e.invite().equals(invite)).findFirst().orElse(null);
+            selected = entry(selected.id());
         }
         page = selected == null ? Math.min(page, lastPage()) : entries.indexOf(selected) / PER_PAGE;
         if (worlds.isDamaged()) {
-            status = describe(new SavedWorlds.RefusedException(SavedWorlds.Refusal.DAMAGED_FILE));
+            report(describe(new SavedWorlds.RefusedException(SavedWorlds.Refusal.DAMAGED_FILE)));
         } else if (!reportedSetAside) {
             reportedSetAside = true;
-            worlds.setAsideFile().ifPresent(file -> status =
-                    Component.translatable("mclink.saved.unreadable", file.getFileName().toString()));
+            worlds.setAsideFile().ifPresent(file -> report(
+                    Component.translatable("mclink.saved.unreadable", file.getFileName().toString())));
         }
 
         int panelHeight = Math.min(242, height - 16);
@@ -83,13 +97,29 @@ public final class SavedWorldsScreen extends Screen {
         next = addRenderableWidget(FieldGuide.button(Component.translatable("mclink.saved.next"),
                 b -> turn(1), right - 20, top + 11, 20, 20, FieldGuide.Tone.SECONDARY));
         next.setTooltip(Tooltip.create(Component.translatable("mclink.saved.next_hint")));
+        // Three actions share the footer with Back. The two short ones give way on a narrow page.
+        int small = Math.min(59, (contentWidth - 96 - UPDATE_WIDTH - 3 * ACTION_GAP) / 2);
+        int actions = UPDATE_WIDTH + 2 * small + 2 * ACTION_GAP;
+        update = addRenderableWidget(new GuideButton(Component.translatable("mclink.update_code"),
+                b -> updateSelected(), right - actions, footer, UPDATE_WIDTH, 20, FieldGuide.Tone.SECONDARY));
         rename = addRenderableWidget(FieldGuide.button(Component.translatable("mclink.saved.rename"),
-                b -> renameSelected(), right - 123, footer, 59, 20, FieldGuide.Tone.SECONDARY));
+                b -> renameSelected(), right - 2 * small - ACTION_GAP, footer, small, 20, FieldGuide.Tone.SECONDARY));
         forget = addRenderableWidget(FieldGuide.button(Component.translatable("mclink.saved.forget"),
-                b -> forgetSelected(), right - 59, footer, 59, 20, FieldGuide.Tone.DANGER));
-        addRenderableWidget(FieldGuide.button(Component.translatable("mclink.saved.back"),
-                b -> onClose(), left, footer, 110, 20, FieldGuide.Tone.LINK));
+                b -> forgetSelected(), right - small, footer, small, 20, FieldGuide.Tone.DANGER));
+        addRenderableWidget(FieldGuide.button(Component.translatable("mclink.saved.back"), b -> onClose(),
+                left, footer, Math.min(110, contentWidth - actions - ACTION_GAP), 20, FieldGuide.Tone.LINK));
         displayPage();
+    }
+
+    private SavedWorlds.Entry entry(String id) {
+        return entries.stream().filter(e -> e.id().equals(id)).findFirst().orElse(null);
+    }
+
+    /** Replaces the status. What it said about the last join, and what that offered, goes with it. */
+    private void report(Component message) {
+        status = message;
+        confirmed = false;
+        failed = null;
     }
 
     private int lastPage() {
@@ -109,7 +139,7 @@ public final class SavedWorldsScreen extends Screen {
         if (joining || target == page || target < 0 || target > lastPage()) return false;
         page = target;
         selected = null;
-        status = Component.empty();
+        report(Component.empty());
         displayPage();
         return true;
     }
@@ -151,7 +181,7 @@ public final class SavedWorldsScreen extends Screen {
 
     private void selectEntry(SavedWorlds.Entry entry) {
         if (joining) return;
-        if (entry != selected) status = Component.empty();
+        if (entry != selected) report(Component.empty());
         selected = entry;
         updateActions();
     }
@@ -159,6 +189,14 @@ public final class SavedWorldsScreen extends Screen {
     /** The message below the cards: progress, or why the last action failed. */
     public Component status() {
         return status;
+    }
+
+    /**
+     * Whether Update Code is the action to take next: the selected world could not be joined,
+     * for a reason that a new code from its host may put right.
+     */
+    public boolean offersUpdate() {
+        return selected != null && !joining && failed != null && fixable && selected.id().equals(failed.id());
     }
 
     @Override
@@ -195,7 +233,7 @@ public final class SavedWorldsScreen extends Screen {
         int y = footer - 12 - lines.size() * 10;
         if (entries.isEmpty()) drawEmpty(graphics, (top + 41 + y) / 2);
         for (FormattedCharSequence line : lines) {
-            graphics.drawString(font, line, left, y, joining ? FieldGuide.GREEN : FieldGuide.RED, false);
+            graphics.drawString(font, line, left, y, joining || confirmed ? FieldGuide.GREEN : FieldGuide.RED, false);
             y += 10;
         }
     }
@@ -214,22 +252,47 @@ public final class SavedWorldsScreen extends Screen {
 
     private void join(SavedWorlds.Entry entry) {
         if (entry == null || joining) return;
-        selected = entry;
+        // The world is joined with the code it is given here. It is selected as the list has it.
+        selected = entry(entry.id());
         joining = true;
-        status = Component.translatable("mclink.saved.joining", entry.name());
+        report(Component.translatable("mclink.saved.joining", entry.name()));
         updateActions();
         McLinkClient.state().join(minecraft, this, entry.invite()).whenComplete((ignored, error) -> minecraft.execute(() -> {
             joining = false;
-            status = error == null ? Component.empty() : describe(error, entry.name());
+            report(error == null ? Component.empty() : describe(error, entry.name()));
+            if (error != null) {
+                failed = entry;
+                fixable = UpdateCode.mayHelp(error);
+            }
             updateActions();
         }));
     }
 
     private void renameSelected() {
         if (selected != null && !joining) {
-            status = Component.empty();
+            report(Component.empty());
             minecraft.setScreen(SavedWorldNameScreen.rename(this, selected));
         }
+    }
+
+    /**
+     * Opens the screen that takes a new code for the selected world. After a join that a new
+     * code may put right, saving it joins the world at once; otherwise it is only saved. A
+     * failure stays on this screen meanwhile, for a player who comes back without a new code.
+     */
+    private void updateSelected() {
+        if (selected == null || joining) return;
+        // Joined with the entry that was stored, not with what the list holds for it a moment
+        // later, which another running game may have changed.
+        minecraft.setScreen(offersUpdate() ? UpdateCodeScreen.andJoin(this, selected, this::join)
+                : new UpdateCodeScreen(this, selected, this::updated));
+    }
+
+    /** Called once this screen is open again and has read the list, so the world is still the selected one. */
+    private void updated(SavedWorlds.Entry entry) {
+        report(Component.translatable("mclink.update_code.updated", entry.name()));
+        confirmed = true;
+        updateActions();
     }
 
     private void forgetSelected() {
@@ -238,10 +301,11 @@ public final class SavedWorldsScreen extends Screen {
         minecraft.setScreen(new ConfirmScreen(confirmed -> {
             if (confirmed) {
                 try {
-                    worlds.forget(entry.invite());
-                    status = Component.empty();
+                    // By ID: the code it had may be another world's by now.
+                    worlds.forgetById(entry.id());
+                    report(Component.empty());
                 } catch (IOException e) {
-                    status = describe(e);
+                    report(describe(e));
                 }
             }
             minecraft.setScreen(this);
@@ -254,8 +318,11 @@ public final class SavedWorldsScreen extends Screen {
         previous.visible = next.visible = lastPage() > 0;
         previous.active = page > 0 && !joining;
         next.active = page < lastPage() && !joining;
-        rename.visible = forget.visible = selected != null;
-        rename.active = forget.active = selected != null && !joining;
+        update.visible = rename.visible = forget.visible = selected != null;
+        update.active = rename.active = forget.active = selected != null && !joining;
+        update.setTone(offersUpdate() ? FieldGuide.Tone.PRIMARY : FieldGuide.Tone.SECONDARY);
+        update.setTooltip(selected == null ? null
+                : Tooltip.create(Component.translatable("mclink.update_code.tooltip", selected.name())));
         lines = status.getString().isEmpty() ? List.of() : font.split(status, contentWidth);
         int bottom = footer - 14 - (lines.isEmpty() ? 0 : lines.size() * 10 + 5);
         for (WorldPostcard card : cards) card.layout(bottom, selected, joining);
@@ -267,6 +334,7 @@ public final class SavedWorldsScreen extends Screen {
             return switch (refused.reason()) {
                 case LIST_FULL -> Component.translatable("mclink.saved.list_full", SavedWorlds.MAX_WORLDS);
                 case INVITE_TOO_LONG -> Component.translatable("mclink.saved.invite_too_long");
+                case DUPLICATE_INVITE -> Component.translatable("mclink.saved.duplicate_invite");
                 case DAMAGED_FILE -> Component.translatable("mclink.saved.damaged");
             };
         }

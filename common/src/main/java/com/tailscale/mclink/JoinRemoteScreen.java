@@ -3,6 +3,7 @@ package com.tailscale.mclink;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -21,7 +22,7 @@ public final class JoinRemoteScreen extends Screen {
      * Draws the field's text with all but its first characters masked. The end of a code gives
      * the session secret away, and that is the part a text field scrolls to after a paste.
      */
-    private static final BiFunction<String, Integer, FormattedCharSequence> MASK =
+    static final BiFunction<String, Integer, FormattedCharSequence> MASK =
             (text, start) -> FormattedCharSequence.forward(InviteCode.masked(text, start), Style.EMPTY);
 
     private final Screen parent;
@@ -29,6 +30,7 @@ public final class JoinRemoteScreen extends Screen {
     private JoinPage page;
     private EditBox invite;
     private Button connect;
+    private Button update;
     private Button paste;
     private Button saved;
     private Button back;
@@ -38,6 +40,10 @@ public final class JoinRemoteScreen extends Screen {
     private boolean opened;
     private boolean connecting;
     private Component status = Component.empty();
+    /** The recent world that the status reports a failed join of, as it was then; or null. */
+    private SavedWorlds.Entry failed;
+    /** Whether a new code may put that failure right. */
+    private boolean fixable;
 
     public JoinRemoteScreen(Screen parent) {
         super(Component.translatable("mclink.join"));
@@ -61,6 +67,8 @@ public final class JoinRemoteScreen extends Screen {
         invite.setFormatter(MASK);
         invite.setResponder(this::entered);
         addRenderableWidget(invite);
+        update = addRenderableWidget(button(Component.translatable("mclink.update_code"), b -> updateFailed(),
+                page.formX(), page.connectY(), 72, 20, Tone.PRIMARY));
         connect = addRenderableWidget(button(Component.translatable("mclink.connect"), b -> begin(),
                 page.formX(), page.connectY(), page.formWidth(), 20, Tone.PRIMARY));
         paste = addRenderableWidget(button(Component.translatable("mclink.paste_connect"), b -> pasteAndConnect(),
@@ -68,13 +76,19 @@ public final class JoinRemoteScreen extends Screen {
         back = addRenderableWidget(button(Component.translatable("mclink.join.back"), b -> onClose(),
                 page.x(), page.footerY(), page.railWidth(), 20, Tone.LINK));
         List<SavedWorlds.Entry> worlds = McLinkClient.savedWorlds().list();
+        // The failure was about the name and the code the world had. On the saved worlds screen
+        // it may have been given others meanwhile, or forgotten, and then there is nothing to say.
+        if (failed != null && !UpdateCode.stillFailed(failed, worlds)) {
+            status = Component.empty();
+            failed = null;
+        }
         saved = addRenderableWidget(button(Component.translatable("mclink.saved.open", worlds.size()),
                 b -> minecraft.setScreen(new SavedWorldsScreen(this)), page.x(), page.top(), page.railWidth(), 20, Tone.LINK));
         recent.clear();
         for (SavedWorlds.Entry world : worlds) {
             if (recent.size() == 2 || world.lastJoined() <= 0) break;
             recent.add(addRenderableWidget(page.recent(font, world.name(), recent.size(),
-                    b -> join(world.invite(), world.name()))));
+                    b -> join(world.invite(), world))));
         }
         setInitialFocus(invite);
         invite.setValue(text);
@@ -111,7 +125,37 @@ public final class JoinRemoteScreen extends Screen {
         // What the last attempt reported was about other text. A resize sets the same text
         // again and keeps the report.
         if (changed && !connecting) {
-            status = Component.empty();
+            clearStatus();
+        }
+    }
+
+    private void clearStatus() {
+        status = Component.empty();
+        failed = null;
+        offerUpdate();
+    }
+
+    /**
+     * Update Code stands beside Connect, right below the failure it answers, for as long as
+     * that failure is shown. Connect gives it room and still submits the code in the field.
+     */
+    private void offerUpdate() {
+        update.visible = failed != null && fixable && !connecting;
+        int taken = update.visible ? update.getWidth() + 4 : 0;
+        connect.setX(page.formX() + taken);
+        connect.setWidth(page.formWidth() - taken);
+        if (failed != null) {
+            update.setTooltip(Tooltip.create(Component.translatable("mclink.update_code.tooltip", failed.name())));
+        }
+    }
+
+    /** Whether Update Code is offered for a recent world that could not be joined. */
+    public boolean offersUpdate() { return update.visible; }
+
+    /** Saving a new code for the world joins it at once, from this screen and under its name. */
+    private void updateFailed() {
+        if (update.visible) {
+            minecraft.setScreen(UpdateCodeScreen.andJoin(this, failed, updated -> join(updated.invite(), updated)));
         }
     }
 
@@ -144,7 +188,7 @@ public final class JoinRemoteScreen extends Screen {
     }
 
     private void pasteAndConnect() {
-        status = Component.empty();
+        clearStatus();
         InviteCode.Check found = InviteCode.check(minecraft.keyboardHandler.getClipboard());
         if (!found.valid()) {
             feedback = InviteFeedback.clipboardRejected(found);
@@ -163,6 +207,7 @@ public final class JoinRemoteScreen extends Screen {
         for (Button row : recent) row.active = !value;
         back.setMessage(value ? CommonComponents.GUI_CANCEL : Component.translatable("mclink.join.back"));
         connect.active = checked.valid() && !value;
+        offerUpdate();
     }
 
     private void begin() {
@@ -170,17 +215,20 @@ public final class JoinRemoteScreen extends Screen {
     }
 
     /** A recent world uses its own code without putting that code into the editable field. */
-    private void join(String invitation, String worldName) {
+    private void join(String invitation, SavedWorlds.Entry world) {
         if (connecting) return;
+        failed = null;
         setConnecting(true);
         feedback = InviteFeedback.none();
-        status = worldName == null ? Component.translatable("mclink.starting")
-                : Component.translatable("mclink.saved.joining", worldName);
+        status = world == null ? Component.translatable("mclink.starting")
+                : Component.translatable("mclink.saved.joining", world.name());
         McLinkClient.state().join(minecraft, parent, invitation).whenComplete((ignored, error) -> {
             if (error != null) {
                 minecraft.execute(() -> {
-                    status = worldName == null ? Notices.failure(error).orElse(Component.empty())
-                            : SavedWorldsScreen.describe(error, worldName);
+                    status = world == null ? Notices.failure(error).orElse(Component.empty())
+                            : SavedWorldsScreen.describe(error, world.name());
+                    failed = world;
+                    fixable = UpdateCode.mayHelp(error);
                     setConnecting(false);
                 });
             }

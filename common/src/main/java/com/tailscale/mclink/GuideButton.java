@@ -11,10 +11,15 @@ import static com.tailscale.mclink.FieldGuide.*;
 
 /** Only the paint changes: vanilla retains its focus, sound, input and narration behavior. */
 class GuideButton extends Button {
-    private final Tone tone;
+    private Tone tone;
 
     GuideButton(Component label, OnPress press, int x, int y, int w, int h, Tone tone) {
         super(x, y, w, h, label, press, DEFAULT_NARRATION);
+        this.tone = tone;
+    }
+
+    /** Repaints the button, for an action that becomes the one to take next. */
+    void setTone(Tone tone) {
         this.tone = tone;
     }
 

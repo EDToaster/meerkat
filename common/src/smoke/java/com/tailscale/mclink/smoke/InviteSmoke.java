@@ -52,11 +52,11 @@ final class InviteSmoke {
 
     private InviteSmoke() {}
 
-    private static String base64(byte[] bytes) {
+    static String base64(byte[] bytes) {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    private static String legacy(String address) {
+    static String legacy(String address) {
         return InviteCode.LEGACY_PREFIX + base64(("{\"version\":1,\"tailcat\":\"" + address + "\"}").getBytes(StandardCharsets.US_ASCII));
     }
 

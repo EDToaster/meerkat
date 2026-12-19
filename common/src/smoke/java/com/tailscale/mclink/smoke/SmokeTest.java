@@ -210,6 +210,7 @@ public final class SmokeTest {
                 });
                 step("an oversized clipboard is refused", () -> InviteSmoke.refusesAnOversizedClipboard(client));
                 FieldGuideSmoke.plan(this, client);
+                UpdateCodeSmoke.plan(this, client);
                 planShare(client);
                 long[] helper = {0};
                 step("reopening the share screen keeps the session", () -> {

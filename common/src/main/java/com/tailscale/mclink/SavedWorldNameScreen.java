@@ -17,6 +17,8 @@ public final class SavedWorldNameScreen extends Screen {
     private static final int PAD = 16;
     private static final int CONTENT_HEIGHT = 118;
     private final Screen parent;
+    /** The ID of the saved world to rename, or null to save the world behind {@link #invite}. */
+    private final String id;
     private final String invite;
     private final String initialName;
     private EditBox name;
@@ -26,22 +28,26 @@ public final class SavedWorldNameScreen extends Screen {
     private int contentWidth;
     private Component status = Component.empty();
 
-    private SavedWorldNameScreen(Component title, Screen parent, String invite, String initialName) {
+    private SavedWorldNameScreen(Component title, Screen parent, String id, String invite, String initialName) {
         super(title);
         this.parent = parent;
+        this.id = id;
         this.invite = invite;
         this.initialName = initialName;
     }
 
     /** Saves the world behind {@code invite}, suggesting {@code suggestedName}. */
     public static SavedWorldNameScreen save(Screen parent, String invite, String suggestedName) {
-        return new SavedWorldNameScreen(Component.translatable("mclink.saved.save.title"), parent, invite, suggestedName);
+        return new SavedWorldNameScreen(Component.translatable("mclink.saved.save.title"), parent, null, invite, suggestedName);
     }
 
-    /** Renames a world that is already saved. */
+    /**
+     * Renames a world that is already saved. It is found again by its ID, so that a world
+     * which was forgotten or given another code meanwhile is not saved anew under its old code.
+     */
     public static SavedWorldNameScreen rename(Screen parent, SavedWorlds.Entry entry) {
         return new SavedWorldNameScreen(Component.translatable("mclink.saved.rename.title"), parent,
-                entry.invite(), entry.name());
+                entry.id(), null, entry.name());
     }
 
     @Override
@@ -70,7 +76,12 @@ public final class SavedWorldNameScreen extends Screen {
             return;
         }
         try {
-            McLinkClient.savedWorlds().save(name.getValue(), invite, Util.getEpochMillis());
+            if (id == null) {
+                McLinkClient.savedWorlds().save(name.getValue(), invite, Util.getEpochMillis());
+            } else if (McLinkClient.savedWorlds().renameById(id, name.getValue()).isEmpty()) {
+                status = Component.translatable("mclink.saved.rename.missing");
+                return;
+            }
             onClose();
         } catch (IOException e) {
             status = SavedWorldsScreen.describe(e);

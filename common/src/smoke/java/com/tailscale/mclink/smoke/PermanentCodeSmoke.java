@@ -475,6 +475,7 @@ final class PermanentCodeSmoke {
         test.screenshot(client, "saved-one");
         planJoinSelected();
         planHostOffline(() -> hosted, "saved-host-offline");
+        UpdateCodeSmoke.planRecovery(test, client, hosted);
 
         test.step("Rename opens the name screen", () -> {
             click(client.screen, text("mclink.saved.rename"));
@@ -1074,6 +1075,8 @@ final class PermanentCodeSmoke {
             check(InviteSmoke.containsWrapped(InviteSmoke.drawnText(client, top, bottom), expected),
                     "the entire message fits between the postcard and the footer");
             check(button(client.screen, text("mclink.saved.join")).active, "Join can be tried again");
+            // The host may have reset the code, so the way to put in a new one is pointed out.
+            check(savedScreen().offersUpdate(), "Update Code is offered for the world that could not be joined");
             LOG.info("[{}/{}] host reported offline after {} ms", test.loader, test.role, waited.toMillis());
             return true;
         });

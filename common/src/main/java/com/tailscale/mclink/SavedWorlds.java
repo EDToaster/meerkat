@@ -26,23 +26,34 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Predicate;
 
 /**
  * The worlds a player has chosen to keep, each a name and the invitation that reaches it.
  *
  * <p>Invitations are secrets, so the file is readable by its owner only where the file system
- * supports that, and nothing in here logs an invitation. A world is identified by its
+ * supports that, and nothing in here logs an invitation. A world is looked up by its
  * invitation: saving one that is already in the list renames the existing entry. Names are
  * kept distinct, so that two rows in the list can always be told apart.
+ *
+ * <p>Each entry also has an ID, which is no secret and stays the same when the world is
+ * renamed, joined or given another invitation. Whatever has to name a saved world without
+ * holding its invitation uses the ID. So does a screen that changes the world it shows: the
+ * invitation it was opened with may belong to another world by the time the player confirms,
+ * if another running game changed the list meanwhile, and the ID never does.
  *
  * <p>Several running games may share one game directory, so nothing is remembered between
  * calls. Every call reads the file, and every change is made under a lock file that the
@@ -61,12 +72,22 @@ public final class SavedWorlds {
     private static final int VERSION = 1;
     private static final int MAX_SET_ASIDE_FILES = 100;
     private static final Duration LOCK_WAIT = Duration.ofSeconds(2);
+    private static final int ID_BYTES = 16;
+    private static final SecureRandom RANDOM = new SecureRandom();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     /** A file lock belongs to the whole process, so the threads of this one take turns here first. */
     private static final ReentrantLock PROCESS = new ReentrantLock();
 
-    /** One saved world. {@code lastJoined} is in milliseconds since the epoch, or 0 if it was never joined. */
-    public record Entry(String name, String invite, long lastJoined) {}
+    /**
+     * One saved world. {@code id} is 32 lowercase hexadecimal digits and no secret.
+     * {@code lastJoined} is in milliseconds since the epoch, or 0 if it was never joined.
+     */
+    public record Entry(String id, String name, String invite, long lastJoined) {
+        /** An entry with the ID that a file without IDs gives it; see {@link SavedWorlds#fallbackId}. */
+        public Entry(String name, String invite, long lastJoined) {
+            this(fallbackId(invite), name, invite, lastJoined);
+        }
+    }
 
     /** Why a change to the list was turned down before anything was written. */
     public enum Refusal {
@@ -74,6 +95,8 @@ public final class SavedWorlds {
         LIST_FULL,
         /** The invitation is longer than {@link #MAX_INVITE_LENGTH}. */
         INVITE_TOO_LONG,
+        /** Another saved world already has the invitation that one was to be given. */
+        DUPLICATE_INVITE,
         /** The file cannot be read and could not be moved out of the way either. */
         DAMAGED_FILE
     }
@@ -125,6 +148,11 @@ public final class SavedWorlds {
         return current().stream().filter(entry -> entry.invite().equals(key)).findFirst();
     }
 
+    /** The saved world with this ID, whatever its name and invitation are by now. */
+    public synchronized Optional<Entry> findById(String id) {
+        return current().stream().filter(entry -> entry.id().equals(id)).findFirst();
+    }
+
     /**
      * Saves a world under a name. If the invitation is already saved, that entry is renamed
      * instead of a second one being added. Returns the entry as stored; its name gains a
@@ -146,7 +174,8 @@ public final class SavedWorlds {
             if (previous == null && worlds.size() >= MAX_WORLDS) {
                 throw new RefusedException(Refusal.LIST_FULL);
             }
-            Entry entry = new Entry(new Names(worlds).distinct(wanted), key, previous == null ? now : previous.lastJoined());
+            Entry entry = previous == null ? new Entry(newId(), new Names(worlds).distinct(wanted), key, now)
+                    : new Entry(previous.id(), new Names(worlds).distinct(wanted), key, previous.lastJoined());
             worlds.add(entry);
             return entry;
         });
@@ -161,8 +190,82 @@ public final class SavedWorlds {
             if (previous == null) {
                 return Optional.empty();
             }
-            Entry entry = new Entry(new Names(worlds).distinct(wanted), key, previous.lastJoined());
+            Entry entry = new Entry(previous.id(), new Names(worlds).distinct(wanted), key, previous.lastJoined());
             worlds.add(entry);
+            return Optional.of(entry);
+        });
+    }
+
+    /**
+     * Renames the saved world with this ID, whatever its invitation is by now. Returns the
+     * renamed entry, or empty if no saved world has the ID, in which case nothing is added.
+     */
+    public synchronized Optional<Entry> renameById(String id, String name) throws IOException {
+        String wanted = cleanName(name);
+        return update(worlds -> {
+            int index = indexOfId(worlds, id);
+            if (index < 0) {
+                return Optional.empty();
+            }
+            Entry previous = worlds.remove(index);
+            Entry entry = new Entry(previous.id(), new Names(worlds).distinct(wanted), previous.invite(), previous.lastJoined());
+            worlds.add(entry);
+            return Optional.of(entry);
+        });
+    }
+
+    /**
+     * Gives a saved world another invitation, for a host that reset its code. The world keeps
+     * its ID, its name and the time it was last joined. Returns the entry as stored, or empty
+     * if {@code oldInvite} is not saved. An invitation that is the one the world already has
+     * changes nothing and writes nothing.
+     *
+     * <p>Invitations are compared here as {@link #canonical} has them, so a code is found in
+     * the list in whatever wrapping it was pasted. The new one is stored as it is given.
+     *
+     * @throws RefusedException if another saved world already has {@code newInvite}, which
+     *                          would otherwise drop one of the two, or if it is too long
+     */
+    public synchronized Optional<Entry> replaceInvite(String oldInvite, String newInvite) throws IOException {
+        String from = key(oldInvite);
+        return replaceInvite(entry -> entry.invite().equals(from), newInvite);
+    }
+
+    /**
+     * As {@link #replaceInvite(String, String)}, for a caller that was shown one saved world
+     * and means that one: the entry must have this ID as well as {@code oldInvite}. Empty is
+     * returned, and nothing changed, if the world was forgotten or given another invitation
+     * meanwhile, even if {@code oldInvite} is some other world's invitation by now.
+     */
+    public synchronized Optional<Entry> replaceInvite(String id, String oldInvite, String newInvite) throws IOException {
+        String from = key(oldInvite);
+        return replaceInvite(entry -> entry.id().equals(id) && entry.invite().equals(from), newInvite);
+    }
+
+    private Optional<Entry> replaceInvite(Predicate<Entry> world, String newInvite) throws IOException {
+        String to = key(newInvite);
+        if (to.isEmpty()) {
+            throw new IllegalArgumentException("an invitation is required");
+        }
+        if (to.length() > MAX_INVITE_LENGTH) {
+            throw new RefusedException(Refusal.INVITE_TOO_LONG);
+        }
+        String wanted = canonical(to);
+        return update(worlds -> {
+            int index = 0;
+            while (index < worlds.size() && !world.test(worlds.get(index))) index++;
+            if (index == worlds.size()) {
+                return Optional.empty();
+            }
+            Entry previous = worlds.get(index);
+            if (canonical(previous.invite()).equals(wanted)) {
+                return Optional.of(previous);
+            }
+            if (worlds.stream().anyMatch(other -> canonical(other.invite()).equals(wanted))) {
+                throw new RefusedException(Refusal.DUPLICATE_INVITE);
+            }
+            Entry entry = new Entry(previous.id(), previous.name(), to, previous.lastJoined());
+            worlds.set(index, entry);
             return Optional.of(entry);
         });
     }
@@ -173,13 +276,24 @@ public final class SavedWorlds {
         return update(worlds -> remove(worlds, key) != null);
     }
 
+    /** Removes the saved world with this ID, whatever its invitation is by now. Returns false if there is none. */
+    public synchronized boolean forgetById(String id) throws IOException {
+        return update(worlds -> {
+            int index = indexOfId(worlds, id);
+            if (index >= 0) {
+                worlds.remove(index);
+            }
+            return index >= 0;
+        });
+    }
+
     /** Records that a saved world was joined at {@code now}, which moves it to the top of the list. */
     public synchronized void markJoined(String invite, long now) throws IOException {
         String key = key(invite);
         update(worlds -> {
             Entry previous = remove(worlds, key);
             if (previous != null) {
-                worlds.add(new Entry(previous.name(), previous.invite(), now));
+                worlds.add(new Entry(previous.id(), previous.name(), previous.invite(), now));
             }
             return null;
         });
@@ -243,8 +357,66 @@ public final class SavedWorlds {
         }
     }
 
+    /**
+     * The ID of an entry that the file gives none, as every file written before entries had
+     * IDs does: the first 16 bytes of a SHA-256 over the invitation, in lowercase hexadecimal.
+     * It is fixed by the invitation, so that every read of such a file agrees on it, and it
+     * is written out with the next change, so that it outlives the invitation.
+     */
+    public static String fallbackId(String invite) {
+        return derivedId("meerkat-saved-v1:" + invite);
+    }
+
+    private static String derivedId(String from) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(from.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest, 0, ID_BYTES);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("every Java runtime has SHA-256", e);
+        }
+    }
+
+    private static String newId() {
+        byte[] bytes = new byte[ID_BYTES];
+        RANDOM.nextBytes(bytes);
+        return HexFormat.of().formatHex(bytes);
+    }
+
+    private static boolean isId(String id) {
+        if (id == null || id.length() != 2 * ID_BYTES) {
+            return false;
+        }
+        for (int i = 0; i < id.length(); i++) {
+            char digit = id.charAt(i);
+            if ((digit < '0' || digit > '9') && (digit < 'a' || digit > 'f')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static String key(String invite) {
         return invite == null ? "" : invite.trim();
+    }
+
+    /**
+     * The form in which two invitations are compared when the question is whether they reach
+     * the same world: the one the join screen submits, so that a code pasted with the line
+     * breaks of a chat window is the code it was copied from. Text that is no invitation is
+     * compared as it is saved.
+     */
+    static String canonical(String invite) {
+        InviteCode.Check check = InviteCode.check(invite);
+        return check.valid() ? check.canonical() : key(invite);
+    }
+
+    private static int indexOfId(List<Entry> worlds, String id) {
+        for (int i = 0; i < worlds.size(); i++) {
+            if (worlds.get(i).id().equals(id)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private static Entry remove(List<Entry> from, String invite) {
@@ -510,15 +682,25 @@ public final class SavedWorlds {
     private static List<Entry> parseWorlds(JsonReader reader) throws IOException {
         List<Entry> parsed = new ArrayList<>();
         Set<String> invites = new HashSet<>();
+        Set<String> ids = new HashSet<>();
         Names names = new Names(parsed);
         reader.beginArray();
         while (reader.hasNext()) {
+            String id = null;
             String name = null;
             String invite = null;
             long lastJoined = 0;
             reader.beginObject();
             while (reader.hasNext()) {
                 switch (reader.nextName()) {
+                    case "id" -> {
+                        // An ID of another shape is not worth losing the list over: it is replaced.
+                        if (reader.peek() == JsonToken.STRING) {
+                            id = reader.nextString();
+                        } else {
+                            reader.skipValue();
+                        }
+                    }
                     case "name" -> name = reader.nextString();
                     case "invite" -> invite = key(reader.nextString());
                     case "lastJoined" -> lastJoined = reader.nextLong();
@@ -536,7 +718,14 @@ public final class SavedWorlds {
             if (parsed.size() >= MAX_WORLDS) {
                 throw new IllegalStateException("too many worlds");
             }
-            parsed.add(new Entry(names.distinct(cleanName(name)), invite, Math.max(0, lastJoined)));
+            // A file from before entries had IDs has none, and a hand-edited one may repeat one.
+            if (!isId(id) || !ids.add(id)) {
+                id = fallbackId(invite);
+                for (int number = 2; !ids.add(id); number++) {
+                    id = derivedId("meerkat-saved-v1:" + number + ":" + invite);
+                }
+            }
+            parsed.add(new Entry(id, names.distinct(cleanName(name)), invite, Math.max(0, lastJoined)));
         }
         reader.endArray();
         return parsed;
@@ -553,6 +742,7 @@ public final class SavedWorlds {
         JsonArray array = new JsonArray();
         for (Entry entry : worlds) {
             JsonObject world = new JsonObject();
+            world.addProperty("id", entry.id());
             world.addProperty("name", entry.name());
             world.addProperty("invite", entry.invite());
             world.addProperty("lastJoined", entry.lastJoined());
