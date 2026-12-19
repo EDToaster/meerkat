@@ -7,9 +7,9 @@ name: Build
 # Run once: the Go tests, the six worker libraries (the `helpers` artifact every version
 # packages), the game-independent :core tests and the Worker JVM on five more platforms.
 # Run per Minecraft version: unit tests, verifyJar for each loader and the shipped JARs.
-# Run per (version, loader, role): the in-game smoke test. Pull requests run all four roles
-# on PRIMARY_SMOKE_VERSION and only `uihost` on the others; pushes to main, tags and runs
-# with full_smoke run all four everywhere.
+# The in-game smoke tests: pull requests and pushes run one quick job (`uihost` on each loader
+# of PRIMARY_SMOKE_VERSION). Releases and runs with full_smoke run one job per Minecraft
+# version that goes through every role on each of its loaders.
 #
 # release.yml calls this workflow to build what it publishes.
 
@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       full_smoke:
-        description: Run every smoke role on every Minecraft version and loader
+        description: Run every smoke role on every Minecraft version and loader (as a release does)
         type: boolean
         default: false
       mc_versions:
@@ -52,8 +52,8 @@ permissions:
   contents: read
 
 env:
-  # The Minecraft version whose smoke tests all run on pull requests. The first version
-  # under versions/ stands in when this one is absent.
+  # The Minecraft version of the quick smoke job. The first version under versions/ stands
+  # in when this one is absent.
   PRIMARY_SMOKE_VERSION: '1.21.1'
 
 jobs:
@@ -225,8 +225,7 @@ jobs:
           ref: ${{ inputs.ref }}
       - name: Build the job matrices
         id: matrix
-        # A workflow_call sees its caller's event, so a tag push through release.yml is a
-        # full run as well.
+        # Only full_smoke makes a full run; release.yml sets it.
         run: scripts/ci-matrix.py
         env:
           FULL_SMOKE: ${{ inputs.full_smoke }}
@@ -455,11 +454,12 @@ jobs:
           ./gradlew --no-daemon -PmcVersion=none :core:test --tests '*PackagedHelperTest' --tests '*WorldIdentityTest'
 
   smoke:
-    name: Smoke ${{ matrix.mc }} ${{ matrix.loader }} (${{ matrix.role }})
+    name: Smoke ${{ matrix.mc }} (${{ matrix.label }})
     needs: [versions, helpers-cache, natives]
     if: ${{ !cancelled() && needs.versions.result == 'success' && needs.helpers-cache.result == 'success' && (needs.helpers-cache.outputs.hit == 'true' || needs.natives.result == 'success') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A full job runs eight games of about two minutes each.
+    timeout-minutes: ${{ matrix.label == 'full' && 75 || 30 }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.versions.outputs.smoke_matrix) }}
@@ -492,11 +492,10 @@ jobs:
             !~/.gradle/caches/**/*.lock
             ~/.gradle/wrapper
             .gradle/loom-cache
-            versions/${{ matrix.mc }}/common/build/moddev
-            versions/${{ matrix.mc }}/${{ matrix.loader }}/build/moddev
-            versions/${{ matrix.mc }}/${{ matrix.loader }}/build/loom-cache
-          key: gradle-smoke-v3-${{ runner.os }}-${{ runner.arch }}-${{ matrix.mc }}-${{ matrix.loader }}-${{ hashFiles('gradle.properties', 'settings.gradle', 'build.gradle', 'core/build.gradle', 'gradle/**', format('versions/{0}/version.properties', matrix.mc), format('versions/{0}/*/build.gradle', matrix.mc)) }}
-          restore-keys: gradle-smoke-v3-${{ runner.os }}-${{ runner.arch }}-${{ matrix.mc }}-${{ matrix.loader }}-
+            versions/${{ matrix.mc }}/*/build/moddev
+            versions/${{ matrix.mc }}/*/build/loom-cache
+          key: gradle-smoke-v4-${{ runner.os }}-${{ runner.arch }}-${{ matrix.mc }}-${{ hashFiles('gradle.properties', 'settings.gradle', 'build.gradle', 'core/build.gradle', 'gradle/**', format('versions/{0}/version.properties', matrix.mc), format('versions/{0}/*/build.gradle', matrix.mc)) }}
+          restore-keys: gradle-smoke-v4-${{ runner.os }}-${{ runner.arch }}-${{ matrix.mc }}-
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-disabled: true
@@ -512,33 +511,66 @@ jobs:
 
       # The game's assets come from Mojang's servers when the cache misses. Fetch them before
       # the game starts, with retries, so a network fault is not mistaken for a smoke failure.
-      # The smoke test itself is never retried.
+      # The smoke tests themselves are never retried.
       - name: Download the game assets
         env:
-          TASK: ':versions:${{ matrix.mc }}:${{ matrix.loader }}:downloadAssets'
+          MC: ${{ matrix.mc }}
+          LOADERS: ${{ matrix.loaders }}
         run: |
+          tasks=()
+          for loader in ${LOADERS//,/ }; do tasks+=(":versions:$MC:$loader:downloadAssets"); done
           for attempt in 1 2 3; do
-            ./gradlew --no-daemon -PmcVersion=${{ matrix.mc }} "$TASK" && exit 0
-            echo "::warning::$TASK failed (attempt $attempt of 3)"
+            ./gradlew --no-daemon -PmcVersion="$MC" "${tasks[@]}" && exit 0
+            echo "::warning::downloadAssets failed (attempt $attempt of 3)"
             sleep $((attempt * 15))
           done
           exit 1
 
-      # Starts a real client with the built JAR, clicks through the mod's screens and
-      # shares a world with the packaged helper. Needs to reach a Tailcat DERP relay.
+      # Starts a real client with the built JAR for each (loader, role), one after another,
+      # clicks through the mod's screens and shares a world with the packaged helper. Needs to
+      # reach a Tailcat DERP relay. A failed role does not stop the others; the step fails at
+      # the end and the job summary lists each result.
       # Only bundle the host platform's native library in the smoke JAR to avoid compressing
       # and remapping 5 foreign binaries that cannot run here; build/verifyJar tests all 6.
-      - name: Run the ${{ matrix.role }} smoke test
-        run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon -PmcVersion=${{ matrix.mc }} :versions:${{ matrix.mc }}:${{ matrix.loader }}:runSmoke -PmclinkSmokeHostNativeOnly=true
+      - name: Run the smoke tests (${{ matrix.roles }})
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
-          MCLINK_SMOKE: ${{ matrix.role }}
+          MC: ${{ matrix.mc }}
+          LOADERS: ${{ matrix.loaders }}
+          ROLES: ${{ matrix.roles }}
+        run: |
+          failed=()
+          {
+            echo "### Smoke $MC"
+            echo
+            echo "| Loader | Role | Result | Time |"
+            echo "| --- | --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for loader in ${LOADERS//,/ }; do
+            for role in $ROLES; do
+              echo "::group::$MC $loader $role"
+              start=$SECONDS
+              if MCLINK_SMOKE=$role xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon -PmcVersion="$MC" ":versions:$MC:$loader:runSmoke" -PmclinkSmokeHostNativeOnly=true; then
+                result=passed
+              else
+                result=failed
+                failed+=("$loader $role")
+              fi
+              echo "::endgroup::"
+              [[ $result == failed ]] && echo "::error title=Smoke $MC $loader $role::$MC $loader $role failed"
+              echo "| $loader | $role | $result | $((SECONDS - start))s |" >> "$GITHUB_STEP_SUMMARY"
+            done
+          done
+          if (( ${#failed[@]} )); then
+            printf 'Failed: %s\n' "${failed[@]}"
+            exit 1
+          fi
 
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: smoke-screenshots-${{ matrix.mc }}-${{ matrix.loader }}-${{ matrix.role }}
-          path: versions/${{ matrix.mc }}/${{ matrix.loader }}/run-smoke-${{ matrix.role }}/screenshots/
+          name: smoke-screenshots-${{ matrix.mc }}-${{ matrix.label }}
+          path: versions/${{ matrix.mc }}/*/run-smoke-*/screenshots/
           overwrite: true
           if-no-files-found: warn

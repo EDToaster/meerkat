@@ -5,14 +5,16 @@ Each directory versions/<ver>/ that holds a version.properties is one Minecraft 
 same rule settings.gradle uses), so CI follows the branch: one version or many, nothing to edit.
 
   build_matrix   one runner per Minecraft version: {"include": [{"mc", "loaders", "java"}, ...]}
-  smoke_matrix   one runner per (version, loader, role): {"include": [{"mc", "loader", "role", "java"}, ...]}
+  smoke_matrix   {"include": [{"mc", "loaders", "roles", "java", "label"}, ...]}; each runner
+                 runs every role in `roles` (space-separated) on every loader in `loaders`
   versions       the selected versions, as a JSON list
-  smoke_mode     "full" or "tiered"
+  smoke_mode     "full" or "quick"
 
-The smoke matrix is tiered. A full run gives every (version, loader) all of SMOKE_ROLES; a
-tiered run gives that only to the primary version and the quick `uihost` role to the others.
-Pushes to main, tag pushes and runs that ask for it (--full-smoke) are full; pull requests and
-everything else are tiered.
+A full smoke run (--full-smoke: releases, and workflow_dispatch when asked) has one runner per
+Minecraft version, which runs all of SMOKE_ROLES on each of its loaders one after another. Every
+other run (pull requests, pushes to main) is quick: a single runner that runs QUICK_ROLES on
+each loader of the primary version only. The build jobs still compile every version's smoke
+sources.
 
 Inputs come from flags or, in CI, from the environment:
 
@@ -89,9 +91,9 @@ def is_true(value):
 
 
 def is_full_smoke(event, ref, full_smoke):
-    if is_true(full_smoke):
-        return True
-    return event == "push" and (ref == "refs/heads/main" or ref.startswith("refs/tags/"))
+    # Only an explicit request is full; release.yml asks for it. event and ref are kept so
+    # the summary and callers need not change, but no event is full by itself.
+    return is_true(full_smoke)
 
 
 def matrices(versions, event="", ref="", full_smoke=False, only="", primary=DEFAULT_PRIMARY):
@@ -111,16 +113,22 @@ def matrices(versions, event="", ref="", full_smoke=False, only="", primary=DEFA
     build, smoke = [], []
     for mc, loaders, java in versions:
         build.append({"mc": mc, "loaders": ",".join(loaders), "java": java})
-        roles = SMOKE_ROLES if full or mc == primary else QUICK_ROLES
-        for loader in loaders:
-            for role in roles:
-                smoke.append({"mc": mc, "loader": loader, "role": role, "java": java})
+        if full:
+            smoke.append({"mc": mc, "loaders": ",".join(loaders), "roles": " ".join(SMOKE_ROLES),
+                          "java": java, "label": "full"})
+    if not full:
+        # With --only and no primary among the selection, the first selected version stands in.
+        selected = [v[0] for v in versions]
+        quick_mc = primary if primary in selected else selected[0]
+        mc, loaders, java = next(v for v in versions if v[0] == quick_mc)
+        smoke.append({"mc": mc, "loaders": ",".join(loaders), "roles": " ".join(QUICK_ROLES),
+                      "java": java, "label": "quick"})
 
     return {
         "build_matrix": {"include": build},
         "smoke_matrix": {"include": smoke},
         "versions": [v[0] for v in versions],
-        "smoke_mode": "full" if full else "tiered",
+        "smoke_mode": "full" if full else "quick",
         "primary": primary,
     }
 
@@ -129,10 +137,7 @@ def summary(out):
     lines = [f"versions: {', '.join(out['versions'])}",
              f"smoke: {out['smoke_mode']} (primary {out['primary']}), "
              f"{len(out['build_matrix']['include'])} build jobs, {len(out['smoke_matrix']['include'])} smoke jobs"]
-    per_target = {}
-    for job in out["smoke_matrix"]["include"]:
-        per_target.setdefault(f"{job['mc']} {job['loader']}", []).append(job["role"])
-    lines += [f"  {target}: {' '.join(roles)}" for target, roles in per_target.items()]
+    lines += [f"  smoke {job['mc']} ({job['loaders']}): {job['roles']}" for job in out["smoke_matrix"]["include"]]
     return "\n".join(lines)
 
 
@@ -194,8 +199,14 @@ def self_test():
             _tree(self.tmp.name, spec)
             return discover(self.tmp.name)
 
-        def count(self, out, mc=None):
-            return len([j for j in out["smoke_matrix"]["include"] if mc is None or j["mc"] == mc])
+        def runs(self, out, mc=None):
+            """(mc, loader, role) for every smoke run, across all runners."""
+            return [(j["mc"], loader, role) for j in out["smoke_matrix"]["include"]
+                    for loader in j["loaders"].split(",") for role in j["roles"].split()
+                    if mc is None or j["mc"] == mc]
+
+        def jobs(self, out):
+            return len(out["smoke_matrix"]["include"])
 
         def test_natural_order(self):
             self.assertEqual([v[0] for v in self.versions(four)], ["1.20.1", "1.21.1", "1.21.11", "26.4.1"])
@@ -205,46 +216,51 @@ def self_test():
             self.assertEqual(out["build_matrix"]["include"][0], {"mc": "1.20.1", "loaders": "fabric,forge", "java": "17"})
             self.assertEqual(len(out["build_matrix"]["include"]), 4)
 
-        def test_pull_request_is_tiered(self):
-            out = matrices(self.versions(four), "pull_request", "refs/pull/7/merge")
-            self.assertEqual(out["smoke_mode"], "tiered")
-            self.assertEqual(self.count(out, "1.21.1"), 8)
-            for mc in ("1.20.1", "1.21.11", "26.4.1"):
-                self.assertEqual({j["role"] for j in out["smoke_matrix"]["include"] if j["mc"] == mc}, {"uihost"})
-                self.assertEqual(self.count(out, mc), 2)
-            self.assertEqual(self.count(out), 14)
-            self.assertEqual({j["loader"] for j in out["smoke_matrix"]["include"] if j["mc"] == "1.20.1"}, {"fabric", "forge"})
-
-        def test_push_to_main_and_tags_are_full(self):
+        def test_pull_request_and_push_are_quick(self):
             versions = self.versions(four)
-            for ref in ("refs/heads/main", "refs/tags/v0.2.0"):
-                out = matrices(versions, "push", ref)
-                self.assertEqual(out["smoke_mode"], "full")
-                self.assertEqual(self.count(out), 32)
+            for event, ref in (("pull_request", "refs/pull/7/merge"), ("push", "refs/heads/main"),
+                               ("push", "refs/heads/feature"), ("workflow_dispatch", "refs/heads/x")):
+                out = matrices(versions, event, ref)
+                self.assertEqual(out["smoke_mode"], "quick")
+                self.assertEqual(self.jobs(out), 1)
+                self.assertEqual(out["smoke_matrix"]["include"][0],
+                                 {"mc": "1.21.1", "loaders": "fabric,neoforge", "roles": "uihost", "java": "21", "label": "quick"})
+                self.assertEqual(sorted(self.runs(out)), [("1.21.1", "fabric", "uihost"), ("1.21.1", "neoforge", "uihost")])
 
-        def test_dispatch_full_smoke_only_when_asked(self):
-            versions = self.versions(four)
-            self.assertEqual(self.count(matrices(versions, "workflow_dispatch", "refs/heads/x", "true")), 32)
-            self.assertEqual(self.count(matrices(versions, "workflow_dispatch", "refs/heads/x", "false")), 14)
-            self.assertEqual(self.count(matrices(versions, "push", "refs/heads/feature")), 14)
+        def test_full_smoke_is_one_runner_per_version_with_every_role(self):
+            out = matrices(self.versions(four), "push", "refs/tags/v0.2.0", "true")
+            self.assertEqual(out["smoke_mode"], "full")
+            self.assertEqual(self.jobs(out), 4)
+            self.assertEqual(len(self.runs(out)), 32)
+            self.assertEqual(len(set(self.runs(out))), 32)
+            self.assertEqual({r for _, _, r in self.runs(out, "1.20.1")}, set(SMOKE_ROLES))
+            self.assertEqual({l for _, l, _ in self.runs(out, "1.20.1")}, {"fabric", "forge"})
+            self.assertTrue(all(j["label"] == "full" for j in out["smoke_matrix"]["include"]))
+
+        def test_tags_alone_are_not_full(self):
+            # release.yml passes full_smoke; a tag push by itself does not.
+            self.assertEqual(self.jobs(matrices(self.versions(four), "push", "refs/tags/v1")), 1)
 
         def test_primary_falls_back_to_first_version(self):
             out = matrices(self.versions({"1.20.1": ("forge", "17"), "26.4.1": ("fabric", "25")}), "pull_request")
             self.assertEqual(out["primary"], "1.20.1")
-            self.assertEqual(self.count(out, "1.20.1"), 4)
-            self.assertEqual(self.count(out, "26.4.1"), 1)
+            self.assertEqual(self.runs(out), [("1.20.1", "forge", "uihost")])
 
         def test_only_selects_versions(self):
-            out = matrices(self.versions(four), "push", "refs/tags/v1", only="26.4.1")
+            versions = self.versions(four)
+            out = matrices(versions, "push", "refs/tags/v1", "true", only="26.4.1")
             self.assertEqual(out["versions"], ["26.4.1"])
-            self.assertEqual(self.count(out), 8)
+            self.assertEqual(len(self.runs(out)), 8)
+            # A quick run on a selection without the primary uses the first selected version.
+            out = matrices(versions, "workflow_dispatch", "refs/heads/x", only="26.4.1,1.21.11")
+            self.assertEqual({mc for mc, _, _ in self.runs(out)}, {"1.21.11"})
             with self.assertRaises(ValueError):
-                matrices(discover(self.tmp.name), only="1.19.2")
+                matrices(versions, only="1.19.2")
 
         def test_single_version_tree(self):
             versions = self.versions({"1.21.1": ("fabric,neoforge", "21")})
-            self.assertEqual(self.count(matrices(versions, "pull_request")), 8)
-            self.assertEqual(self.count(matrices(versions, "push", "refs/heads/main")), 8)
+            self.assertEqual(len(self.runs(matrices(versions, "pull_request"))), 2)
+            self.assertEqual(len(self.runs(matrices(versions, "push", "refs/heads/main", "true"))), 8)
 
         def test_bad_version_properties(self):
             _tree(self.tmp.name, {"1.21.1": ("", "21")})

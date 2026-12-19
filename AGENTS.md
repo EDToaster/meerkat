@@ -70,15 +70,17 @@ version), `:core:test` and the Worker JVM on five more platforms once. The `vers
 runs `scripts/ci-matrix.py`, which reads `versions/*/version.properties` like
 `settings.gradle` does, so a new version needs no workflow change. Per Minecraft version, one
 `build` job runs `check` (unit tests and `verifyJar` per loader) and `compileSmokeJava`, and
-uploads each JAR and `manifests-<ver>`. Per (version, loader, role), one `smoke` job runs
-`runSmoke`: pull requests run `uihost`, `uicode`, `uisaved` and `uiscreens` on
-`PRIMARY_SMOKE_VERSION` (1.21.1) and only `uihost` on the others; pushes to `main`, tags and
-`workflow_dispatch` with `full_smoke` run all four everywhere. Test the matrices with
+uploads each JAR and `manifests-<ver>`. The `smoke` jobs run `runSmoke` for each
+(loader, role) they are given, one after another, and list the results in the job summary.
+Pull requests, pushes to `main` and `workflow_dispatch` run one quick job: `uihost` on each
+loader of `PRIMARY_SMOKE_VERSION` (1.21.1). Releases (`release.yml` passes `full_smoke`) and
+`workflow_dispatch` with `full_smoke` run one job per version with `uihost`, `uicode`,
+`uisaved` and `uiscreens` on each of its loaders. Test the matrices with
 `scripts/ci-matrix.py --self-test`, or print them with `scripts/ci-matrix.py --event pull_request`.
 CI installs JDK 17, 21 and 25 and Gradle finds them through `JAVA_HOME_<n>_X64`.
 
 `release.yml` (`v*` tags, or by hand with `tag`, `mc_version`, `publish_modrinth`,
-`publish_curseforge`) calls `build.yml` with every smoke role, checks that each
+`publish_curseforge`) calls `build.yml` with `full_smoke`, checks that each
 `.manifest.json` has the tag's `mod_version`, then publishes: the GitHub release (the only job
 with `contents: write`), Modrinth with `MODRINTH_TOKEN` (`MODRINTH_PROJECT_ID`, secret or
 variable, defaults to `meerkat`) and CurseForge with `CURSEFORGE_TOKEN` and

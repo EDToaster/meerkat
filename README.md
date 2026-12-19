@@ -262,11 +262,11 @@ MCLINK_SMOKE=serve MCLINK_SMOKE_DIR=/tmp/mclink-serve ./gradlew :versions:1.21.1
 Every push to `main` and every pull request builds the helpers from source once
 and runs the Go tests and the game-independent tests in GitHub Actions, then
 builds and tests each Minecraft version under `versions/` on its own runner
-(`scripts/ci-matrix.py` finds them). Pull requests run all four smoke roles
-(`uihost`, `uicode`, `uisaved`, `uiscreens`) for every loader of 1.21.1 and the
-quick `uihost` for every other version; pushes to `main`, tags and a manual run
-with **full_smoke** run all four everywhere. Every mod JAR is attached to each
-[Build run](https://github.com/EDToaster/meerkat/actions/workflows/build.yml)
+(`scripts/ci-matrix.py` finds them). Pull requests and pushes run one quick
+smoke job: `uihost` on each loader of 1.21.1. Releases and a manual run with
+**full_smoke** run all four smoke roles (`uihost`, `uicode`, `uisaved`,
+`uiscreens`) on every loader of every version, in one job per version. Every
+mod JAR is attached to each [Build run](https://github.com/EDToaster/meerkat/actions/workflows/build.yml)
 as an artifact, next to `manifests-<version>` with each JAR's `.manifest.json`.
 
 Pushing a `v*` tag runs the
