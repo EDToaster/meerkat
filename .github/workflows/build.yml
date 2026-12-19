@@ -100,8 +100,10 @@ jobs:
         id: zig-cache
         uses: actions/cache@v6
         with:
-          path: ~/.cache/mclink-zig
-          key: zig-0.14.1-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            ~/.cache/mclink-zig
+            ~/.cache/zig
+          key: zig-0.14.1-v2-${{ runner.os }}-${{ runner.arch }}
 
       - name: Install the C cross-compiler
         if: steps.zig-cache.outputs.cache-hit != 'true'
@@ -168,7 +170,20 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            .gradle/loom-cache
+            common/build/moddev
+            neoforge/build/moddev
+            fabric/build/loom-cache
+          key: gradle-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle.properties', 'settings.gradle', 'build.gradle', '**/build.gradle', 'gradle/**') }}
+          restore-keys: gradle-build-v1-${{ runner.os }}-${{ runner.arch }}-
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: true
 
       # Runs the unit tests and verifyJar for both loaders. verifyJar checks the helpers
       # built by the natives job against their checksums.json.
@@ -226,7 +241,17 @@ jobs:
           distribution: ${{ matrix.os == 'windows-11-arm' && 'microsoft' || 'temurin' }}
           java-version: 21
           architecture: ${{ runner.arch == 'ARM64' && 'aarch64' || 'x64' }}
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            common/build/moddev
+          key: gradle-worker-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle.properties', 'settings.gradle', 'build.gradle', 'common/build.gradle', 'gradle/wrapper/**') }}
+          restore-keys: gradle-worker-v1-${{ runner.os }}-${{ runner.arch }}-
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: true
       - name: Exercise native loading, stdin, EOF and world identity resets
         shell: bash
         run: |
@@ -245,7 +270,7 @@ jobs:
       fail-fast: false
       matrix:
         loader: [fabric, neoforge]
-        role: [uihost, uiscreens]
+        role: [uihost, uicode, uiscreens]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -256,7 +281,18 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ${{ matrix.loader == 'fabric' && '.gradle/loom-cache' || 'common/build/moddev' }}
+            ${{ matrix.loader == 'fabric' && 'fabric/build/loom-cache' || 'neoforge/build/moddev' }}
+          key: gradle-smoke-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.loader }}-${{ hashFiles('gradle.properties', 'settings.gradle', 'build.gradle', '**/build.gradle', 'gradle/**') }}
+          restore-keys: gradle-smoke-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.loader }}-
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: true
 
       - name: Ensure virtual display and software OpenGL are installed
         run: |

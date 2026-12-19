@@ -179,6 +179,11 @@ public final class SmokeTest {
             }
             case "uiscreens" -> {
                 planJoinUiScreens(client);
+                PreflightSmoke.planScreen(this, client);
+                planJoinFailures(client);
+            }
+            case "uicode" -> {
+                disableFirstRunHints(client);
                 planShare(client);
                 step("Stop Sharing ends the initial session", () -> {
                     button(client.screen, "Stop Sharing").onPress();
@@ -194,12 +199,6 @@ public final class SmokeTest {
                     return true;
                 });
                 step("title screen returns", () -> client.level == null && client.screen instanceof TitleScreen);
-                step("server list opens for join failure checks", () -> {
-                    client.setScreen(new JoinMultiplayerScreen(new TitleScreen()));
-                    return true;
-                });
-                PreflightSmoke.planScreen(this, client);
-                planJoinFailures(client);
                 permanent.planSavedWorlds();
             }
             case "restart" -> new PermanentCodeSmoke(this, client).planRestart();

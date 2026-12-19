@@ -22,8 +22,9 @@ build_targets() {
     done
     return
   fi
-  # Ensure the pinned Go toolchain is unpacked before spawning concurrent builds.
+  # Ensure the pinned Go toolchain and module cache are warm before spawning concurrent builds.
   "$ROOT/scripts/tsgo.sh" env GOHOSTOS >/dev/null
+  "$ROOT/scripts/tsgo.sh" mod download >/dev/null
   local pids=() status=0
   while (( $# >= 2 )); do
     build "$1" "$2" &
