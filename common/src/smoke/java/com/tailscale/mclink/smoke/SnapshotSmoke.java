@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.tailscale.mclink.McLinkClient;
 import com.tailscale.mclink.SavedWorlds;
 import com.tailscale.mclink.SavedWorldsScreen;
+import com.tailscale.mclink.SnapshotImages;
 import com.tailscale.mclink.WorldSnapshots;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -117,7 +118,7 @@ final class SnapshotSmoke {
                 int hill = 39 + Math.abs(x - 90) / 4;
                 image.fillRect(x, hill, 3, 68 - hill, 0xff523e38);
             }
-            try (NativeImage photo = WorldSnapshots.cropAndResize(image, WorldSnapshots.WIDTH, WorldSnapshots.HEIGHT)) {
+            try (NativeImage photo = SnapshotImages.cropAndResize(image, WorldSnapshots.WIDTH, WorldSnapshots.HEIGHT)) {
                 // Add enough grain for the PNG to be as large as a detailed in-game view.
                 Random grain = new Random(37);
                 for (int y = 0; y < photo.getHeight(); y++) {

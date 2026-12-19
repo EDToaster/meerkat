@@ -2,9 +2,10 @@
 //   ext.shippedJar     - name of the task producing the JAR that players install
 //   ext.loaderMetadata - path of this loader's metadata file inside that JAR
 //
-// Each loader compiles the common sources and resources into its own JAR, so it ships one
-// self-contained mod file.
+// Each loader compiles the core and common sources and the common resources into its own
+// JAR, so it ships one self-contained mod file.
 configurations {
+    coreJava { canBeResolved = true; canBeConsumed = false }
     commonJava { canBeResolved = true; canBeConsumed = false }
     commonResources { canBeResolved = true; canBeConsumed = false }
     commonSmokeJava { canBeResolved = true; canBeConsumed = false }
@@ -21,6 +22,7 @@ sourceSets {
 
 dependencies {
     compileOnly project(':common')
+    coreJava project(path: ':core', configuration: 'coreJava')
     commonJava project(path: ':common', configuration: 'commonJava')
     commonResources project(path: ':common', configuration: 'commonResources')
     commonSmokeJava project(path: ':common', configuration: 'commonSmokeJava')
@@ -28,7 +30,8 @@ dependencies {
 }
 
 tasks.named('compileJava', JavaCompile) {
-    dependsOn configurations.commonJava
+    dependsOn configurations.coreJava, configurations.commonJava
+    source configurations.coreJava
     source configurations.commonJava
 }
 
@@ -87,7 +90,8 @@ if (smokeHostNativeOnly) {
 
 java { withSourcesJar() }
 tasks.named('sourcesJar', Jar) {
-    dependsOn configurations.commonJava
+    dependsOn configurations.coreJava, configurations.commonJava
+    from configurations.coreJava
     from configurations.commonJava
 }
 
@@ -124,13 +128,13 @@ tasks.register('verifyJar') {
              'ConnectionLabel', 'ConnectionMonitor', 'ConnectionStatus', 'GuestListWidget', 'GuestNames',
              'GuestWindow', 'QualityText', 'GuideEditBox',
              'UdpEvent', 'UdpForwarding', 'UdpMonitor', 'UdpNotices', 'UdpSettings', 'UdpStatus',
-             'VoiceChatDetector', 'ModInventory', 'ModPreflight'].each {
+             'VoiceChatDetector', 'ModInventory', 'ModPreflight', 'ActivePlatform', 'Threads'].each {
                 expect names.contains("com/tailscale/mclink/${it}.class".toString()), "missing common class ${it}"
             }
             ['FieldGuide', 'GuideButton', 'JoinPage', 'WorldPostcard', 'SharePage', 'ResetCodeScreen',
              'PostcardTextures', 'SnapshotCapture', 'WorldSnapshots',
              'WorldPresence', 'ProbeEvent', 'PresenceBadge',
-             'ResetCode', 'SaveWorldPrompt', 'SavedWorldNameScreen', 'SavedWorlds', 'SavedWorldsScreen', 'WorldIdentity',
+             'ResetCode', 'SaveWorldPrompt', 'SavedWorldNameScreen', 'SavedWorlds', 'SavedWorldsScreen', 'WorldIdentity', 'WorldFolders', 'SnapshotImages',
              'UpdateCode', 'UpdateCodeScreen', 'SubmitGuard', 'ModMismatchScreen'].each {
                 expect names.contains("com/tailscale/mclink/${it}.class".toString()), "missing common class ${it}"
             }

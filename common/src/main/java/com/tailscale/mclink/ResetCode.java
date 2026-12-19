@@ -37,7 +37,7 @@ public final class ResetCode {
             client.setScreen(shareParent);
             return;
         }
-        Path world = WorldIdentity.worldDirectory(server);
+        Path world = WorldFolders.worldDirectory(server);
         // This game's own helper holds the identity for as long as it shares the world.
         McLinkClient.state().stop();
         Screen working = new GenericMessageScreen(Component.translatable("mclink.reset_code.working"));

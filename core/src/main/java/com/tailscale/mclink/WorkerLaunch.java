@@ -50,7 +50,7 @@ final class WorkerLaunch {
             throw new IOException("Invalid code source for " + type.getName(), e);
         }
         if (path.getFileSystem() != FileSystems.getDefault()) {
-            path = McLinkClient.platform().classPathEntry(path);
+            path = ActivePlatform.get().classPathEntry(path);
         }
         if (path.getFileSystem() != FileSystems.getDefault() || !path.isAbsolute()) {
             throw new IOException("Not a local class path entry for " + type.getName());

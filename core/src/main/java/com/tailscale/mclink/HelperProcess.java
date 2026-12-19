@@ -35,13 +35,13 @@ public final class HelperProcess implements AutoCloseable {
         this.process = process;
         this.probe = probe;
         this.input = new HelperInput(process.getOutputStream());
-        Thread stdout = Thread.ofVirtual().name("mclink-helper-stdout").start(() -> readStdout(events));
-        Thread.ofVirtual().name("mclink-helper-stderr").start(this::drainStderr);
+        Thread stdout = Threads.start("mclink-helper-stdout", () -> readStdout(events));
+        Threads.start("mclink-helper-stderr", this::drainStderr);
         process.onExit().thenAcceptAsync(p -> {
             // The helper often exits right after printing an error. Let the reader finish its
             // output first, so the helper's own message wins over the generic one below.
             try {
-                stdout.join(Duration.ofSeconds(2));
+                stdout.join(Duration.ofSeconds(2).toMillis());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -51,7 +51,7 @@ public final class HelperProcess implements AutoCloseable {
                 ready.completeExceptionally(failure);
                 events.accept(new HelperEvent("error", null, null, null, "unexpected_exit", failure.getMessage()));
             }
-        }, task -> Thread.ofVirtual().name("mclink-helper-exit").start(task));
+        }, task -> Threads.start("mclink-helper-exit", task));
     }
 
     public static HelperProcess start(LoaderPlatform platform, List<String> arguments,
@@ -71,7 +71,7 @@ public final class HelperProcess implements AutoCloseable {
 
     /** Starts from the path returned by NativeHelper, including for a second game in the smoke test. */
     public static ProcessBuilder builder(Path helper, List<String> arguments) throws IOException {
-        if (arguments.size() > 1 && ("join".equals(arguments.getFirst()) || "probe".equals(arguments.getFirst()))) {
+        if (arguments.size() > 1 && ("join".equals(arguments.get(0)) || "probe".equals(arguments.get(0)))) {
             throw new IOException("The invitation must be sent on standard input");
         }
         ProcessBuilder builder;

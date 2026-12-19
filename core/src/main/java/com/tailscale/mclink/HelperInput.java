@@ -31,7 +31,7 @@ final class HelperInput {
     HelperInput(OutputStream stream) {
         this.stream = stream;
         // Not a virtual thread: a write that blocks would keep one of their carriers.
-        Thread.ofPlatform().daemon().name("mclink-helper-stdin").start(this::write);
+        Threads.start("mclink-helper-stdin", this::write);
     }
 
     /**

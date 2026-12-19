@@ -55,13 +55,13 @@ class LangFileTest {
                 "the scan no longer finds the keys in the source: " + used);
         Set<String> missing = new TreeSet<>(used);
         missing.removeAll(english().keySet());
-        assertEquals(Set.of(), missing, "keys used in common/src/main/java but missing from en_us.json");
+        assertEquals(Set.of(), missing, "keys used in the mod's Java sources but missing from en_us.json");
     }
 
     @Test void everyTranslationIsUsedInSource() throws IOException {
         Set<String> unused = new TreeSet<>(english().keySet());
         unused.removeAll(keysUsedInSource());
-        assertEquals(Set.of(), unused, "keys in en_us.json that nothing in common/src/main/java refers to");
+        assertEquals(Set.of(), unused, "keys in en_us.json that nothing in the mod's Java sources refers to");
     }
 
     @Test void languageFileHoldsOnlyTheModsOwnNonEmptyStrings() throws IOException {

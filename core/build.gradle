@@ -1,0 +1,65 @@
+// Game-independent code: the helper's process and protocol, invitations, saved worlds, the
+// connection and UDP state, and the checks before a join. It compiles against plain Java and
+// the libraries every supported Minecraft ships (Gson, SLF4J), and never against the game, so
+// one copy of it serves every Minecraft version. Like :common, its JAR is never shipped: each
+// loader project compiles these sources into its own JAR.
+
+java {
+    // The oldest Java any supported Minecraft runs on.
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+}
+
+dependencies {
+    // Minecraft puts these on the game's class path, so the mod compiles against them but never
+    // ships them. These are the versions Minecraft 1.21.1 ships.
+    compileOnlyApi 'com.google.code.gson:gson:2.10.1'
+    compileOnlyApi 'org.slf4j:slf4j-api:2.0.9'
+    compileOnlyApi 'net.java.dev.jna:jna:5.14.0'
+
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+    testImplementation 'org.slf4j:slf4j-api:2.0.9'
+    // The worker JVM that loads a packaged helper runs with JNA from this class path.
+    testImplementation 'net.java.dev.jna:jna:5.14.0'
+    // LogCapture listens on Log4j, which is what SLF4J logs to inside the game.
+    testImplementation 'org.apache.logging.log4j:log4j-core:2.22.1'
+    testRuntimeOnly 'org.apache.logging.log4j:log4j-slf4j2-impl:2.22.1'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    // An in-memory file system that can stand in for a Windows one, with access control lists.
+    testImplementation 'com.google.jimfs:jimfs:1.3.0'
+}
+
+// The mod's resources stay in common, where scripts/build-natives.sh puts the helpers. The
+// tests read the language file and check and run the packaged helpers, so they see them too.
+sourceSets {
+    test { resources { srcDir rootProject.file('common/src/main/resources') } }
+}
+tasks.named('processTestResources') { doFirst { rootProject.ext.requireHelpers() } }
+
+test {
+    useJUnitPlatform()
+    // ErrorMessagesTest reads the error codes out of the helper's Go source.
+    inputs.files(fileTree(rootProject.file('helper/cmd')) { include '**/*.go' })
+            .withPropertyName('helperSources').withPathSensitivity(PathSensitivity.RELATIVE)
+    // LangFileTest reads every Java source of the mod.
+    inputs.files(fileTree(rootProject.projectDir) {
+        include 'core/src/main/java/**/*.java', 'common/src/main/java/**/*.java', 'versions/*/src/main/java/**/*.java'
+    }).withPropertyName('modSources').withPathSensitivity(PathSensitivity.RELATIVE)
+    // The Go and the Java invitation decoders are checked against the same file.
+    def inviteVectors = rootProject.file('helper/internal/invite/testdata/vectors.json')
+    inputs.file(inviteVectors).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty 'mclink.inviteVectors', inviteVectors.absolutePath
+    // A debug switch of the helper's networking library, which the mod must not pass on.
+    environment 'TS_DEBUG_MCLINK_TEST', 'set-by-the-build'
+}
+
+configurations {
+    coreJava { canBeResolved = false; canBeConsumed = true }
+}
+artifacts {
+    coreJava sourceSets.main.java.sourceDirectories.singleFile
+}

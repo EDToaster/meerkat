@@ -18,7 +18,6 @@ import java.util.function.Consumer;
  * forwards its screen-init, client-tick and shutdown events to the methods below.
  */
 public final class McLinkClient {
-    private static LoaderPlatform platform;
     private static ScreenState state;
     private static SavedWorlds savedWorlds;
     private static HostSettings hostSettings;
@@ -28,14 +27,14 @@ public final class McLinkClient {
     private McLinkClient() {}
 
     public static void init(LoaderPlatform platform) {
-        McLinkClient.platform = Objects.requireNonNull(platform);
+        ActivePlatform.set(Objects.requireNonNull(platform));
         state = new ScreenState(platform);
         savedWorlds = new SavedWorlds(SavedWorlds.fileIn(platform.gameDirectory()));
         hostSettings = new HostSettings(platform.gameDirectory());
         presence = new WorldPresence(platform);
     }
 
-    public static LoaderPlatform platform() { return platform; }
+    public static LoaderPlatform platform() { return ActivePlatform.get(); }
 
     public static ScreenState state() { return state; }
 

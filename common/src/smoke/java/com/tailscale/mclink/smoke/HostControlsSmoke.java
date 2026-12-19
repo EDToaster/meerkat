@@ -16,7 +16,7 @@ import com.tailscale.mclink.HostSettings.Settings;
 import com.tailscale.mclink.McLinkClient;
 import com.tailscale.mclink.Notices;
 import com.tailscale.mclink.ShareScreen;
-import com.tailscale.mclink.WorldIdentity;
+import com.tailscale.mclink.WorldFolders;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -1142,7 +1142,7 @@ final class HostControlsSmoke {
 
     private HostSettings.World world() {
         IntegratedServer server = client.getSingleplayerServer();
-        return McLinkClient.hostSettings().world(WorldIdentity.worldDirectory(server), server.getWorldData().worldGenOptions().seed());
+        return McLinkClient.hostSettings().world(WorldFolders.worldDirectory(server), server.getWorldData().worldGenOptions().seed());
     }
 
     /** What the settings file holds for the open world. */
