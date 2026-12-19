@@ -238,11 +238,24 @@ appears in that directory:
 MCLINK_SMOKE=serve MCLINK_SMOKE_DIR=/tmp/mclink-serve ./gradlew :versions:1.21.1:fabric:runSmoke
 ```
 
-Every push to `main` and every pull request builds the helpers from source and
-runs the Go tests, the Gradle build, the unit tests and the smoke test for both
-loaders in GitHub Actions. The two mod JARs are attached
-to each [Build run](https://github.com/EDToaster/meerkat/actions/workflows/build.yml)
-as artifacts.
+Every push to `main` and every pull request builds the helpers from source once
+and runs the Go tests and the game-independent tests in GitHub Actions, then
+builds and tests each Minecraft version under `versions/` on its own runner
+(`scripts/ci-matrix.py` finds them). Pull requests run all four smoke roles
+(`uihost`, `uicode`, `uisaved`, `uiscreens`) for every loader of 1.21.1 and the
+quick `uihost` for every other version; pushes to `main`, tags and a manual run
+with **full_smoke** run all four everywhere. Every mod JAR is attached to each
+[Build run](https://github.com/EDToaster/meerkat/actions/workflows/build.yml)
+as an artifact, next to `manifests-<version>` with each JAR's `.manifest.json`.
+
+Pushing a `v*` tag runs the
+[Release workflow](https://github.com/EDToaster/meerkat/actions/workflows/release.yml):
+the same build with every smoke role, then a GitHub release with every JAR, and
+uploads to Modrinth (with the `MODRINTH_TOKEN` secret; `MODRINTH_PROJECT_ID`
+defaults to `meerkat`) and CurseForge (with `CURSEFORGE_TOKEN` and
+`CURSEFORGE_PROJECT_ID`). A store whose secrets are missing is skipped. The tag
+must match `mod_version` in `gradle.properties`. Run the workflow by hand with
+the tag to retry, optionally for one Minecraft version.
 
 ## Use
 

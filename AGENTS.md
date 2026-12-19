@@ -21,7 +21,8 @@ detail; this file is the short version for people and agents changing the code.
 | `gradle/version-common.gradle` | Build logic of every `versions/<ver>/common` project. |
 | `gradle/loader.gradle` | Build logic shared by every loader project: compiling `core`, `common` and the version's adapters into one JAR, `verifyJar` (and the JAR's `.manifest.json`), `installSmokeMod`, `runSmoke`. |
 | `helper/` | The Go helper (`cmd/mclink-helper`, `internal/...`). |
-| `scripts/` | `build-natives.sh` and the `tsgo.sh` toolchain wrapper; `fetch-voice-mods.sh` and `netns-run.sh` for voice chat tests, and `netns-run-test.sh`, which tests the latter. |
+| `scripts/` | `build-natives.sh` and the `tsgo.sh` toolchain wrapper; `fetch-voice-mods.sh` and `netns-run.sh` for voice chat tests, and `netns-run-test.sh`, which tests the latter; `ci-matrix.py`, the CI job matrices. |
+| `.github/workflows/` | `build.yml` (every push and pull request, and called by `release.yml`) and `release.yml` (`v*` tags). See CI below. |
 
 ## Build and test
 
@@ -61,6 +62,29 @@ with `MCLINK_HELPER=/tmp/mclink-helper`. That override only works in a developme
 environment, and `verifyJar` still checks the packaged helpers, so rebuild them before the
 final test run. A system property of the same name does the same and wins over the
 environment variable; the smoke test sets it to change helpers while the game runs.
+
+### CI
+
+`build.yml` runs the Go tests, the worker libraries (one `helpers` artifact for every
+version), `:core:test` and the Worker JVM on five more platforms once. The `versions` job
+runs `scripts/ci-matrix.py`, which reads `versions/*/version.properties` like
+`settings.gradle` does, so a new version needs no workflow change. Per Minecraft version, one
+`build` job runs `check` (unit tests and `verifyJar` per loader) and `compileSmokeJava`, and
+uploads each JAR and `manifests-<ver>`. Per (version, loader, role), one `smoke` job runs
+`runSmoke`: pull requests run `uihost`, `uicode`, `uisaved` and `uiscreens` on
+`PRIMARY_SMOKE_VERSION` (1.21.1) and only `uihost` on the others; pushes to `main`, tags and
+`workflow_dispatch` with `full_smoke` run all four everywhere. Test the matrices with
+`scripts/ci-matrix.py --self-test`, or print them with `scripts/ci-matrix.py --event pull_request`.
+CI installs JDK 17, 21 and 25 and Gradle finds them through `JAVA_HOME_<n>_X64`.
+
+`release.yml` (`v*` tags, or by hand with `tag`, `mc_version`, `publish_modrinth`,
+`publish_curseforge`) calls `build.yml` with every smoke role, checks that each
+`.manifest.json` has the tag's `mod_version`, then publishes: the GitHub release (the only job
+with `contents: write`), Modrinth with `MODRINTH_TOKEN` (`MODRINTH_PROJECT_ID`, secret or
+variable, defaults to `meerkat`) and CurseForge with `CURSEFORGE_TOKEN` and
+`CURSEFORGE_PROJECT_ID`. Loader, game versions and mod version come from each JAR's
+manifest. A store without its secrets is skipped with a notice; Modrinth skips JARs it
+already has, so a rerun is safe there.
 
 ### In-game tests
 
