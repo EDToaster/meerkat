@@ -1,5 +1,7 @@
 package com.tailscale.mclink.smoke;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonParser;
 import com.tailscale.mclink.LoaderPlatform;
 import com.tailscale.mclink.NativeHelper;
 import com.tailscale.mclink.Platform;
@@ -62,7 +64,12 @@ final class HelperChildren {
                 .resolve(platform.resourceDirectory()).resolve(platform.libraryName());
         check(Files.isRegularFile(library), "the library was extracted into the game directory");
         int main = command.indexOf(WorkerMain.class.getName());
-        check(main > 0 && command.size() > main + 2 && Path.of(command.get(main + 1)).normalize().equals(library.normalize())
-                && command.get(main + 2).equals("host"), "the child JVM is hosting with the packaged library");
+        boolean hosting = main > 0 && command.size() == main + 3
+                && Path.of(WorkerMain.decodeString(command.get(main + 1))).normalize().equals(library.normalize());
+        if (hosting) {
+            JsonArray arguments = JsonParser.parseString(WorkerMain.decodeString(command.get(main + 2))).getAsJsonArray();
+            hosting = !arguments.isEmpty() && arguments.get(0).getAsString().equals("host");
+        }
+        check(hosting, "the child JVM is hosting with the packaged library");
     }
 }

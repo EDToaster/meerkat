@@ -76,12 +76,12 @@ public final class HelperProcess implements AutoCloseable {
         }
         ProcessBuilder builder;
         if (helper.getFileName().toString().equals(Platform.current().libraryName())) {
-            builder = WorkerLaunch.builder(helper);
+            builder = WorkerLaunch.builder(helper, arguments);
         } else {
             // Only development overrides and test doubles are standalone programs.
             builder = new ProcessBuilder(helper.toAbsolutePath().toString());
+            builder.command().addAll(arguments);
         }
-        builder.command().addAll(arguments);
         removeDebugSwitches(builder.environment());
         return builder;
     }

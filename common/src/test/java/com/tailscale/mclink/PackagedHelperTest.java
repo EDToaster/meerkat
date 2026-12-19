@@ -1,5 +1,7 @@
 package com.tailscale.mclink;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -39,8 +41,10 @@ class PackagedHelperTest {
         Path library = packagedHelper();
         ProcessBuilder builder = HelperProcess.builder(library, List.of("join"));
         List<String> command = builder.command();
-        assertEquals(List.of(WorkerMain.class.getName(), library.toAbsolutePath().toString(), "join"),
-                command.subList(command.size() - 3, command.size()), "only the worker loads the library");
+        int main = command.indexOf(WorkerMain.class.getName());
+        assertEquals(command.size() - 3, main, "only the worker loads the library");
+        assertEquals(library.toAbsolutePath().toString(), WorkerMain.decodeString(command.get(main + 1)));
+        assertEquals("[\"join\"]", WorkerMain.decodeString(command.get(main + 2)));
         assertFalse(builder.environment().containsKey("TS_DEBUG_MCLINK_TEST"));
 
         Process child = builder.redirectError(ProcessBuilder.Redirect.INHERIT).start();
@@ -77,6 +81,44 @@ class PackagedHelperTest {
         HelperFailure failure = joinFailure(version2);
         assertEquals(ErrorMessages.UNSUPPORTED_INVITE, failure.code());
         assertEquals("mclink.error.unsupported_invite", ErrorMessages.describe(failure).key());
+    }
+
+    @Test void workerArgumentsStayStrictlyAsciiForNonAsciiPaths() throws Exception {
+        Path unicodeGameDir = gameDirectory.resolve("My Game 雪 \uD840\uDC00");
+        Path library = unicodeGameDir.resolve(Platform.current().libraryName());
+        List<String> arguments = List.of("reset", "--world", unicodeGameDir.resolve("saves").resolve("My World 雪").toString(),
+                "--identities", unicodeGameDir.resolve("meerkat").resolve("identities").toString());
+        ProcessBuilder builder = HelperProcess.builder(library, arguments);
+        List<String> command = builder.command();
+        int main = command.indexOf(WorkerMain.class.getName());
+        assertEquals(command.size() - 3, main);
+        String libraryArg = command.get(main + 1);
+        String argumentsArg = command.get(main + 2);
+        assertTrue(libraryArg.chars().allMatch(ch -> ch < 128), "encoded library path must be ASCII: " + libraryArg);
+        assertTrue(argumentsArg.chars().allMatch(ch -> ch < 128), "encoded arguments must be ASCII: " + argumentsArg);
+        assertEquals(library.toAbsolutePath().toString(), WorkerMain.decodeString(libraryArg));
+        JsonArray decoded = JsonParser.parseString(WorkerMain.decodeString(argumentsArg)).getAsJsonArray();
+        assertEquals(arguments.size(), decoded.size());
+        for (int i = 0; i < arguments.size(); i++) {
+            assertEquals(arguments.get(i), decoded.get(i).getAsString());
+        }
+    }
+
+    @Test void loadsPackagedLibraryFromNonAsciiDirectory() throws Exception {
+        Path unicodeGameDir = gameDirectory.resolve("My Game 雪");
+        Path library;
+        try {
+            library = NativeHelper.extract(FakeLoader.production(unicodeGameDir), Platform.current(), null);
+        } catch (IllegalStateException unsupported) {
+            Assumptions.abort("no helper is packaged for this machine");
+            return;
+        }
+        try (HelperProcess process = HelperProcess.start(library, List.of("join"), event -> {})) {
+            assertTrue(process.send("mcl1_not-a-real-invite"));
+            ExecutionException e = assertThrows(ExecutionException.class,
+                    () -> process.ready(Duration.ofSeconds(20)).get());
+            assertEquals(ErrorMessages.INVALID_INVITE, HelperFailure.of(e).code());
+        }
     }
 
     /** Runs the packaged helper and returns the failure its caller would be handed. */

@@ -6,21 +6,34 @@ import com.sun.jna.Native;
 import java.io.File;
 import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Path;
+import java.util.Base64;
+import java.util.List;
 
-/** Launches only the worker and its two Minecraft-provided libraries, not the game or its loader. */
+/** Launches only the worker and JNA, not the game, its loader, or other libraries. */
 final class WorkerLaunch {
     private WorkerLaunch() {}
 
-    static ProcessBuilder builder(Path library) throws IOException {
+    static ProcessBuilder builder(Path library, List<String> arguments) throws IOException {
         Path bin = Path.of(System.getProperty("java.home"), "bin").toRealPath();
         Path java = bin.resolve(File.separatorChar == '\\' ? "java.exe" : "java");
         String classPath = String.join(File.pathSeparator,
-                entry(WorkerMain.class), entry(Native.class), entry(JsonArray.class));
+                entry(WorkerMain.class), entry(Native.class));
+        // On Windows, java.exe converts command-line arguments through the system ANSI code page
+        // before main() runs, corrupting paths with characters outside that code page (such as
+        // non-ASCII world names). URL-safe Base64 over UTF-8 keeps every worker argument ASCII.
+        JsonArray encodedArguments = new JsonArray();
+        for (String argument : arguments) encodedArguments.add(argument);
+        Base64.Encoder encoder = Base64.getUrlEncoder().withoutPadding();
+        String libraryArg = encoder.encodeToString(
+                library.toAbsolutePath().toString().getBytes(StandardCharsets.UTF_8));
+        String argumentsArg = encoder.encodeToString(
+                encodedArguments.toString().getBytes(StandardCharsets.UTF_8));
         return new ProcessBuilder(java.toString(), "-Xmx32m", "-Djna.nosys=true",
                 "--enable-native-access=ALL-UNNAMED", "-cp", classPath,
-                WorkerMain.class.getName(), library.toAbsolutePath().toString())
+                WorkerMain.class.getName(), libraryArg, argumentsArg)
                 .directory(bin.toFile());
     }
 

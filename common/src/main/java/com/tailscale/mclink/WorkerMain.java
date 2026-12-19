@@ -1,10 +1,10 @@
 package com.tailscale.mclink;
 
-import com.google.gson.JsonArray;
 import com.sun.jna.Library;
 import com.sun.jna.Native;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 
 /** One session per JVM. Go owns stdin, stdout and the network for the lifetime of the call. */
 public final class WorkerMain {
@@ -15,10 +15,18 @@ public final class WorkerMain {
     }
 
     public static void main(String[] args) {
-        JsonArray arguments = new JsonArray();
-        for (int i = 1; i < args.length; i++) arguments.add(args[i]);
-        byte[] data = arguments.toString().getBytes(StandardCharsets.UTF_8);
-        Meerkat library = Native.load(args[0], Meerkat.class);
+        if (args.length != 2) {
+            System.err.println("WorkerMain expects an encoded library path and argument array");
+            System.exit(2);
+        }
+        String libraryPath = decodeString(args[0]);
+        byte[] data = Base64.getUrlDecoder().decode(args[1]);
+        Meerkat library = Native.load(libraryPath, Meerkat.class);
         System.exit(library.MeerkatRun(data, data.length));
+    }
+
+    /** Decodes a URL-safe Base64 UTF-8 argument produced by {@link WorkerLaunch}. */
+    public static String decodeString(String encoded) {
+        return new String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8);
     }
 }

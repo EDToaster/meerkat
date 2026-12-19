@@ -175,9 +175,10 @@ fails with `trustAnchors parameter must be non-empty`.
 ## How the pieces talk
 
 The mod starts a fresh child JVM for each helper command. `WorkerLaunch` uses the
-game's Java runtime and only the mod, JNA and Gson on the class path. `WorkerMain`
-loads the checksummed library and calls `MeerkatRun` once, passing a UTF-8 JSON
-array of arguments. Never load it in Minecraft's JVM: the helper owns the standard
+game's Java runtime and only the mod and JNA on the class path, passing the library
+path and UTF-8 JSON argument array as URL-safe Base64 so Windows `java.exe` does not
+corrupt non-ASCII paths through the ANSI code page. `WorkerMain` decodes them, loads
+the checksummed library and calls `MeerkatRun` once. Never load it in Minecraft's JVM: the helper owns the standard
 streams and its final-write watchdog can exit the entire process. The development
 CLI and worker share `runCommand`:
 `host --target 127.0.0.1:<port> --world <world folder> --identities <gameDir>/meerkat/identities`,
