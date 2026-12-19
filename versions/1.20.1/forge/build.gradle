@@ -1,0 +1,85 @@
+// See gradle/loader.gradle for what the shared part does. Forge 1.20.1 runs on SRG names:
+// reobfJar ships, with a mixin refmap, and names its mixin config in the JAR's manifest.
+plugins { id 'net.neoforged.moddev.legacyforge' }
+
+// Setting the version is what creates reobfJar, which the shared part looks up.
+legacyForge { version = vp.forge_version }
+
+ext.usesMixinRefmap = true
+
+apply from: rootProject.file('gradle/loader.gradle')
+
+legacyForge {
+    addModdingDependenciesTo sourceSets.smoke
+    mods {
+        meerkat { sourceSet sourceSets.main }
+        mclink_smoke { sourceSet sourceSets.smoke }
+    }
+    runs {
+        client {
+            client()
+            loadedMods = [mods.meerkat]
+            // From class directories there is no manifest to name the mixin config.
+            programArguments.addAll '--mixin.config', 'mclink.mixins.json'
+        }
+        smoke {
+            client()
+            sourceSet = sourceSets.smoke
+            loadedMods = [mods.mclink_smoke]
+            gameDirectory = file(smokeDirectory)
+            programArguments.addAll smokeArguments
+        }
+    }
+}
+
+dependencies {
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
+// Minecraft 1.20.1 runs on Log4j 2.19.0, which Forge's dependencies only prefer, while its
+// console library requires 2.8.1 of log4j-core. Gradle then takes 2.8.1 for that one module,
+// next to the 2.19.0 of the others. An installed game has 2.19.0 throughout.
+configurations.configureEach {
+    resolutionStrategy.eachDependency { details ->
+        if (details.requested.group == 'org.apache.logging.log4j' && details.requested.name == 'log4j-core') {
+            details.useVersion '2.19.0'
+            details.because 'the Log4j of Minecraft 1.20.1'
+        }
+    }
+}
+
+// The mixin annotation processor writes the refmap that maps the mixins' targets to SRG names.
+mixin {
+    add sourceSets.main, 'mclink.refmap.json'
+}
+
+jar {
+    manifest.attributes(['MixinConfigs': 'mclink.mixins.json'])
+}
+
+// ---- In-game smoke test -----------------------------------------------------------------
+
+// A development run is the game with Mojang's names, where a JAR with SRG names, as players
+// install it, finds none of the game's methods. So runSmoke gets the shipped JAR, and any
+// mods from MCLINK_SMOKE_MODS, translated back from SRG names, with the plugin's tool for
+// the Forge mods a project depends on. That is still the JAR reobfJar made, with its
+// manifest, its mixin config and its SRG refmap, which Mixin translates as it reads it in a
+// development run.
+def namedSmokeModsDir = layout.buildDirectory.dir('smokeMods')
+def srgSmokeMods = [tasks.named(shippedJar).flatMap { it.archiveFile }] + (System.getenv('MCLINK_SMOKE_MODS') ?: '')
+        .split(File.pathSeparator).findAll { !it.isBlank() }.collect { layout.file(provider { rootProject.file(it) }) }
+def namedSmokeMods = srgSmokeMods.withIndex().collect { srgJar, index ->
+    tasks.register("namedSmokeMod${index}", net.neoforged.moddevgradle.legacyforge.tasks.RemapJar) {
+        description = 'Translates a JAR for the smoke run from SRG names to Mojang\'s.'
+        input = srgJar
+        destinationDirectory = namedSmokeModsDir
+        archiveFileName = srgJar.map { it.asFile.name }
+        obfuscation.configureSrgToNamedOperation(remapOperation)
+    }
+}
+tasks.named('installSmokeMod', Sync) {
+    from namedSmokeMods
+    // The shared part put the SRG JARs themselves into this task; they stay out.
+    def translated = namedSmokeModsDir.get().asFile
+    exclude { details -> details.file.parentFile != translated }
+}

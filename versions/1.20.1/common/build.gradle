@@ -1,0 +1,15 @@
+plugins { id 'net.neoforged.moddev.legacyforge' }
+
+apply from: rootProject.file('gradle/version-common.gradle')
+
+legacyForge {
+    enable {
+        // Vanilla Minecraft with Mojang's official names.
+        mcpVersion = vp.mcp_version
+        // This project's JAR is never shipped, so there is nothing to map back to SRG names.
+        obfuscateJar = false
+    }
+    // Tests need Minecraft's own libraries (Gson, SLF4J) on their classpath.
+    addModdingDependenciesTo sourceSets.test
+    addModdingDependenciesTo sourceSets.smoke
+}

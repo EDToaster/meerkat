@@ -1,0 +1,28 @@
+modLoader = "javafml"
+loaderVersion = "${forge_version_range}"
+license = "BSD-3-Clause"
+
+[[mods]]
+modId = "meerkat"
+version = "${version}"
+displayName = "Meerkat"
+authors = "EDToaster"
+credits = "Murad Akhundov (Tailscale), author of the original tailcat-for-minecraft"
+displayURL = "https://github.com/EDToaster/meerkat"
+# A client-only mod: a server without it is not shown as incompatible in the server list.
+displayTest = "IGNORE_ALL_VERSION"
+description = '''Share Minecraft worlds through Tailcat's userspace WireGuard transport.'''
+
+[[dependencies.meerkat]]
+modId = "forge"
+mandatory = true
+versionRange = "${forge_version_range}"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.meerkat]]
+modId = "minecraft"
+mandatory = true
+versionRange = "${minecraft_forge_range}"
+ordering = "NONE"
+side = "CLIENT"
