@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "meerkat",
+  "version": "${version}",
+  "name": "Meerkat",
+  "description": "Share Minecraft worlds through Tailcat's userspace WireGuard transport.",
+  "authors": ["EDToaster"],
+  "contributors": ["Murad Akhundov (Tailscale), author of the original tailcat-for-minecraft"],
+  "contact": { "sources": "https://github.com/EDToaster/meerkat" },
+  "license": "BSD-3-Clause",
+  "environment": "client",
+  "entrypoints": { "client": ["com.tailscale.mclink.fabric.McLinkFabric"] },
+  "mixins": ["mclink.mixins.json"],
+  "depends": {
+    "fabricloader": ">=${fabric_loader_version}",
+    "minecraft": "${minecraft_fabric_range}",
+    "java": ">=${java_version}",
+    "fabric-api": "*"
+  }
+}

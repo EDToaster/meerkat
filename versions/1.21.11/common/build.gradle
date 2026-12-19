@@ -1,0 +1,11 @@
+plugins { id 'net.neoforged.moddev' }
+
+apply from: rootProject.file('gradle/version-common.gradle')
+
+neoForge {
+    // Vanilla Minecraft with Mojang's official names.
+    neoFormVersion = vp.neoform_version
+    // Tests need Minecraft's own libraries (Gson, SLF4J) on their classpath.
+    addModdingDependenciesTo sourceSets.test
+    addModdingDependenciesTo sourceSets.smoke
+}
