@@ -699,6 +699,11 @@ final class HostControlsSmoke {
         });
     }
 
+    /** The world invitation captured by {@link #planAutoShare()}. */
+    String code() {
+        return code;
+    }
+
     /**
      * On the title screen, with Auto-share on for the world: a settings file that cannot be read
      * shares nothing, by itself or from the share screen, until the host resets it. Ends on the

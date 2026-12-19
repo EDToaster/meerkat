@@ -175,7 +175,6 @@ public final class SmokeTest {
                 disableFirstRunHints(client);
                 planShare(client);
                 planHostSessionUi(client);
-                planLeaveAndJoinHostOffline(client);
             }
             case "uiscreens" -> {
                 planJoinUiScreens(client);
@@ -193,13 +192,23 @@ public final class SmokeTest {
                 });
                 PermanentCodeSmoke permanent = new PermanentCodeSmoke(this, client);
                 permanent.planUi();
-                new HostControlsSmoke(this, client).planAutoShare();
+                step("the latest code is used to test an offline host", () -> {
+                    invite = permanent.currentCode();
+                    return true;
+                });
+                planLeaveAndJoinHostOffline(client);
+            }
+            case "uisaved" -> {
+                disableFirstRunHints(client);
+                planCreateWorld(client);
+                HostControlsSmoke controls = new HostControlsSmoke(this, client);
+                controls.planAutoShare();
                 step("the world is left", () -> {
                     button(client.screen, "Save and Quit to Title").onPress();
                     return true;
                 });
                 step("title screen returns", () -> client.level == null && client.screen instanceof TitleScreen);
-                permanent.planSavedWorlds();
+                new PermanentCodeSmoke(this, client).planSavedWorlds(controls::code);
             }
             case "restart" -> new PermanentCodeSmoke(this, client).planRestart();
             case "rehost" -> new PermanentCodeSmoke(this, client).planRehost();
@@ -559,7 +568,7 @@ public final class SmokeTest {
         });
     }
 
-    void planShare(Minecraft client) {
+    private void planCreateWorld(Minecraft client) {
         step("flat world is created", () -> {
             deleteWorld(client);
             HostControlsSmoke.forget(client);
@@ -582,6 +591,10 @@ public final class SmokeTest {
             checkLayout(client.screen);
             return true;
         });
+    }
+
+    void planShare(Minecraft client) {
+        planCreateWorld(client);
         screenshot(client, "pause-menu");
         voice.planSettings(client);
         step("Share with Meerkat opens the share screen", () -> {

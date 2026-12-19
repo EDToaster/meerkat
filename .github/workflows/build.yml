@@ -224,6 +224,9 @@ jobs:
     if: ${{ !cancelled() && needs.helpers-cache.result == 'success' && (needs.helpers-cache.outputs.hit == 'true' || needs.natives.result == 'success') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
+    env:
+      # Pin GRADLE_USER_HOME explicitly so setup-gradle does not redirect Windows to D:\a\.gradle outside the cached path.
+      GRADLE_USER_HOME: ${{ runner.temp }}/gradle-home
     strategy:
       fail-fast: false
       matrix:
@@ -244,11 +247,11 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
+            ${{ runner.temp }}/gradle-home/caches
+            ${{ runner.temp }}/gradle-home/wrapper
             common/build/moddev
-          key: gradle-worker-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle.properties', 'settings.gradle', 'build.gradle', 'common/build.gradle', 'gradle/wrapper/**') }}
-          restore-keys: gradle-worker-v1-${{ runner.os }}-${{ runner.arch }}-
+          key: gradle-worker-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle.properties', 'settings.gradle', 'build.gradle', 'common/build.gradle', 'gradle/wrapper/**') }}
+          restore-keys: gradle-worker-v2-${{ runner.os }}-${{ runner.arch }}-
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-disabled: true
@@ -270,7 +273,7 @@ jobs:
       fail-fast: false
       matrix:
         loader: [fabric, neoforge]
-        role: [uihost, uicode, uiscreens]
+        role: [uihost, uicode, uisaved, uiscreens]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -303,7 +306,9 @@ jobs:
 
       # Starts a real client with the built JAR, clicks through the mod's screens and
       # shares a world with the packaged helper. Needs to reach a Tailcat DERP relay.
-      - run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew :${{ matrix.loader }}:runSmoke
+      # Only bundle the host platform's native library in the smoke JAR to avoid compressing
+      # and remapping 5 foreign binaries that cannot run here; build/verifyJar tests all 6.
+      - run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew :${{ matrix.loader }}:runSmoke -PmclinkSmokeHostNativeOnly=true
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
           MCLINK_SMOKE: ${{ matrix.role }}

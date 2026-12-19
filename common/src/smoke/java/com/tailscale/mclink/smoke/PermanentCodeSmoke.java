@@ -437,8 +437,18 @@ final class PermanentCodeSmoke {
         planStopSharing();
     }
 
+    /** The most recent permanent code established by {@link #planUi()}. */
+    String currentCode() {
+        return currentCode;
+    }
+
     /** The saved worlds screen with no, one and many entries. Starts outside a world, after {@link #planUi}. */
     void planSavedWorlds() {
+        planSavedWorlds(() -> currentCode);
+    }
+
+    /** The saved worlds screen with no, one and many entries, using {@code offlineCode} for the offline-host entry. */
+    void planSavedWorlds(Supplier<String> offlineCode) {
         String hosted = "Howard's World";
         String renamed = "Renamed World";
         test.step("saved worlds start empty", () -> {
@@ -461,7 +471,7 @@ final class PermanentCodeSmoke {
 
         test.step("one saved world is listed", () -> {
             // The world behind this code was closed above, so its host is offline.
-            save(hosted, currentCode);
+            save(hosted, offlineCode.get());
             client.setScreen(new SavedWorldsScreen(new TitleScreen()));
             check(savedScreen().names().equals(List.of(hosted)), "the saved world is listed");
             check(button(client.screen, text("mclink.saved.join")).active, "the postcard can be joined without selecting it");
