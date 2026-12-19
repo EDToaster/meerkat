@@ -155,19 +155,30 @@ type command struct {
 	Voice int    `json:"voice"`
 }
 
-// readCommands applies the commands on r until it ends. The only command is
-// {"type":"udp","ports":[...],"voice":PORT}, which replaces the UDP ports a host
-// forwards and says which of them, if any, is the voice chat port. Unknown, malformed
-// and over-long lines are skipped. It returns at end of input, which is the mod's
-// signal to stop, so it must never wait on anything but r.
+// readCommands applies the commands on r until it ends. {"type":"udp","ports":[...],
+// "voice":PORT} replaces the UDP ports a host forwards and says which of them, if any, is
+// the voice chat port. {"type":"preflight",...} replaces what the host tells guests about
+// its game; see preflight.go. Unknown, malformed and over-long lines are skipped. It
+// returns at end of input, which is the mod's signal to stop, so it must never wait on
+// anything but r.
 func readCommands(r io.Reader, udpPorts *portsWatch) {
+	readCommandsInto(r, udpPorts, stdinPreflight)
+}
+
+// readCommandsInto is readCommands with the store that the preflight command fills. Only
+// that command may be longer than maxControlLine.
+func readCommandsInto(r io.Reader, udpPorts *portsWatch, preflight *preflightStore) {
 	var skipped skipLog
-	_ = readLines(r, maxControlLine, func(line []byte, complete bool) {
+	_ = readLines(r, maxPreflightCommand, func(line []byte, complete bool) {
 		var c command
 		if !complete {
 			skipped.note("command", errLineTooLong)
 		} else if err := json.Unmarshal(line, &c); err != nil {
 			skipped.note("command", err)
+		} else if c.Type == "preflight" {
+			preflight.set(line)
+		} else if len(line) > maxControlLine {
+			skipped.note("command", errLineTooLong)
 		} else if c.Type == "udp" {
 			udpPorts.set(newPortList(c.Ports, c.Voice))
 		}

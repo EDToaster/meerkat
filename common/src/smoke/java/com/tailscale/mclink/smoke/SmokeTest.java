@@ -96,7 +96,7 @@ public final class SmokeTest {
     private boolean onlineMode;
     private final FailureLog failures = new FailureLog();
     private FakeHelpers fakes;
-    private RefusingServer refusing;
+    RefusingServer refusing;
     private final QualitySmoke quality = new QualitySmoke(this::step,
             name -> screenshot(Minecraft.getInstance(), name));
     private final VoiceSmoke voice = new VoiceSmoke(this::step,
@@ -369,6 +369,7 @@ public final class SmokeTest {
                     check(client.screen == serverList[0], "the same server list is open again");
                     return true;
                 });
+                PreflightSmoke.planScreen(this, client);
                 planJoinFailures(client);
                 permanent.planSavedWorlds();
             }
@@ -449,8 +450,10 @@ public final class SmokeTest {
                 step("Paste and Connect submits the invitation", () -> InviteSmoke.pasteAndConnect(client, invite));
                 step("client joins the host's world", () -> {
                     check(!(client.screen instanceof DisconnectedScreen), "connection is not refused or dropped");
+                    PreflightSmoke.checkNotAsked(client);
                     return client.level != null && client.player != null && client.getConnection() != null;
                 });
+                PreflightSmoke.planGuestWasTold(this, client);
                 voice.planGuestIsTold(client);
                 step("connection is remote and stays up", () -> {
                     check(client.getSingleplayerServer() == null, "no integrated server on the joining client");
@@ -711,6 +714,7 @@ public final class SmokeTest {
             return true;
         });
         backToServerList(client, list);
+        PreflightSmoke.planJoins(this, client, list);
         step("the scripted helpers and the refusing server are put away", () -> {
             fakes.usePackaged();
             open(() -> {
@@ -830,7 +834,7 @@ public final class SmokeTest {
         return true;
     }
 
-    private void useFake(String name, String script) {
+    void useFake(String name, String script) {
         open(() -> {
             fakes.use(name, script);
             return fakes;
@@ -838,7 +842,7 @@ public final class SmokeTest {
     }
 
     /** The line a fake helper prints to say that Minecraft can connect, which here leads to the refusing server. */
-    private String readyToJoin() {
+    String readyToJoin() {
         return "echo '{\"type\":\"ready\",\"mode\":\"join\",\"address\":\"" + refusing.address() + "\"}'\n";
     }
 
@@ -1001,7 +1005,7 @@ public final class SmokeTest {
         check(HelperChildren.only().destroyForcibly(), "the helper was killed");
     }
 
-    private static List<Long> helperPids() {
+    static List<Long> helperPids() {
         return HelperChildren.running().stream().map(ProcessHandle::pid).toList();
     }
 

@@ -6,7 +6,6 @@ import org.slf4j.LoggerFactory;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -20,8 +19,12 @@ import java.util.function.Consumer;
 
 public final class HelperProcess implements AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger("mclink/helper");
+    /** How long closing waits for a line that is being written before it takes the helper to be stuck. */
+    private static final Duration INPUT_WAIT = Duration.ofMillis(250);
+
     private final Process process;
     private final boolean probe;
+    private final HelperInput input;
     private final AtomicBoolean closing = new AtomicBoolean();
     private final CompletableFuture<HelperEvent> ready = new CompletableFuture<>();
     private volatile boolean reportedError;
@@ -31,6 +34,7 @@ public final class HelperProcess implements AutoCloseable {
     private HelperProcess(Process process, boolean probe, Consumer<HelperEvent> events) {
         this.process = process;
         this.probe = probe;
+        this.input = new HelperInput(process.getOutputStream());
         Thread stdout = Thread.ofVirtual().name("mclink-helper-stdout").start(() -> readStdout(events));
         Thread.ofVirtual().name("mclink-helper-stderr").start(this::drainStderr);
         process.onExit().thenAcceptAsync(p -> {
@@ -101,24 +105,16 @@ public final class HelperProcess implements AutoCloseable {
     }
 
     /**
-     * Writes one line to the helper's input: a command, or the invitation, which is given
+     * Sends one line to the helper's input: a command, or the invitation, which is given
      * this way because a command line can be read by every user on this machine and a
-     * permanent invitation stays valid for a long time. Returns false if the helper is
-     * closing or gone, which callers can ignore: there is then nothing left to command, and
-     * its exit is reported through {@link #ready}.
+     * permanent invitation stays valid for a long time. The line is queued and this returns
+     * at once, whether or not the helper is reading; {@link HelperInput} writes the lines in
+     * the order they were sent. Returns false if the helper is closing or gone, or has left
+     * too many lines unread, which callers can ignore: there is then nothing left to
+     * command, and its exit is reported through {@link #ready}.
      */
-    public synchronized boolean send(String line) {
-        if (closing.get()) {
-            return false;
-        }
-        try {
-            OutputStream input = process.getOutputStream();
-            input.write((line + "\n").getBytes(StandardCharsets.UTF_8));
-            input.flush();
-            return true;
-        } catch (IOException e) {
-            return false;
-        }
+    public boolean send(String line) {
+        return !closing.get() && input.send(line);
     }
 
     public CompletableFuture<HelperEvent> ready(Duration timeout) {
@@ -198,28 +194,30 @@ public final class HelperProcess implements AutoCloseable {
         }
         // Whoever still waits for ready learns at once that the attempt was stopped on purpose.
         ready.cancel(false);
+        // The handle and not the process: Process.destroy also closes the helper's input,
+        // which waits for a write that is stuck in it.
+        ProcessHandle handle = process.toHandle();
         try {
-            process.getOutputStream().close();
             // A probe has no game session or persistent files to settle. Reap even a
             // stalled child within the join screen's short handoff window.
             if (probe) {
-                if (!process.waitFor(400, TimeUnit.MILLISECONDS)) {
-                    process.destroyForcibly().waitFor(500, TimeUnit.MILLISECONDS);
+                if (!input.end(INPUT_WAIT) || !process.waitFor(400, TimeUnit.MILLISECONDS)) {
+                    handle.destroyForcibly();
+                    process.waitFor(500, TimeUnit.MILLISECONDS);
                 }
                 return;
             }
-            if (!process.waitFor(3, TimeUnit.SECONDS)) {
-                process.destroy();
+            // The end of its input is what stops a helper, and lets a host tell its guests
+            // first. A helper that does not read its input cannot be told and is killed.
+            if (!input.end(INPUT_WAIT) || !process.waitFor(3, TimeUnit.SECONDS)) {
+                handle.destroy();
                 if (!process.waitFor(2, TimeUnit.SECONDS)) {
-                    process.destroyForcibly();
+                    handle.destroyForcibly();
                 }
             }
         } catch (InterruptedException e) {
-            process.destroyForcibly();
+            handle.destroyForcibly();
             Thread.currentThread().interrupt();
-        } catch (IOException e) {
-            process.destroyForcibly();
-            LOG.warn("Could not close helper stdin", e);
         }
     }
 }

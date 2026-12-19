@@ -85,20 +85,20 @@ tasks.register('verifyJar') {
             }
             otherLoaderMetadata.each { expect !names.contains(it), "contains another loader's ${it}" }
 
-            ['HelperEvent', 'HelperProcess', 'WorkerMain', 'JoinRemoteScreen', 'LoaderPlatform', 'McLinkClient', 'NativeHelper',
+            ['HelperEvent', 'HelperInput', 'HelperProcess', 'WorkerMain', 'JoinRemoteScreen', 'LoaderPlatform', 'McLinkClient', 'NativeHelper',
              'Platform', 'ScreenState', 'ShareScreen', 'mixin/IntegratedServerAccessor',
              'CopyFeedback', 'InviteCode', 'InviteFeedback', 'InviteField', 'LegacyInvite',
              'ConnectionLabel', 'ConnectionMonitor', 'ConnectionStatus', 'GuestListWidget', 'GuestNames',
              'GuestWindow', 'QualityText', 'GuideEditBox',
              'UdpEvent', 'UdpForwarding', 'UdpMonitor', 'UdpNotices', 'UdpSettings', 'UdpStatus',
-             'VoiceChatDetector'].each {
+             'VoiceChatDetector', 'ModInventory', 'ModPreflight'].each {
                 expect names.contains("com/tailscale/mclink/${it}.class".toString()), "missing common class ${it}"
             }
             ['FieldGuide', 'GuideButton', 'JoinPage', 'WorldPostcard', 'SharePage', 'ResetCodeScreen',
              'PostcardTextures', 'SnapshotCapture', 'WorldSnapshots',
              'WorldPresence', 'ProbeEvent', 'PresenceBadge',
              'ResetCode', 'SaveWorldPrompt', 'SavedWorldNameScreen', 'SavedWorlds', 'SavedWorldsScreen', 'WorldIdentity',
-             'UpdateCode', 'UpdateCodeScreen', 'SubmitGuard'].each {
+             'UpdateCode', 'UpdateCodeScreen', 'SubmitGuard', 'ModMismatchScreen'].each {
                 expect names.contains("com/tailscale/mclink/${it}.class".toString()), "missing common class ${it}"
             }
             ['AutoShare', 'HostAccess', 'HostControls', 'HostControlsScreen', 'HostNotice', 'HostSessions',

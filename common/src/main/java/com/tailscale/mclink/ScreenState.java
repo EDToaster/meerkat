@@ -118,7 +118,8 @@ public final class ScreenState implements AutoCloseable {
         try {
             List<String> arguments = new ArrayList<>(List.of("host", "--target", "127.0.0.1:" + port));
             arguments.addAll(WorldIdentity.hostArguments(platform, server));
-            attempt = sessions.start(arguments);
+            // The helper answers guests that ask what this game runs.
+            attempt = ModPreflight.startHost(sessions, arguments, platform);
         } catch (IOException | RuntimeException e) {
             // The world stays open to LAN, so it is given back what it had before.
             HostAccess.end(session.id());
@@ -150,10 +151,22 @@ public final class ScreenState implements AutoCloseable {
         joining = watch;
         attempt.ready().whenComplete((event, error) -> client.execute(() -> {
             if (error == null && sessions.isCurrent(attempt)) {
-                ServerData info = new ServerData(I18n.get("mclink.world_name"), event.address(), ServerData.Type.OTHER);
-                ConnectScreen.startConnecting(parent, client, ServerAddress.parseString(event.address()), info, false, null);
-                watch.connecting(client.screen);
-                connecting.complete(null);
+                Runnable connect = () -> {
+                    if (!sessions.isCurrent(attempt)) return;
+                    ServerData info = new ServerData(I18n.get("mclink.world_name"), event.address(), ServerData.Type.OTHER);
+                    ConnectScreen.startConnecting(parent, client, ServerAddress.parseString(event.address()), info, false, null);
+                    watch.connecting(client.screen);
+                    connecting.complete(null);
+                };
+                ModPreflight.Report report = ModPreflight.differences(attempt.preflight(), platform);
+                if (report.notable()) {
+                    // The helper stays ready while the player decides whether to join anyway.
+                    client.setScreen(new ModMismatchScreen(client.screen, report, connect, () -> endJoin(client),
+                            () -> sessions.isCurrent(attempt)));
+                    watch.connecting(client.screen);
+                } else {
+                    connect.run();
+                }
             }
             // Otherwise the helper did not start, or the attempt was stopped or failed just
             // after its helper became ready. Minecraft must not connect through it, and
@@ -193,6 +206,14 @@ public final class ScreenState implements AutoCloseable {
     /** The invitation this client is joining or has joined with, or null when there is no such join. */
     public String joinedInvite() {
         return joinInvite;
+    }
+
+    /**
+     * What the host of this client's join said its game runs, or null when the host has not
+     * said or there is no such join.
+     */
+    public ModInventory hostGame() {
+        return joining == null ? null : joining.attempt().preflight();
     }
 
     /** The running helper's role and connection quality, for the screens to draw. */

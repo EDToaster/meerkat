@@ -192,5 +192,18 @@
   "mclink.host.kicked_guest": "Kicked %s",
   "mclink.host.kick_missed": "%s has already left",
   "mclink.host.not_allowed": "You are not on this world's allowlist. Ask the host to add you.",
-  "mclink.host.world_full": "This world is full."
+  "mclink.host.world_full": "This world is full.",
+  "mclink.preflight.eyebrow": "Before you join",
+  "mclink.preflight.title": "Your game and the host's differ",
+  "mclink.preflight.message": "Joining may fail, or the world may not work as it should, until your game matches the host's.",
+  "mclink.preflight.group.minecraft": "Minecraft version",
+  "mclink.preflight.group.missing": "Missing on your game",
+  "mclink.preflight.group.different": "Different version",
+  "mclink.preflight.versions": "host %s, you %s",
+  "mclink.preflight.line.minecraft": "Minecraft version: host %s, you %s",
+  "mclink.preflight.line.missing": "Missing: %s (%s)",
+  "mclink.preflight.line.different": "Different version: %s (host %s, you %s)",
+  "mclink.preflight.summary": "Meerkat found differences between the host's game and yours:",
+  "mclink.preflight.join": "Join Anyway",
+  "mclink.preflight.copy": "Copy List"
 }

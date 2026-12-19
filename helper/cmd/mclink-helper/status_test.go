@@ -858,6 +858,8 @@ func TestNewLatencyStreamReplacesTheOldOne(t *testing.T) {
 	f.event(t) // the status loop reads the guest's path; round trips measured before that do not count
 	first, firstDone := f.latencyStream("alice")
 	defer first.Close()
+	// A stream is the guest's latency stream once the guest has answered its first ping.
+	go status.Respond(context.Background(), first, func(string) {})
 	eventually(t, "the first stream to be registered", func() bool {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -912,6 +914,7 @@ func TestLatencyStreamOpenedTooSoonIsTurnedAway(t *testing.T) {
 	time.Sleep(gap)
 	patient, patientDone := f.latencyStream("alice")
 	defer patient.Close()
+	go status.Respond(context.Background(), patient, func(string) {})
 	select {
 	case <-firstDone:
 	case <-patientDone:

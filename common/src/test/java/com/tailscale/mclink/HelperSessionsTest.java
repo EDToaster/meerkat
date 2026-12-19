@@ -141,6 +141,89 @@ class HelperSessionsTest {
         assertNull(sessions.takeEnded(), "the exit of a helper that was told to stop is not a failure");
     }
 
+    /**
+     * The render thread sends a host's helper up to 48 KiB as soon as it has started it. A
+     * helper that does not read them must not keep that thread, or the lock that stopping
+     * the helper needs.
+     */
+    @Test void aHelperThatDoesNotReadCanBeSentCommandsAndStoppedWithoutWaiting() throws Exception {
+        Path pid = directory.resolve("pid");
+        String stalled = script("stalled", "echo $$ > '" + pid + "'\n" + READY + "exec sleep 600\n");
+        String command = HelperProcessTest.largestPreflightCommand();
+
+        HelperSessions.Attempt attempt = sessions.start(List.of(stalled));
+        attempt.ready().get();
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            for (int i = 0; i < 8; i++) {
+                assertTrue(sessions.send(attempt, command), "command " + i + " is taken");
+            }
+            assertTrue(sessions.isCurrent(attempt), "the lock is free while the commands wait to be read");
+            assertSame(attempt, sessions.current());
+        }, "sending does not wait for the helper to read");
+
+        long start = System.nanoTime();
+        assertTimeoutPreemptively(TIMEOUT, () -> sessions.stop());
+        long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        assertTrue(millis < 2500, "stopping took " + millis + " ms");
+        assertNull(sessions.current());
+        assertFalse(sessions.send(attempt, command), "nothing is sent to an attempt that was stopped");
+        assertFalse(alive(pid), "the helper was killed");
+    }
+
+    /** A helper that never becomes ready is ended by the startup timeout, whatever it was sent. */
+    @Test void theStartupTimeoutEndsAHelperThatReadsNothingOfWhatItWasSent() throws Exception {
+        Path pid = directory.resolve("pid");
+        String stalled = script("stalled", "echo $$ > '" + pid + "'\nexec sleep 600\n");
+        String command = HelperProcessTest.largestPreflightCommand();
+        try (HelperSessions impatient = new HelperSessions((arguments, events) ->
+                HelperProcess.start(Path.of(arguments.get(0)), List.of(), events), Duration.ofMillis(500))) {
+            HelperSessions.Attempt attempt = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+                HelperSessions.Attempt started = impatient.start(List.of(stalled), "mcl1_invitation");
+                for (int i = 0; i < 8; i++) {
+                    assertTrue(impatient.send(started, command), "command " + i + " is taken");
+                }
+                return started;
+            }, "starting and sending do not wait for the helper to read");
+
+            ExecutionException e = assertThrows(ExecutionException.class, () -> attempt.ready().get(10, TimeUnit.SECONDS));
+            assertInstanceOf(java.util.concurrent.TimeoutException.class, e.getCause());
+            await(() -> impatient.current() == null);
+            await(() -> !alive(pid));
+            assertNull(impatient.takeEnded(), "a helper that never became ready is reported to the waiter only");
+        }
+    }
+
+    /** What the host's game runs is read when the helper is ready, so it does not change after that. */
+    @Test void whatAHelperReportsOfTheHostsGameAfterReadyIsNotTaken() throws Exception {
+        String before = "{\"type\":\"preflight\",\"minecraft\":\"1.21.1\",\"loader\":\"fabric\",\"meerkat\":\"0.1.0\",\"mods\":[]}";
+        String after = "{\"type\":\"preflight\",\"minecraft\":\"1.20.4\",\"loader\":\"fabric\",\"meerkat\":\"0.1.0\","
+                + "\"mods\":[{\"id\":\"late\",\"name\":\"Late\",\"version\":\"1\"}]}";
+        String changing = script("changing", "echo '" + before + "'\n" + READY + "echo '" + after + "'\n"
+                + "echo '{\"type\":\"stopped\"}'\ncat >/dev/null\n");
+        String late = script("late", READY + "echo '" + after + "'\necho '{\"type\":\"stopped\"}'\ncat >/dev/null\n");
+
+        HelperSessions.Attempt attempt = sessions.start(List.of(changing));
+        attempt.ready().get();
+        ModInventory atReady = attempt.preflight();
+        await(() -> handled.contains("changing:stopped")); // the event after the second preflight
+        assertEquals(List.of("changing:preflight", "changing:ready", "changing:preflight", "changing:stopped"), handled);
+        assertEquals(new ModInventory("1.21.1", "fabric", "0.1.0", List.of()), atReady);
+        assertSame(atReady, attempt.preflight(), "the prompt and the player's answer see one inventory");
+
+        HelperSessions.Attempt silent = sessions.start(List.of(late));
+        silent.ready().get();
+        await(() -> handled.contains("late:stopped"));
+        assertNull(silent.preflight(), "a helper that reported nothing by ready has reported nothing");
+    }
+
+    private static boolean alive(Path pidFile) {
+        try {
+            return ProcessHandle.of(Long.parseLong(Files.readString(pidFile).trim())).map(ProcessHandle::isAlive).orElse(false);
+        } catch (IOException e) {
+            throw new AssertionError("the helper did not start", e);
+        }
+    }
+
     private String script(String name, String body) throws IOException {
         Path script = directory.resolve(name);
         Files.writeString(script, "#!/bin/sh\n" + body);
