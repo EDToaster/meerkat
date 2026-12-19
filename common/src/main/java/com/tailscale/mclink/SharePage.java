@@ -1,8 +1,8 @@
 package com.tailscale.mclink;
 
 import net.minecraft.client.Minecraft;
+import com.tailscale.mclink.compat.McCanvas;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
@@ -31,7 +31,7 @@ record SharePage(int x, int y, int width, int height) {
     int guestHeight() { return footerY() - 10 - guestY(); }
     int footerY() { return y + height - 20; }
 
-    void draw(GuiGraphics graphics, Font font, Component title, Component world, Component status,
+    void draw(McCanvas graphics, Font font, Component title, Component world, Component status,
               String preview, CopyFeedback copied, GuestListWidget guests) {
         FieldGuide.panel(graphics, x - PAD, y - PAD, width + 2 * PAD, height + 2 * PAD);
         FieldGuide.heading(graphics, font, title, world, x, y, width - (preview.isEmpty() ? 0 : 77));
@@ -39,7 +39,7 @@ record SharePage(int x, int y, int width, int height) {
         FieldGuide.rule(graphics, x, footerY() - 7, width);
         int top = cardY();
         graphics.fill(x, top, right(), top + 54, FieldGuide.INSET);
-        graphics.renderOutline(x, top, width, 54, FieldGuide.LINE);
+        graphics.outline(x, top, width, 54, FieldGuide.LINE);
         FieldGuide.lock(graphics, x + 9, top + 7, FieldGuide.MUTED);
         FieldGuide.text(graphics, font, Component.translatable("mclink.share.private"),
                 x + 22, top + 7, width - 143, FieldGuide.INK);
@@ -63,10 +63,10 @@ record SharePage(int x, int y, int width, int height) {
         Component voice = udp.shareStatus();
         int used = voice == null ? 0 : drawLines(graphics, font, voice, udpLineY(),
                 udp.shareStatusIsWarning() ? FieldGuide.RED : FieldGuide.MUTED);
-        guests.setRectangle(width, guestHeight() - used, x, guestY() + used);
+        guests.setBounds(x, guestY() + used, width, guestHeight() - used);
     }
 
-    private int drawLines(GuiGraphics graphics, Font font, Component message, int top, int color) {
+    private int drawLines(McCanvas graphics, Font font, Component message, int top, int color) {
         int lineY = top;
         for (FormattedCharSequence line : font.split(message, width)) {
             graphics.drawString(font, line, x, lineY, color, false);

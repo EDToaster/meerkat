@@ -1,30 +1,30 @@
 package com.tailscale.mclink;
 
+import com.tailscale.mclink.compat.McButton;
+import com.tailscale.mclink.compat.McCanvas;
+import com.tailscale.mclink.compat.McCompat;
+import com.tailscale.mclink.compat.McTextureId;
 import net.minecraft.ChatFormatting;
-import net.minecraft.Util;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
 
 import java.text.DateFormat;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Date;
 import java.util.function.Consumer;
 
 /** The picture and caption select a world. Join and the options menu have their own focus stops. */
-final class WorldPostcard extends Button {
-    final Button join;
+final class WorldPostcard extends McButton {
+    final GuideButton join;
     final Button options;
     private final Font font;
     private SavedWorlds.Entry world;
-    private ResourceLocation snapshot;
+    private McTextureId snapshot;
     private PresenceBadge badge;
     private Component date;
     private Component lastJoined = Component.empty();
@@ -33,7 +33,7 @@ final class WorldPostcard extends Button {
 
     WorldPostcard(Font font, int x, int y, int width,
                   Consumer<SavedWorlds.Entry> select, Consumer<SavedWorlds.Entry> connect) {
-        super(x, y, width, 0, Component.empty(), b -> select.accept(((WorldPostcard) b).world), DEFAULT_NARRATION);
+        super(x, y, width, 0, Component.empty(), b -> select.accept(((WorldPostcard) b).world));
         this.font = font;
         join = new GuideButton(Component.translatable("mclink.saved.join"), b -> connect.accept(world),
                 x + 5, y, width - 31, 20, FieldGuide.Tone.PRIMARY) {
@@ -49,7 +49,7 @@ final class WorldPostcard extends Button {
                 return Component.translatable("mclink.saved.options", fullName());
             }
         };
-        setTooltipDelay(Duration.ofMillis(500));
+        McCompat.setTooltipDelay(this, 500);
     }
 
     private Component fullName() {
@@ -60,7 +60,9 @@ final class WorldPostcard extends Button {
         world = entry;
         snapshot = entry == null ? null : textures.load(entry);
         lastClick = 0;
-        visible = join.visible = options.visible = entry != null;
+        McCompat.setVisible(this, entry != null);
+        McCompat.setVisible(join, entry != null);
+        McCompat.setVisible(options, entry != null);
         if (entry == null) {
             badge = null;
             setMessage(Component.empty());
@@ -104,8 +106,8 @@ final class WorldPostcard extends Button {
 
     void layout(int bottom, SavedWorlds.Entry selection, boolean joining) {
         selected = world != null && world == selection;
-        active = join.active = options.active = visible && !joining;
-        setHeight(bottom - getY() - 27);
+        active = join.active = options.active = McCompat.isVisible(this) && !joining;
+        setBounds(getX(), getY(), width, bottom - getY() - 27);
         join.setY(bottom - 25);
         options.setY(join.getY());
     }
@@ -118,35 +120,35 @@ final class WorldPostcard extends Button {
     }
 
     @Override
-    public void onClick(double mouseX, double mouseY) {
-        long now = Util.getMillis();
+    protected void handleClick(double mouseX, double mouseY) {
+        long now = McCompat.nowMillis();
         if (selected && now - lastClick < 250) {
-            join.onPress();
+            join.press();
         } else {
-            super.onClick(mouseX, mouseY);
+            super.handleClick(mouseX, mouseY);
         }
         lastClick = now;
     }
 
     @Override
-    protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+    protected void drawWidget(McCanvas graphics, int mouseX, int mouseY, float delta) {
         int x = getX();
         int y = getY();
-        int bottom = join.getBottom() + 5;
-        graphics.fill(x, y + 2, getRight(), bottom + 2, FieldGuide.INSET);
-        graphics.fill(x, y, getRight(), bottom, FieldGuide.CARD);
-        graphics.renderOutline(x, y, width, bottom - y, selected || isHoveredOrFocused() ? FieldGuide.GREEN : FieldGuide.LINE);
+        int bottom = McCompat.bottom(join) + 5;
+        graphics.fill(x, y + 2, x + width, bottom + 2, FieldGuide.INSET);
+        graphics.fill(x, y, x + width, bottom, FieldGuide.CARD);
+        graphics.outline(x, y, width, bottom - y, selected || hoveredOrFocused() ? FieldGuide.GREEN : FieldGuide.LINE);
         if (selected) {
-            graphics.renderOutline(x + 1, y + 1, width - 2, bottom - y - 2, FieldGuide.GREEN);
+            graphics.outline(x + 1, y + 1, width - 2, bottom - y - 2, FieldGuide.GREEN);
         }
         drawArt(graphics, x + 4, y + 4, width - 8, getHeight() - 32);
         badge.update(this);
-        if (getHeight() >= 51) badge.draw(graphics, font, getRight() - 7, y + 7, width - 14);
-        FieldGuide.text(graphics, font, getMessage(), x + 4, getBottom() - 22, width - 8, FieldGuide.INK);
-        FieldGuide.text(graphics, font, date, x + 4, getBottom() - 10, width - 8, FieldGuide.MUTED);
+        if (getHeight() >= 51) badge.draw(graphics, font, x + width - 7, y + 7, width - 14);
+        FieldGuide.text(graphics, font, getMessage(), x + 4, y + getHeight() - 22, width - 8, FieldGuide.INK);
+        FieldGuide.text(graphics, font, date, x + 4, y + getHeight() - 10, width - 8, FieldGuide.MUTED);
     }
 
-    private void drawArt(GuiGraphics graphics, int x, int y, int w, int h) {
+    private void drawArt(McCanvas graphics, int x, int y, int w, int h) {
         if (w <= 0 || h <= 0) return;
         if (snapshot == null) {
             FieldGuide.art(graphics, world.name(), x, y, w, h);
@@ -155,6 +157,6 @@ final class WorldPostcard extends Button {
         WorldSnapshots.Crop crop = WorldSnapshots.crop(WorldSnapshots.WIDTH, WorldSnapshots.HEIGHT, w, h);
         graphics.blit(snapshot, x, y, w, h, crop.x(), crop.y(), crop.width(), crop.height(),
                 WorldSnapshots.WIDTH, WorldSnapshots.HEIGHT);
-        graphics.renderOutline(x, y, w, h, FieldGuide.LINE);
+        graphics.outline(x, y, w, h, FieldGuide.LINE);
     }
 }

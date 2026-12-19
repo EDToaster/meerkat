@@ -166,34 +166,40 @@ jobs:
         with:
           name: helpers
           path: common/src/main/resources/assets/mclink/native/
+      # Gradle runs on the last JDK listed (25); each Minecraft version compiles and runs on
+      # its own Java through a toolchain (see org.gradle.java.installations.fromEnv in
+      # gradle.properties).
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 21
+          java-version: |
+            21
+            25
       - uses: actions/cache@v6
         with:
           path: |
             ~/.gradle/caches
+            !~/.gradle/caches/**/*.lock
             ~/.gradle/wrapper
             .gradle/loom-cache
-            common/build/moddev
-            neoforge/build/moddev
-            fabric/build/loom-cache
-          key: gradle-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle.properties', 'settings.gradle', 'build.gradle', '**/build.gradle', 'gradle/**') }}
-          restore-keys: gradle-build-v1-${{ runner.os }}-${{ runner.arch }}-
+            versions/*/common/build/moddev
+            versions/*/neoforge/build/moddev
+            versions/*/fabric/build/loom-cache
+          key: gradle-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle.properties', 'settings.gradle', 'build.gradle', '**/build.gradle', 'gradle/**') }}
+          restore-keys: gradle-build-v2-${{ runner.os }}-${{ runner.arch }}-
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-disabled: true
 
       # Runs the unit tests and verifyJar for both loaders. verifyJar checks the helpers
       # built by the natives job against their checksums.json.
-      - run: ./gradlew build
+      - run: ./gradlew --no-daemon -PmcVersion=1.21.1 build
 
       - name: Locate the mod JARs
         id: jars
         run: |
           for loader in fabric neoforge; do
-            jar=$(ls "$loader"/build/libs/*.jar | grep -v -- '-sources\.jar$')
+            jar=$(ls versions/1.21.1/"$loader"/build/libs/*.jar | grep -v -- '-sources\.jar$')
             echo "$loader=$jar" >> "$GITHUB_OUTPUT"
           done
 
@@ -216,7 +222,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: test-reports
-          path: '*/build/reports/tests/'
+          path: |
+            core/build/reports/tests/
+            versions/*/*/build/reports/tests/
 
   worker:
     name: Worker JVM (${{ matrix.os }})
@@ -237,9 +245,9 @@ jobs:
           path: common/src/main/resources/assets/mclink/native/
       - uses: actions/setup-java@v6
         with:
-          # Temurin 21 has no native Windows ARM64 build.
+          # Temurin has no native Windows ARM64 build.
           distribution: ${{ matrix.os == 'windows-11-arm' && 'microsoft' || 'temurin' }}
-          java-version: 21
+          java-version: 25
           architecture: ${{ runner.arch == 'ARM64' && 'aarch64' || 'x64' }}
       - name: Pin Gradle home to cached path
         shell: bash
@@ -256,8 +264,8 @@ jobs:
             ${{ runner.temp }}/gradle-home/caches
             !${{ runner.temp }}/gradle-home/caches/**/*.lock
             ${{ runner.temp }}/gradle-home/wrapper
-          key: gradle-worker-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle.properties', 'settings.gradle', 'build.gradle', 'core/build.gradle', 'gradle/wrapper/**') }}
-          restore-keys: gradle-worker-v2-${{ runner.os }}-${{ runner.arch }}-
+          key: gradle-worker-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle.properties', 'settings.gradle', 'build.gradle', 'core/build.gradle', 'gradle/wrapper/**') }}
+          restore-keys: gradle-worker-v3-${{ runner.os }}-${{ runner.arch }}-
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-disabled: true
@@ -267,7 +275,7 @@ jobs:
           if [[ "$RUNNER_ARCH" == ARM64 ]]; then
             java -XshowSettings:properties -version 2>&1 | grep -E 'os.arch = (aarch64|arm64)'
           fi
-          ./gradlew --no-daemon :core:test --tests '*PackagedHelperTest' --tests '*WorldIdentityTest'
+          ./gradlew --no-daemon -PmcVersion=none :core:test --tests '*PackagedHelperTest' --tests '*WorldIdentityTest'
 
   smoke:
     name: In-game smoke test (${{ matrix.loader }}, ${{ matrix.role }})
@@ -289,16 +297,19 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 21
+          java-version: |
+            21
+            25
       - uses: actions/cache@v6
         with:
           path: |
             ~/.gradle/caches
+            !~/.gradle/caches/**/*.lock
             ~/.gradle/wrapper
-            ${{ matrix.loader == 'fabric' && '.gradle/loom-cache' || 'common/build/moddev' }}
-            ${{ matrix.loader == 'fabric' && 'fabric/build/loom-cache' || 'neoforge/build/moddev' }}
-          key: gradle-smoke-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.loader }}-${{ hashFiles('gradle.properties', 'settings.gradle', 'build.gradle', '**/build.gradle', 'gradle/**') }}
-          restore-keys: gradle-smoke-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.loader }}-
+            ${{ matrix.loader == 'fabric' && '.gradle/loom-cache' || 'versions/1.21.1/common/build/moddev' }}
+            ${{ matrix.loader == 'fabric' && 'versions/1.21.1/fabric/build/loom-cache' || 'versions/1.21.1/neoforge/build/moddev' }}
+          key: gradle-smoke-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.loader }}-${{ hashFiles('gradle.properties', 'settings.gradle', 'build.gradle', '**/build.gradle', 'gradle/**') }}
+          restore-keys: gradle-smoke-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.loader }}-
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-disabled: true
@@ -314,7 +325,7 @@ jobs:
       # shares a world with the packaged helper. Needs to reach a Tailcat DERP relay.
       # Only bundle the host platform's native library in the smoke JAR to avoid compressing
       # and remapping 5 foreign binaries that cannot run here; build/verifyJar tests all 6.
-      - run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew :${{ matrix.loader }}:runSmoke -PmclinkSmokeHostNativeOnly=true
+      - run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon -PmcVersion=1.21.1 :versions:1.21.1:${{ matrix.loader }}:runSmoke -PmclinkSmokeHostNativeOnly=true
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
           MCLINK_SMOKE: ${{ matrix.role }}
@@ -324,5 +335,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: smoke-screenshots-${{ matrix.loader }}-${{ matrix.role }}
-          path: ${{ matrix.loader }}/run-smoke-${{ matrix.role }}/screenshots/
+          path: versions/1.21.1/${{ matrix.loader }}/run-smoke-${{ matrix.role }}/screenshots/
           if-no-files-found: warn

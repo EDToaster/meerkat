@@ -4,14 +4,14 @@ import com.tailscale.mclink.JoinRemoteScreen;
 import com.tailscale.mclink.McLinkClient;
 import com.tailscale.mclink.SavedWorlds;
 import com.tailscale.mclink.SavedWorldsScreen;
-import net.minecraft.Util;
+import com.tailscale.mclink.compat.McCompat;
+import com.tailscale.mclink.compat.McKeys;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.resources.language.I18n;
-import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -33,7 +33,7 @@ final class FieldGuideSmoke {
     static void plan(SmokeTest test, Minecraft client) {
         test.step("Connect offers only the two most recently joined worlds, newest first", () -> {
             PermanentCodeSmoke.forgetAll();
-            long now = Util.getEpochMillis();
+            long now = McCompat.epochMillis();
             SavedWorlds worlds = McLinkClient.savedWorlds();
             try {
                 // Save out of order so the test distinguishes last visit from insertion order.
@@ -45,56 +45,56 @@ final class FieldGuideSmoke {
                 throw new AssertionError("could not prepare the saved worlds", e);
             }
             InviteSmoke.setClipboard(client, InviteSmoke.SAMPLE);
-            client.getToasts().clear();
+            SmokeCompat.clearToasts(client);
             // The center postcard's hover tooltip would cover its neighbors in the screenshot.
-            GLFW.glfwSetCursorPos(client.getWindow().getWindow(), 1, 1);
-            click(client.screen, I18n.get("mclink.join"));
-            check(client.screen instanceof JoinRemoteScreen, "Connect opens");
+            SmokeCompat.parkCursor(client);
+            click(McCompat.currentScreen(client), I18n.get("mclink.join"));
+            check(McCompat.currentScreen(client) instanceof JoinRemoteScreen, "Connect opens");
             InviteSmoke.isPrefilledWith(client, InviteSmoke.SAMPLE);
-            check(button(client.screen, WORLDS.get(0)).getBottom() <= button(client.screen, WORLDS.get(1)).getY(),
+            check(McCompat.bottom(button(McCompat.currentScreen(client), WORLDS.get(0))) <= button(McCompat.currentScreen(client), WORLDS.get(1)).getY(),
                     "the last visit appears first");
             checkWorlds(client, WORLDS.subList(0, 2));
             return true;
         });
         test.screenshot(client, "join-recent");
         test.step("All Saved Worlds opens three postcards at a time", () -> {
-            click(client.screen, allWorlds());
-            check(client.screen instanceof SavedWorldsScreen saved && saved.names().equals(WORLDS), "the full library is available");
+            click(McCompat.currentScreen(client), allWorlds());
+            check(McCompat.currentScreen(client) instanceof SavedWorldsScreen saved && saved.names().equals(WORLDS), "the full library is available");
             checkPage(client, 0);
             return true;
         });
         test.screenshot(client, "saved-postcards");
         test.step("Next reaches a partial last page without stale buttons", () -> {
-            click(client.screen, I18n.get("mclink.saved.next"));
+            click(McCompat.currentScreen(client), I18n.get("mclink.saved.next"));
             checkPage(client, 1);
             return true;
         });
         test.screenshot(client, "saved-last-page");
         test.step("keyboard, wheel and Previous navigate the same pages", () -> {
-            Screen screen = client.screen;
-            check(screen.keyPressed(GLFW.GLFW_KEY_PAGE_UP, 0, 0), "Page Up moves back");
+            Screen screen = McCompat.currentScreen(client);
+            check(SmokeCompat.keyPress(screen, McKeys.PAGE_UP), "Page Up moves back");
             checkPage(client, 0);
-            check(screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, 0, -1), "the wheel moves forward");
+            check(SmokeCompat.mouseScroll(screen, screen.width / 2.0, screen.height / 2.0, -1), "the wheel moves forward");
             checkPage(client, 1);
             click(screen, I18n.get("mclink.saved.previous"));
             checkPage(client, 0);
             return true;
         });
         test.step("a recent row joins its own world, not the invitation in the field", () -> {
-            click(client.screen, I18n.get("mclink.saved.back"));
-            check(client.screen instanceof JoinRemoteScreen, "Back returns to Connect");
-            check(only(client.screen, EditBox.class).getValue().equals(InviteSmoke.SAMPLE), "Back kept the draft");
-            click(client.screen, WORLDS.get(1));
+            click(McCompat.currentScreen(client), I18n.get("mclink.saved.back"));
+            check(McCompat.currentScreen(client) instanceof JoinRemoteScreen, "Back returns to Connect");
+            check(only(McCompat.currentScreen(client), EditBox.class).getValue().equals(InviteSmoke.SAMPLE), "Back kept the draft");
+            click(McCompat.currentScreen(client), WORLDS.get(1));
             check(InviteSmoke.REFUSED_BY_HELPER.equals(McLinkClient.state().joinedInvite()), "the helper got the second world's code");
-            check(button(client.screen, I18n.get("gui.cancel")).active, "Cancel replaces Back while joining");
+            check(button(McCompat.currentScreen(client), I18n.get("gui.cancel")).active, "Cancel replaces Back while joining");
             for (String label : List.of(WORLDS.get(0), WORLDS.get(1), allWorlds(), I18n.get("mclink.connect"), I18n.get("mclink.paste_connect"))) {
-                check(!button(client.screen, label).active, "a second join cannot start");
+                check(!button(McCompat.currentScreen(client), label).active, "a second join cannot start");
             }
             return true;
         });
         test.step("the refusal names the recent world and leaves the draft usable", () -> {
-            check(client.screen instanceof JoinRemoteScreen, "still on Connect");
-            JoinRemoteScreen screen = (JoinRemoteScreen) client.screen;
+            check(McCompat.currentScreen(client) instanceof JoinRemoteScreen, "still on Connect");
+            JoinRemoteScreen screen = (JoinRemoteScreen) McCompat.currentScreen(client);
             if (McLinkClient.state().joinedInvite() != null
                     || screen.status().getString().equals(I18n.get("mclink.saved.joining", WORLDS.get(1)))) return false;
             check(screen.status().getString().equals(I18n.get("mclink.saved.invalid_invite", WORLDS.get(1))), "the refusal names the world");
@@ -103,7 +103,7 @@ final class FieldGuideSmoke {
                     && button(screen, I18n.get("mclink.connect")).active, "the typed invitation is still usable");
             check(button(screen, WORLDS.get(1)).active && button(screen, allWorlds()).active, "recent and saved worlds are available again");
             click(screen, I18n.get("mclink.join.back"));
-            check(client.screen instanceof JoinMultiplayerScreen, "Back returns to Multiplayer");
+            check(McCompat.currentScreen(client) instanceof JoinMultiplayerScreen, "Back returns to Multiplayer");
             PermanentCodeSmoke.forgetAll();
             return true;
         });
@@ -116,16 +116,16 @@ final class FieldGuideSmoke {
     private static void checkPage(Minecraft client, int page) {
         List<String> expected = page == 0 ? WORLDS.subList(0, 3) : WORLDS.subList(3, 4);
         checkWorlds(client, expected);
-        Screen screen = client.screen;
+        Screen screen = McCompat.currentScreen(client);
         check(button(screen, I18n.get("mclink.saved.previous")).active == (page > 0), "Previous stops at the first page");
         check(button(screen, I18n.get("mclink.saved.next")).active == (page == 0), "Next stops at the last page");
-        long joins = screen.children().stream().filter(child -> child instanceof Button b && b.visible && b.active
+        long joins = screen.children().stream().filter(child -> child instanceof Button b && McCompat.isVisible(b) && b.active
                 && b.getMessage().getString().equals(I18n.get("mclink.saved.join"))).count();
         check(joins == expected.size(), "each visible card has its own Join button");
     }
 
     private static void checkWorlds(Minecraft client, List<String> expected) {
-        checkLayout(client.screen);
+        checkLayout(McCompat.currentScreen(client));
         String drawn = InviteSmoke.drawnText(client);
         String spoken = InviteSmoke.narration(client);
         for (String name : WORLDS) {

@@ -1,8 +1,10 @@
 package com.tailscale.mclink;
 
+import com.tailscale.mclink.compat.McCanvas;
+import com.tailscale.mclink.compat.McCompat;
+import com.tailscale.mclink.compat.McWidget;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -20,7 +22,7 @@ import java.util.function.Supplier;
  * already look for connection matters, and nothing is added to the HUD during play. The line
  * reads the monitor on every frame and draws nothing unless this game has joined through Meerkat.
  */
-public final class ConnectionLabel extends AbstractWidget {
+public final class ConnectionLabel extends McWidget {
     private static final int HEIGHT = 10;
     private static final int GAP_ABOVE = 8;
     private static final int SCREEN_MARGIN = 2;
@@ -33,8 +35,8 @@ public final class ConnectionLabel extends AbstractWidget {
                                        Consumer<AbstractWidget> add) {
         int bottom = -1;
         for (GuiEventListener child : screen.children()) {
-            if (child instanceof Button button && button.visible) {
-                bottom = Math.max(bottom, button.getBottom());
+            if (child instanceof Button button && McCompat.isVisible(button)) {
+                bottom = Math.max(bottom, McCompat.bottom(button));
             }
         }
         if (bottom < 0) {
@@ -78,17 +80,15 @@ public final class ConnectionLabel extends AbstractWidget {
     }
 
     @Override
-    protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+    protected void drawWidget(McCanvas graphics, int mouseX, int mouseY, float delta) {
         Line line = line();
         if (line == null) {
             return;
         }
         int middle = getX() + width / 2;
-        graphics.drawCenteredString(font, line.text(), middle, getY(), 0xDDDDDD);
-        Screen screen = Minecraft.getInstance().screen;
-        if (line.hint() != null && screen != null && isHovered()
-                && Math.abs(mouseX - middle) <= font.width(line.text()) / 2) {
-            screen.setTooltipForNextRenderPass(line.hint());
+        graphics.drawCenteredString(font, line.text(), middle, getY(), 0xFFDDDDDD);
+        if (line.hint() != null && isHovered() && Math.abs(mouseX - middle) <= font.width(line.text()) / 2) {
+            graphics.setTooltip(font, line.hint(), mouseX, mouseY);
         }
     }
 

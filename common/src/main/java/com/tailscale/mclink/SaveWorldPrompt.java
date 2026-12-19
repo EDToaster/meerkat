@@ -1,13 +1,10 @@
 package com.tailscale.mclink;
 
-import net.minecraft.Util;
+import com.tailscale.mclink.compat.McCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
 
 import java.io.IOException;
@@ -45,10 +42,10 @@ final class SaveWorldPrompt {
         Optional<SavedWorlds.Entry> saved = McLinkClient.savedWorlds().find(invite);
         Button.Builder button = saved.isPresent()
                 ? Button.builder(Component.translatable("mclink.saved.pause.saved", saved.get().name()),
-                        b -> client.setScreen(SavedWorldNameScreen.rename(pause, saved.get())))
+                        b -> McCompat.setScreen(client, SavedWorldNameScreen.rename(pause, saved.get())))
                         .tooltip(Tooltip.create(Component.translatable("mclink.saved.pause.saved.tooltip")))
                 : Button.builder(Component.translatable("mclink.saved.pause.save"),
-                        b -> client.setScreen(SavedWorldNameScreen.save(pause, invite, suggestedName(client))))
+                        b -> McCompat.setScreen(client, SavedWorldNameScreen.save(pause, invite, suggestedName(client))))
                         .tooltip(Tooltip.create(Component.translatable("mclink.saved.pause.save.tooltip")));
         addButton.accept(button.bounds(disconnect.getX(), y, disconnect.getWidth(), disconnect.getHeight()).build());
     }
@@ -65,14 +62,13 @@ final class SaveWorldPrompt {
             remindedInvite = invite;
             Optional<SavedWorlds.Entry> saved = McLinkClient.savedWorlds().find(invite);
             if (saved.isEmpty()) {
-                client.getToasts().addToast(SystemToast.multiline(client, SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
-                        Component.translatable("mclink.saved.reminder.title"),
-                        Component.translatable("mclink.saved.reminder.message")));
+                McCompat.showPeriodicToast(client, Component.translatable("mclink.saved.reminder.title"),
+                        Component.translatable("mclink.saved.reminder.message"));
             } else {
                 SnapshotCapture.schedule(saved.get());
                 // Only now has the player joined: the helper reaching the host is not yet that.
                 try {
-                    McLinkClient.savedWorlds().markJoined(invite, Util.getEpochMillis());
+                    McLinkClient.savedWorlds().markJoined(invite, McCompat.epochMillis());
                 } catch (IOException e) {
                     // The order of the list is a convenience; playing goes ahead without it.
                 }
@@ -82,14 +78,9 @@ final class SaveWorldPrompt {
 
     /** Names the world after its host when the host is the only other player, which is the usual case. */
     private static String suggestedName(Minecraft client) {
-        ClientPacketListener connection = client.getConnection();
-        if (connection != null && client.player != null) {
-            List<String> others = connection.getOnlinePlayers().stream().map(PlayerInfo::getProfile)
-                    .filter(profile -> !profile.getId().equals(client.player.getUUID()))
-                    .map(profile -> profile.getName()).toList();
-            if (others.size() == 1) {
-                return Component.translatable("mclink.saved.default_name.host", others.get(0)).getString();
-            }
+        List<String> others = McCompat.otherPlayerNames(client);
+        if (others.size() == 1) {
+            return Component.translatable("mclink.saved.default_name.host", others.get(0)).getString();
         }
         return Component.translatable("mclink.saved.default_name").getString();
     }

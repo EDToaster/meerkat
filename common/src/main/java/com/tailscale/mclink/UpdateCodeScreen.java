@@ -1,15 +1,15 @@
 package com.tailscale.mclink;
 
-import com.mojang.blaze3d.platform.InputConstants;
-import net.minecraft.Util;
-import net.minecraft.client.gui.GuiGraphics;
+import com.tailscale.mclink.compat.McCanvas;
+import com.tailscale.mclink.compat.McCompat;
+import com.tailscale.mclink.compat.McKeys;
+import com.tailscale.mclink.compat.McScreen;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
-import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
 import java.util.List;
@@ -26,21 +26,21 @@ import java.util.function.Consumer;
  * confirmation away from replacing a code. A {@link SubmitGuard} therefore keeps the key or
  * the double-click that opened the screen from being that confirmation.
  */
-public final class UpdateCodeScreen extends Screen {
+public final class UpdateCodeScreen extends McScreen {
     private static final int PAD = 16;
     private static final int CONTENT_HEIGHT = 150;
     /** Room for the longest message about the saved worlds file at the width of this page. */
     private static final int MESSAGE_LINES = 3;
     private static final int CHECK_SPACE = 12;
     /** The keys that press a focused button; the first two also submit from the field. */
-    private static final int[] CONFIRM_KEYS = {GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER, GLFW.GLFW_KEY_SPACE};
+    private static final int[] CONFIRM_KEYS = {McKeys.ENTER, McKeys.KP_ENTER, McKeys.SPACE};
 
     private final Screen parent;
     private final SavedWorlds.Entry world;
     private final Component saveLabel;
     private final Consumer<SavedWorlds.Entry> onUpdated;
     private final Component label;
-    private EditBox invite;
+    private GuideEditBox invite;
     private Button save;
     private int left;
     private int top;
@@ -91,7 +91,7 @@ public final class UpdateCodeScreen extends Screen {
         invite = new InviteField(font, left + 1, top + 57, contentWidth - 2, 22, Component.translatable("mclink.invite"));
         invite.setMaxLength(InviteCode.MAX_INPUT_LENGTH);
         invite.setHint(Component.translatable("mclink.invite.hint"));
-        invite.setFormatter(JoinRemoteScreen.MASK);
+        invite.setTextFormatter(JoinRemoteScreen.MASK);
         addRenderableWidget(invite);
         int buttonWidth = (contentWidth - 6) / 2;
         int row = top + CONTENT_HEIGHT - 21;
@@ -101,18 +101,17 @@ public final class UpdateCodeScreen extends Screen {
                 left + contentWidth - buttonWidth, row, buttonWidth, 21, FieldGuide.Tone.SECONDARY));
         invite.setResponder(this::entered);
         invite.setValue(text);
-        invite.moveCursorTo(cursor, false);
+        invite.placeCursor(cursor);
         if (guard == null) {
             prefillFromClipboard();
-            long window = minecraft.getWindow().getWindow();
-            guard = new SubmitGuard(CONFIRM_KEYS, key -> InputConstants.isKeyDown(window, key), Util.getMillis());
+            guard = new SubmitGuard(CONFIRM_KEYS, key -> McCompat.isKeyDown(minecraft, key), McCompat.nowMillis());
         }
     }
 
     @Override
-    protected void setInitialFocus() {
+    protected GuiEventListener initialFocus() {
         // Vanilla's default keyboard traversal would move on from the field to a button.
-        setInitialFocus(invite);
+        return invite;
     }
 
     /**
@@ -120,7 +119,7 @@ public final class UpdateCodeScreen extends Screen {
      * {@link SubmitGuard}.
      */
     public boolean takesClicks() {
-        return guard != null && guard.settled(Util.getMillis());
+        return guard != null && guard.settled(McCompat.nowMillis());
     }
 
     /** What is shown under the field about the text in it. */
@@ -182,7 +181,7 @@ public final class UpdateCodeScreen extends Screen {
         prefilled = found.canonical();
         invite.setValue(prefilled);
         // Leave the start of the code in view rather than a row of masked characters.
-        invite.moveCursorToStart(false);
+        invite.placeCursorAtStart();
     }
 
     private void submit() {
@@ -198,7 +197,7 @@ public final class UpdateCodeScreen extends Screen {
                 status = Component.translatable("mclink.update_code.missing");
                 return;
             }
-            minecraft.setScreen(parent);
+            openScreen(parent);
             onUpdated.accept(updated.get());
         } catch (IOException e) {
             status = SavedWorldsScreen.describe(e);
@@ -208,44 +207,41 @@ public final class UpdateCodeScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
         // Whether the field or a button has the focus: the key was pressed for the screen before.
         if (guard.holdsBack(keyCode)) {
             return true;
         }
-        if (invite.isFocused() && (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)) {
+        if (invite.isFocused() && (keyCode == McKeys.ENTER || keyCode == McKeys.KP_ENTER)) {
             submit();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return false;
     }
 
     @Override
-    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+    protected boolean onKeyReleased(int keyCode, int scanCode, int modifiers) {
         guard.released(keyCode);
-        return super.keyReleased(keyCode, scanCode, modifiers);
+        return false;
     }
 
     @Override
-    public boolean charTyped(char character, int modifiers) {
+    protected boolean onCharTyped(char character, int modifiers) {
         // A space bar that is still down repeats as text for the field too.
-        if (character == ' ' && guard.holdsBack(GLFW.GLFW_KEY_SPACE)) {
+        if (character == ' ' && guard.holdsBack(McKeys.SPACE)) {
             return true;
         }
-        return super.charTyped(character, modifiers);
+        return false;
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (save.isMouseOver(mouseX, mouseY) && !takesClicks()) {
-            return true;
-        }
-        return super.mouseClicked(mouseX, mouseY, button);
+    protected boolean onMouseClicked(double mouseX, double mouseY, int button) {
+        return save.isMouseOver(mouseX, mouseY) && !takesClicks();
     }
 
     @Override
     public void onClose() {
-        minecraft.setScreen(parent);
+        openScreen(parent);
     }
 
     /** A failed save is shown until the text changes; otherwise what the text in the field would do. */
@@ -259,25 +255,24 @@ public final class UpdateCodeScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        super.renderBackground(graphics, mouseX, mouseY, delta);
+    protected void drawBackground(McCanvas graphics, int mouseX, int mouseY, float delta) {
         FieldGuide.panel(graphics, left - PAD, top - PAD, contentWidth + 2 * PAD, CONTENT_HEIGHT + 2 * PAD);
         FieldGuide.heading(graphics, font, FieldGuide.brand(), title, left, top, contentWidth);
         FieldGuide.rule(graphics, left, top + 32, contentWidth);
         FieldGuide.lock(graphics, left, top + 43, FieldGuide.INK);
         FieldGuide.text(graphics, font, label, left + 13, top + 43, contentWidth - 13, FieldGuide.INK);
-        graphics.renderOutline(left, invite.getY() - 1, contentWidth, invite.getHeight() + 2, FieldGuide.LINE);
+        graphics.outline(left, invite.getY() - 1, contentWidth, invite.getHeight() + 2, FieldGuide.LINE);
         FieldGuide.rule(graphics, left, save.getY() - 9, contentWidth);
         InviteFeedback shown = message();
-        int messageTop = invite.getBottom() + 7;
+        int messageTop = McCompat.bottom(invite) + 7;
         if (drawMessage(graphics, shown, messageTop) && mouseX >= left && mouseX < left + contentWidth
                 && mouseY >= messageTop && mouseY < save.getY() - 9) {
-            setTooltipForNextRenderPass(shown.message());
+            graphics.setTooltip(font, shown.message(), mouseX, mouseY);
         }
     }
 
     /** Returns true when a long translation needs a tooltip for the rest of the message. */
-    private boolean drawMessage(GuiGraphics graphics, InviteFeedback shown, int y) {
+    private boolean drawMessage(McCanvas graphics, InviteFeedback shown, int y) {
         int x = left;
         if (shown.confirmed()) {
             for (int i = 0; i < 7; i++) {

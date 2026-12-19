@@ -62,9 +62,15 @@ final class Sources {
                 root.resolve("core/src/main/java"), root.resolve("common/src/main/java")));
         Path versions = root.resolve("versions");
         if (Files.isDirectory(versions)) {
+            // versions/<ver>/<common|fabric|neoforge|forge>/src/main/java: each version's
+            // adapters and loader entrypoints.
             try (Stream<Path> projects = Files.list(versions)) {
-                projects.sorted().map(project -> project.resolve("src/main/java"))
-                        .filter(Files::isDirectory).forEach(directories::add);
+                for (Path version : projects.filter(Files::isDirectory).sorted().toList()) {
+                    try (Stream<Path> subprojects = Files.list(version)) {
+                        subprojects.sorted().map(project -> project.resolve("src/main/java"))
+                                .filter(Files::isDirectory).forEach(directories::add);
+                    }
+                }
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }

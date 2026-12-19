@@ -1,6 +1,8 @@
 package com.tailscale.mclink;
 
-import net.minecraft.client.gui.GuiGraphics;
+import com.tailscale.mclink.compat.McCanvas;
+import com.tailscale.mclink.compat.McCompat;
+import com.tailscale.mclink.compat.McScreen;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
@@ -9,7 +11,7 @@ import net.minecraft.network.chat.Component;
 
 import java.io.IOException;
 
-public final class ShareScreen extends Screen {
+public final class ShareScreen extends McScreen {
     private final Screen parent;
     private String invite;
     private boolean started;
@@ -63,13 +65,13 @@ public final class ShareScreen extends Screen {
         copy.active = invite != null;
         guests = addRenderableWidget(new GuestListWidget(font, McLinkClient.state().connections()::view,
                 page.x(), page.guestY(), page.width(), page.guestHeight()));
-        guests.visible = invite != null;
+        McCompat.setVisible(guests, invite != null);
         addRenderableWidget(FieldGuide.button(Component.translatable("mclink.stop"), b -> {
             McLinkClient.state().stop();
             onClose();
         }, page.right() - 98, page.footerY(), 98, 20, FieldGuide.Tone.SECONDARY));
         addRenderableWidget(FieldGuide.button(Component.translatable("mclink.reset_code"),
-                b -> minecraft.setScreen(ResetCode.confirm(minecraft, this, parent)),
+                b -> openScreen(ResetCode.confirm(minecraft, this, parent)),
                 page.x(), page.footerY(), 76, 20, FieldGuide.Tone.LINK));
         if (unreadable) {
             // In place of Settings, which there are none to show of. 84 wide still clears Reset Code.
@@ -108,7 +110,7 @@ public final class ShareScreen extends Screen {
             return;
         }
         try {
-            minecraft.setScreen(new HostControlsScreen(this, server, HostControls.current(server)));
+            openScreen(new HostControlsScreen(this, server, HostControls.current(server)));
         } catch (IOException e) {
             // There is nothing to show, and nothing to change that would not hide what the file holds.
             unreadable = true;
@@ -151,12 +153,11 @@ public final class ShareScreen extends Screen {
 
     @Override
     public void onClose() {
-        minecraft.setScreen(parent);
+        openScreen(parent);
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        super.renderBackground(graphics, mouseX, mouseY, delta);
+    protected void drawBackground(McCanvas graphics, int mouseX, int mouseY, float delta) {
         page.draw(graphics, font, title, SharePage.worldName(minecraft), status, preview(), copied, guests);
     }
 }

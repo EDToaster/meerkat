@@ -6,16 +6,12 @@ import com.tailscale.mclink.ModInventory;
 import com.tailscale.mclink.ModInventory.ModInfo;
 import com.tailscale.mclink.ModMismatchScreen;
 import com.tailscale.mclink.ModPreflight;
-import net.minecraft.SharedConstants;
+import com.tailscale.mclink.compat.McCompat;
+import com.tailscale.mclink.compat.McKeys;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.language.I18n;
-import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,8 +41,8 @@ final class PreflightSmoke {
 
     /** A guest whose mods are the host's is not asked anything, whichever loader each runs. */
     static void checkNotAsked(Minecraft client) {
-        check(!(client.screen instanceof ModMismatchScreen), "a host with the same mods is joined without a question: "
-                + (client.screen instanceof ModMismatchScreen asked ? asked.summary() : ""));
+        check(!(McCompat.currentScreen(client) instanceof ModMismatchScreen), "a host with the same mods is joined without a question: "
+                + (McCompat.currentScreen(client) instanceof ModMismatchScreen asked ? asked.summary() : ""));
     }
 
     /** For a guest that has joined a real host running this version of Meerkat. */
@@ -56,7 +52,7 @@ final class PreflightSmoke {
             check(host != null, "the host's game was reported");
             ModInventory own = ModInventory.of(McLinkClient.platform());
             List<String> ids = host.mods().stream().map(ModInfo::id).toList();
-            check(List.of("fabric", "neoforge").contains(host.loader()), "the host's loader is named: " + host.loader());
+            check(List.of("fabric", "neoforge", "forge").contains(host.loader()), "the host's loader is named: " + host.loader());
             check(host.minecraft().equals(own.minecraft()), "the host runs this Minecraft version: " + host.minecraft());
             check(host.meerkat().equals(own.meerkat()), "the host runs this version of Meerkat: " + host.meerkat());
             check(ids.contains("meerkat"), "Meerkat is among the host's mods: " + ids);
@@ -76,11 +72,11 @@ final class PreflightSmoke {
             ModInventory own = ModInventory.of(McLinkClient.platform());
             List<String> ids = own.mods().stream().map(ModInfo::id).toList();
             check(own.loader().equals(test.loader), "the loader is " + test.loader + ", not " + own.loader());
-            check(own.minecraft().equals(SharedConstants.getCurrentVersion().getName()), "the game version is the running one: " + own.minecraft());
+            check(own.minecraft().equals(SmokeCompat.gameVersion()), "the game version is the running one: " + own.minecraft());
             check(own.meerkat().equals(McLinkClient.platform().modVersion()), "Meerkat's version is the mod's");
             check(ids.contains("meerkat"), "Meerkat is among the mods: " + ids);
             for (String id : ids) {
-                check(!List.of("minecraft", "java", "fabricloader", "neoforge", "mixinextras").contains(id)
+                check(!List.of("minecraft", "java", "fabricloader", "neoforge", "forge", "mixinextras").contains(id)
                                 && (!id.startsWith("fabric-") || id.equals("fabric-api")),
                         "the game, the loader and the modules of Fabric API are not listed as mods: " + ids);
             }
@@ -92,11 +88,11 @@ final class PreflightSmoke {
             return true;
         });
         test.step("every kind of difference is listed under its own tag", () -> {
-            before[0] = client.screen;
+            before[0] = McCompat.currentScreen(client);
             // Hovering a button would change how it is drawn in the screenshot.
-            GLFW.glfwSetCursorPos(client.getWindow().getWindow(), 1, 1);
-            client.setScreen(new ModMismatchScreen(before[0], sample(), () -> joined[0]++, () -> cancelled[0]++, () -> helperIsThere[0]));
-            checkLayout(client.screen);
+            SmokeCompat.parkCursor(client);
+            McCompat.setScreen(client, new ModMismatchScreen(before[0], sample(), () -> joined[0]++, () -> cancelled[0]++, () -> helperIsThere[0]));
+            checkLayout(McCompat.currentScreen(client));
             String drawn = InviteSmoke.drawnText(client);
             for (String expected : List.of(I18n.get("mclink.preflight.eyebrow"), I18n.get("mclink.preflight.title"),
                     "Minecraft version", "Missing on your game", "Different version", "host 1.21.4, you 1.21.1",
@@ -104,35 +100,35 @@ final class PreflightSmoke {
                 check(drawn.contains(expected), "the screen shows \"" + expected + "\": " + drawn);
             }
             check(InviteSmoke.containsWrapped(drawn, I18n.get("mclink.preflight.message")), "the screen says what the differences mean");
-            String spoken = client.screen.getNarrationMessage().getString();
+            String spoken = McCompat.currentScreen(client).getNarrationMessage().getString();
             for (String expected : List.of("Minecraft version: host 1.21.4, you 1.21.1", "Missing: Simple Voice Chat (2.6.28)",
                     "Different version: Farmer's Delight (host 1.2.7, you 1.2.4)")) {
                 check(spoken.contains(expected), "the narrator is given \"" + expected + "\": " + spoken);
             }
-            check(client.screen.getFocused() == button(client.screen, I18n.get("gui.cancel")), "the keyboard starts on Cancel");
-            check(((ModMismatchScreen) client.screen).hiddenBelow() == 0, "a short list is shown whole");
+            check(McCompat.currentScreen(client).getFocused() == button(McCompat.currentScreen(client), I18n.get("gui.cancel")), "the keyboard starts on Cancel");
+            check(((ModMismatchScreen) McCompat.currentScreen(client)).hiddenBelow() == 0, "a short list is shown whole");
             return true;
         });
         test.screenshot(client, "mod-mismatch");
         test.step("Copy List puts the differences on the clipboard as plain text and says so", () -> {
             InviteSmoke.setClipboard(client, "something else");
-            click(client.screen, I18n.get("mclink.preflight.copy"));
+            click(McCompat.currentScreen(client), I18n.get("mclink.preflight.copy"));
             String expected = String.join("\n", SUMMARY, "Minecraft version: host 1.21.4, you 1.21.1",
                     "Missing: Create (6.0.6)", "Missing: Simple Voice Chat (2.6.28)",
                     "Different version: Farmer's Delight (host 1.2.7, you 1.2.4)");
             check(expected.equals(client.keyboardHandler.getClipboard()), "the clipboard holds the list: " + client.keyboardHandler.getClipboard());
-            check(button(client.screen, I18n.get("mclink.copied")).active, "the button confirms the copy");
-            checkLayout(client.screen);
-            check(joined[0] == 0 && cancelled[0] == 0 && client.screen instanceof ModMismatchScreen, "copying decides nothing");
+            check(button(McCompat.currentScreen(client), I18n.get("mclink.copied")).active, "the button confirms the copy");
+            checkLayout(McCompat.currentScreen(client));
+            check(joined[0] == 0 && cancelled[0] == 0 && McCompat.currentScreen(client) instanceof ModMismatchScreen, "copying decides nothing");
             return true;
         });
         test.screenshot(client, "mod-mismatch-copied");
         int[] size = {0, 0};
         test.step("the smallest window Minecraft has shows the whole question", () -> {
-            Screen screen = client.screen;
+            Screen screen = McCompat.currentScreen(client);
             size[0] = screen.width;
             size[1] = screen.height;
-            screen.resize(client, SMALLEST_WIDTH, SMALLEST_HEIGHT);
+            SmokeCompat.resize(client, screen, SMALLEST_WIDTH, SMALLEST_HEIGHT);
             check(screen.width == SMALLEST_WIDTH && screen.height == SMALLEST_HEIGHT, "the screen is laid out for the small window");
             checkLayout(screen);
             checkDrawnInside(client);
@@ -156,29 +152,29 @@ final class PreflightSmoke {
         });
         test.screenshot(client, "mod-mismatch-narrow");
         test.step("the question is laid out again when the window grows", () -> {
-            client.screen.resize(client, size[0], size[1]);
-            checkLayout(client.screen);
+            SmokeCompat.resize(client, McCompat.currentScreen(client), size[0], size[1]);
+            checkLayout(McCompat.currentScreen(client));
             checkDrawnInside(client);
-            check(((ModMismatchScreen) client.screen).hiddenBelow() == 0, "a short list is shown whole again");
+            check(((ModMismatchScreen) McCompat.currentScreen(client)).hiddenBelow() == 0, "a short list is shown whole again");
             return true;
         });
         test.step("Join Anyway connects through the helper that is waiting", () -> {
-            click(client.screen, I18n.get("mclink.preflight.join"));
+            click(McCompat.currentScreen(client), I18n.get("mclink.preflight.join"));
             check(joined[0] == 1 && cancelled[0] == 0, "the join goes on and is not ended");
             return true;
         });
         test.step("Cancel and Escape end the join and return to where it was started", () -> {
-            click(client.screen, I18n.get("gui.cancel"));
-            check(cancelled[0] == 1 && client.screen == before[0], "Cancel ends the join and goes back");
-            client.setScreen(new ModMismatchScreen(before[0], sample(), () -> joined[0]++, () -> cancelled[0]++, () -> helperIsThere[0]));
-            check(client.screen.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0), "Escape is taken");
-            check(cancelled[0] == 2 && client.screen == before[0], "Escape ends the join and goes back");
+            click(McCompat.currentScreen(client), I18n.get("gui.cancel"));
+            check(cancelled[0] == 1 && McCompat.currentScreen(client) == before[0], "Cancel ends the join and goes back");
+            McCompat.setScreen(client, new ModMismatchScreen(before[0], sample(), () -> joined[0]++, () -> cancelled[0]++, () -> helperIsThere[0]));
+            check(SmokeCompat.keyPress(McCompat.currentScreen(client), McKeys.ESCAPE), "Escape is taken");
+            check(cancelled[0] == 2 && McCompat.currentScreen(client) == before[0], "Escape ends the join and goes back");
             check(joined[0] == 1, "neither of them joins");
             return true;
         });
         test.step("a list that does not fit scrolls with the wheel and the keyboard", () -> {
-            client.setScreen(new ModMismatchScreen(before[0], many(), () -> joined[0]++, () -> cancelled[0]++, () -> helperIsThere[0]));
-            ModMismatchScreen screen = (ModMismatchScreen) client.screen;
+            McCompat.setScreen(client, new ModMismatchScreen(before[0], many(), () -> joined[0]++, () -> cancelled[0]++, () -> helperIsThere[0]));
+            ModMismatchScreen screen = (ModMismatchScreen) McCompat.currentScreen(client);
             checkLayout(screen);
             int hidden = screen.hiddenBelow();
             check(hidden > 0, "some lines are below the last one shown");
@@ -187,12 +183,12 @@ final class PreflightSmoke {
             // Beside the panel, above it and below it.
             for (double[] beside : new double[][] {{1, screen.height / 2.0}, {screen.width - 1, screen.height / 2.0},
                     {screen.width / 2.0, 1}, {screen.width / 2.0, screen.height - 1}}) {
-                check(!screen.mouseScrolled(beside[0], beside[1], 0, -1) && screen.hiddenBelow() == hidden,
+                check(!SmokeCompat.mouseScroll(screen, beside[0], beside[1], -1) && screen.hiddenBelow() == hidden,
                         "the wheel moves nothing while the pointer is off the panel, at " + beside[0] + ", " + beside[1]);
             }
-            check(screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, 0, -1) && screen.hiddenBelow() == hidden - 1, "the wheel moves one line down");
-            check(screen.keyPressed(GLFW.GLFW_KEY_UP, 0, 0) && screen.hiddenBelow() == hidden, "Up moves one line back");
-            check(screen.keyPressed(GLFW.GLFW_KEY_PAGE_DOWN, 0, 0) && screen.hiddenBelow() < hidden - 1, "Page Down moves a page");
+            check(SmokeCompat.mouseScroll(screen, screen.width / 2.0, screen.height / 2.0, -1) && screen.hiddenBelow() == hidden - 1, "the wheel moves one line down");
+            check(SmokeCompat.keyPress(screen, McKeys.UP) && screen.hiddenBelow() == hidden, "Up moves one line back");
+            check(SmokeCompat.keyPress(screen, McKeys.PAGE_DOWN) && screen.hiddenBelow() < hidden - 1, "Page Down moves a page");
             while (screen.scrollBy(1)) {
                 // Down to the last line.
             }
@@ -204,8 +200,8 @@ final class PreflightSmoke {
         test.screenshot(client, "mod-mismatch-scrolled");
         test.step("the question goes away with the helper it was asked for", () -> {
             helperIsThere[0] = false;
-            client.screen.tick();
-            check(client.screen == before[0], "the screen the join was started from is back");
+            McCompat.currentScreen(client).tick();
+            check(McCompat.currentScreen(client) == before[0], "the screen the join was started from is back");
             check(joined[0] == 1 && cancelled[0] == 2, "nothing is joined or cancelled on the player's behalf");
             return true;
         });
@@ -231,7 +227,7 @@ final class PreflightSmoke {
             connections[0] = test.refusing.connections();
             test.refusing.refuseWith("multiplayer.disconnect.not_whitelisted");
             test.useFake("preflight-differs", helper(test, new ModInventory(own.minecraft(), "another", own.meerkat(), hosted)));
-            button(client.screen, I18n.get("mclink.join")).onPress();
+            McCompat.pressButton(button(McCompat.currentScreen(client), I18n.get("mclink.join")));
             InviteSmoke.submit(client, InviteSmoke.SAMPLE);
             return true;
         });
@@ -239,13 +235,13 @@ final class PreflightSmoke {
         test.pause(10);
         test.step("the helper waits for as long as the player takes to decide", () -> differencesAreShown(test, client, connections[0], expected[0]));
         test.step("Cancel stops the helper and returns to the join screen, which can be used again", () -> {
-            click(client.screen, I18n.get("gui.cancel"));
-            check(client.screen instanceof JoinRemoteScreen, "the join screen is back");
+            click(McCompat.currentScreen(client), I18n.get("gui.cancel"));
+            check(McCompat.currentScreen(client) instanceof JoinRemoteScreen, "the join screen is back");
             check(!McLinkClient.state().isRunning() && SmokeTest.helperPids().isEmpty(), "the helper has been stopped");
             check(McLinkClient.state().joinedInvite() == null, "no join is left");
             check(test.refusing.connections() == connections[0], "Minecraft never connected");
-            check(button(client.screen, I18n.get("mclink.connect")).active, "the invitation can be submitted again");
-            check(((JoinRemoteScreen) client.screen).status().getString().isEmpty(), "a join the player cancelled is not reported as a failure");
+            check(button(McCompat.currentScreen(client), I18n.get("mclink.connect")).active, "the invitation can be submitted again");
+            check(((JoinRemoteScreen) McCompat.currentScreen(client)).status().getString().isEmpty(), "a join the player cancelled is not reported as a failure");
             return true;
         });
         test.step("the same invitation is submitted again", () -> {
@@ -255,8 +251,8 @@ final class PreflightSmoke {
         test.step("Join Anyway connects through the helper that was waiting", () -> {
             if (!differencesAreShown(test, client, connections[0], expected[0])) return false;
             long helper = SmokeTest.helperPids().get(0);
-            click(client.screen, I18n.get("mclink.preflight.join"));
-            check(!(client.screen instanceof ModMismatchScreen), "Minecraft's own screen takes over");
+            click(McCompat.currentScreen(client), I18n.get("mclink.preflight.join"));
+            check(!(McCompat.currentScreen(client) instanceof ModMismatchScreen), "Minecraft's own screen takes over");
             check(McLinkClient.state().isRunning() && SmokeTest.helperPids().equals(List.of(helper)), "the same helper carries the connection");
             return true;
         });
@@ -268,7 +264,7 @@ final class PreflightSmoke {
             List<ModInfo> hosted = List.of(new ModInfo("meerkat", "Meerkat", "0.0.1"),
                     new ModInfo("fabric-api", "Fabric API", "0.0.1"), new ModInfo("neoforge", "NeoForge", "0.0.1"));
             test.useFake("preflight-matches", helper(test, new ModInventory(own.minecraft(), "another", "0.0.1", hosted)));
-            button(client.screen, I18n.get("mclink.join")).onPress();
+            McCompat.pressButton(button(McCompat.currentScreen(client), I18n.get("mclink.join")));
             InviteSmoke.submit(client, InviteSmoke.SAMPLE);
             return true;
         });
@@ -284,11 +280,11 @@ final class PreflightSmoke {
     }
 
     private static boolean differencesAreShown(SmokeTest test, Minecraft client, int connections, String expected) {
-        if (client.screen instanceof JoinRemoteScreen) return false;
-        check(client.screen instanceof ModMismatchScreen, "the differences are shown, not " + client.screen);
-        check(((ModMismatchScreen) client.screen).summary().equals(expected), "the differences are the two the host has: "
-                + ((ModMismatchScreen) client.screen).summary());
-        checkLayout(client.screen);
+        if (McCompat.currentScreen(client) instanceof JoinRemoteScreen) return false;
+        check(McCompat.currentScreen(client) instanceof ModMismatchScreen, "the differences are shown, not " + McCompat.currentScreen(client));
+        check(((ModMismatchScreen) McCompat.currentScreen(client)).summary().equals(expected), "the differences are the two the host has: "
+                + ((ModMismatchScreen) McCompat.currentScreen(client)).summary());
+        checkLayout(McCompat.currentScreen(client));
         check(McLinkClient.state().isRunning() && SmokeTest.helperPids().size() == 1, "the helper stays ready");
         check(test.refusing.connections() == connections, "Minecraft has not connected");
         return true;
@@ -300,12 +296,12 @@ final class PreflightSmoke {
      */
     private static void backFromTheRefusal(SmokeTest test, Minecraft client, Screen[] list, int[] connections, int more) {
         test.step("Minecraft connects and shows the server's refusal, and the helper is stopped (" + more + ")", () -> {
-            check(!(client.screen instanceof ModMismatchScreen), "there is nothing to ask the player");
-            if (!(client.screen instanceof DisconnectedScreen) || McLinkClient.state().isRunning()) return false;
+            check(!(McCompat.currentScreen(client) instanceof ModMismatchScreen), "there is nothing to ask the player");
+            if (!(McCompat.currentScreen(client) instanceof DisconnectedScreen) || McLinkClient.state().isRunning()) return false;
             check(test.refusing.connections() == connections[0] + more, "Minecraft connected once");
             check(SmokeTest.helperPids().isEmpty(), "no helper is left");
-            button(client.screen, "Back to Server List").onPress();
-            check(client.screen == list[0], "the same server list is open again");
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Back to Server List"));
+            check(McCompat.currentScreen(client) == list[0], "the same server list is open again");
             return true;
         });
     }
@@ -315,9 +311,9 @@ final class PreflightSmoke {
      * it draws is inside the window.
      */
     private static void checkDrawnInside(Minecraft client) {
-        int width = client.screen.width;
-        int height = client.screen.height;
-        GuiGraphics recorder = new GuiGraphics(client, client.renderBuffers().bufferSource()) {
+        int width = McCompat.currentScreen(client).width;
+        int height = McCompat.currentScreen(client).height;
+        SmokeCompat.recordScreen(client, McCompat.currentScreen(client), new SmokeCompat.DrawRecorder() {
             private void inside(String what, int left, int top, int right, int bottom) {
                 check(Math.min(left, right) >= 0 && Math.min(top, bottom) >= 0 && Math.max(left, right) <= width
                                 && Math.max(top, bottom) <= height,
@@ -325,31 +321,20 @@ final class PreflightSmoke {
             }
 
             @Override
-            public void fill(RenderType type, int minX, int minY, int maxX, int maxY, int z, int colour) {
-                inside("a rectangle", minX, minY, maxX, maxY);
+            public void fill(int x1, int y1, int x2, int y2) {
+                inside("a rectangle", x1, y1, x2, y2);
             }
 
             @Override
-            public void fillGradient(RenderType type, int x1, int y1, int x2, int y2, int from, int to, int z) {
+            public void gradient(int x1, int y1, int x2, int y2) {
                 inside("a gradient", x1, y1, x2, y2);
             }
 
             @Override
-            public int drawString(Font font, String text, int x, int y, int colour, boolean shadow) {
-                if (text != null) {
-                    inside("\"" + text + "\"", x, y, x + font.width(text), y + font.lineHeight);
-                }
-                return x;
+            public void text(String text, int x, int y, int textWidth, int textHeight) {
+                inside("\"" + text + "\"", x, y, x + textWidth, y + textHeight);
             }
-
-            @Override
-            public int drawString(Font font, FormattedCharSequence text, int x, int y, int colour, boolean shadow) {
-                inside("a line of text", x, y, x + font.width(text), y + font.lineHeight);
-                return x;
-            }
-        };
-        client.screen.render(recorder, 0, 0, 0);
-        recorder.flush();
+        });
     }
 
     /** One difference of each kind, and two of the kind that is most common. */

@@ -1,10 +1,13 @@
 package com.tailscale.mclink;
 
+import com.tailscale.mclink.compat.McButton;
+import com.tailscale.mclink.compat.McCanvas;
+import com.tailscale.mclink.compat.McCompat;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.FormattedCharSequence;
 
 import java.util.List;
@@ -35,7 +38,7 @@ record JoinPage(int x, int y, int width, int height) {
         return formWidth() - (feedback.confirmed() ? CHECK_SPACE : 0);
     }
 
-    void draw(GuiGraphics g, Font font, Component title, boolean hasRecent) {
+    void draw(McCanvas g, Font font, Component title, boolean hasRecent) {
         FieldGuide.panel(g, x - PAD, y - PAD, width + 2 * PAD, height + 2 * PAD);
         FieldGuide.heading(g, font, Component.translatable("mclink.join.section"), title, x, y + 2, width);
         FieldGuide.rule(g, x, top() - 9, width);
@@ -56,11 +59,11 @@ record JoinPage(int x, int y, int width, int height) {
         FieldGuide.lock(g, formX(), top() + 1, FieldGuide.INK);
         FieldGuide.text(g, font, Component.translatable("mclink.join.code"),
                 formX() + 13, top() + 1, formWidth() - 13, FieldGuide.INK);
-        g.renderOutline(formX(), fieldY() - 1, formWidth(), 24, FieldGuide.LINE);
+        g.outline(formX(), fieldY() - 1, formWidth(), 24, FieldGuide.LINE);
     }
 
     /** Returns true when a long name or translation needs a tooltip for the rest of the message. */
-    boolean drawFeedback(GuiGraphics g, Font font, InviteFeedback feedback) {
+    boolean drawFeedback(McCanvas g, Font font, InviteFeedback feedback) {
         List<FormattedCharSequence> lines = feedback.lines(font, feedbackWidth(feedback));
         int top = fieldY() + 22;
         int room = connectY() - top;
@@ -98,20 +101,24 @@ record JoinPage(int x, int y, int width, int height) {
             label = Component.literal(font.plainSubstrByWidth(name, room - font.width(CommonComponents.ELLIPSIS)))
                     .append(CommonComponents.ELLIPSIS);
         }
-        Button row = new Button(x, start + index * rowHeight, railWidth(), rowHeight, label, join,
-                narration -> CommonComponents.joinForNarration(Component.translatable("gui.narrate.button", name), badge.label())) {
+        Button row = new McButton(x, start + index * rowHeight, railWidth(), rowHeight, label, join) {
             @Override
-            protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float delta) {
-                if (active && isHoveredOrFocused()) g.fill(getX(), getY(), getRight(), getBottom(), FieldGuide.INSET);
-                if (active && isFocused()) g.renderOutline(getX(), getY(), getWidth(), getHeight(), FieldGuide.GREEN);
+            protected MutableComponent createNarrationMessage() {
+                return CommonComponents.joinForNarration(Component.translatable("gui.narrate.button", name), badge.label());
+            }
+
+            @Override
+            protected void drawWidget(McCanvas g, int mouseX, int mouseY, float delta) {
+                if (active && hoveredOrFocused()) g.fill(getX(), getY(), McCompat.right(this), McCompat.bottom(this), FieldGuide.INSET);
+                if (active && isFocused()) g.outline(getX(), getY(), getWidth(), getHeight(), FieldGuide.GREEN);
                 if (index == 1) FieldGuide.rule(g, getX(), getY(), getWidth());
                 int mid = getY() + getHeight() / 2;
                 FieldGuide.art(g, name, getX() + 3, mid - 10, 25, 20);
                 badge.update(this);
-                badge.dot(g, getRight() - 16, mid - 2);
+                badge.dot(g, McCompat.right(this) - 16, mid - 2);
                 FieldGuide.text(g, font, getMessage(), getX() + 33, mid - 4, room, active ? FieldGuide.INK : FieldGuide.MUTED);
                 for (int i = -2; i <= 2; i++) {
-                    int px = getRight() - 5 - Math.abs(i);
+                    int px = McCompat.right(this) - 5 - Math.abs(i);
                     g.fill(px, mid + i, px + 1, mid + i + 1, FieldGuide.MUTED);
                 }
             }

@@ -1,9 +1,11 @@
 package com.tailscale.mclink;
 
 import com.tailscale.mclink.HostSettings.Settings;
-import net.minecraft.client.gui.GuiGraphics;
+import com.tailscale.mclink.compat.McCanvas;
+import com.tailscale.mclink.compat.McCompat;
+import com.tailscale.mclink.compat.McKeys;
+import com.tailscale.mclink.compat.McScreen;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.server.IntegratedServer;
@@ -11,7 +13,6 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.level.GameType;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,7 +23,7 @@ import java.util.function.Supplier;
  * players fit, whether the world is shared as soon as it is opened, and the allowlist. The
  * choices are kept, and applied to a world that is being shared, when the screen is left.
  */
-public final class HostControlsScreen extends Screen {
+public final class HostControlsScreen extends McScreen {
     private static final int PAD = 14;
     private static final int COLUMN_GAP = 12;
     private static final int ROW_HEIGHT = 14;
@@ -57,7 +58,7 @@ public final class HostControlsScreen extends Screen {
     private Button add;
     private Button previous;
     private Button next;
-    private EditBox name;
+    private GuideEditBox name;
     private final List<Button> rowButtons = new ArrayList<>();
     private Component status = Component.empty();
 
@@ -113,7 +114,7 @@ public final class HostControlsScreen extends Screen {
                 b -> change(draft.withAllowlistEnabled(!draft.allowlistEnabled())), rightX, top, rightWidth, 20, FieldGuide.Tone.SECONDARY));
         name = new GuideEditBox(font, rightX + 1, top + 25, rightWidth - 46, 18, Component.translatable("mclink.host.allowlist.name"));
         name.setMaxLength(HostSettings.MAX_NAME_LENGTH);
-        name.setFilter(text -> text.chars().allMatch(c -> c > 32 && c < 127));
+        name.setTextFilter(text -> text.chars().allMatch(c -> c > 32 && c < 127));
         name.setHint(Component.translatable("mclink.host.allowlist.name").withStyle(style -> style.withColor(FieldGuide.LINE & 0xffffff)));
         name.setValue(typed);
         name.setResponder(value -> refresh());
@@ -123,7 +124,7 @@ public final class HostControlsScreen extends Screen {
 
         listTop = top + 49;
         int pagerY = area.footerY() - 22;
-        rows = Math.clamp((pagerY - listTop) / ROW_HEIGHT, 1, MAX_ROWS);
+        rows = FieldGuide.clamp((pagerY - listTop) / ROW_HEIGHT, 1, MAX_ROWS);
         rowButtons.clear();
         for (int row = 0; row < rows; row++) {
             int index = row;
@@ -195,7 +196,7 @@ public final class HostControlsScreen extends Screen {
     }
 
     private void turnTo(int target) {
-        page = Math.clamp(target, 0, lastPage());
+        page = FieldGuide.clamp(target, 0, lastPage());
         refresh();
     }
 
@@ -229,12 +230,12 @@ public final class HostControlsScreen extends Screen {
             lines.add(new Entry(listed, true));
         }
         entries = List.copyOf(lines);
-        page = Math.clamp(page, 0, lastPage());
+        page = FieldGuide.clamp(page, 0, lastPage());
         List<Entry> shown = shownEntries();
         for (int row = 0; row < rowButtons.size(); row++) {
             Button button = rowButtons.get(row);
-            button.visible = row < shown.size();
-            if (!button.visible) continue;
+            McCompat.setVisible(button, row < shown.size());
+            if (!McCompat.isVisible(button)) continue;
             Entry entry = shown.get(row);
             Component label = Component.translatable(entry.listed() ? "mclink.host.allowlist.remove" : "mclink.host.allowlist.allow");
             button.setMessage(label);
@@ -244,7 +245,8 @@ public final class HostControlsScreen extends Screen {
             button.setTooltip(Tooltip.create(Component.translatable(entry.listed()
                     ? "mclink.host.allowlist.remove_hint" : "mclink.host.allowlist.allow_hint", entry.name())));
         }
-        previous.visible = next.visible = lastPage() > 0;
+        McCompat.setVisible(previous, lastPage() > 0);
+        McCompat.setVisible(next, lastPage() > 0);
         previous.active = page > 0;
         next.active = page < lastPage();
     }
@@ -254,12 +256,12 @@ public final class HostControlsScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (name.isFocused() && (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)) {
+    protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
+        if (name.isFocused() && (keyCode == McKeys.ENTER || keyCode == McKeys.KP_ENTER)) {
             addTyped();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return false;
     }
 
     /** Leaving by Done or Escape keeps the choices and applies them to a world that is being shared. */
@@ -268,7 +270,7 @@ public final class HostControlsScreen extends Screen {
         if (!draft.equals(initial) && !HostControls.change(server, draft)) {
             Notices.toast(minecraft, Component.translatable("mclink.host.save_failed"));
         }
-        minecraft.setScreen(parent);
+        openScreen(parent);
     }
 
     @Override
@@ -284,8 +286,7 @@ public final class HostControlsScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        super.renderBackground(graphics, mouseX, mouseY, delta);
+    protected void drawBackground(McCanvas graphics, int mouseX, int mouseY, float delta) {
         int x = area.x();
         int y = area.y();
         int top = area.cardY();
@@ -306,7 +307,7 @@ public final class HostControlsScreen extends Screen {
             hintY += font.lineHeight + 2;
         }
 
-        graphics.renderOutline(rightX, name.getY() - 1, rightWidth - 44, name.getHeight() + 2, FieldGuide.LINE);
+        graphics.outline(rightX, name.getY() - 1, rightWidth - 44, name.getHeight() + 2, FieldGuide.LINE);
         List<Entry> shown = shownEntries();
         if (entries.isEmpty()) {
             FieldGuide.text(graphics, font, Component.translatable("mclink.host.allowlist.none"), rightX, listTop + 3,

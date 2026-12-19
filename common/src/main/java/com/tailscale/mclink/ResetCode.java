@@ -1,8 +1,8 @@
 package com.tailscale.mclink;
 
+import com.tailscale.mclink.compat.McCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.AlertScreen;
-import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
@@ -34,21 +34,21 @@ public final class ResetCode {
     private static void reset(Minecraft client, Screen shareParent) {
         IntegratedServer server = client.getSingleplayerServer();
         if (server == null) {
-            client.setScreen(shareParent);
+            McCompat.setScreen(client, shareParent);
             return;
         }
-        Path world = WorldFolders.worldDirectory(server);
+        Path world = McCompat.worldDirectory(server);
         // This game's own helper holds the identity for as long as it shares the world.
         McLinkClient.state().stop();
-        Screen working = new GenericMessageScreen(Component.translatable("mclink.reset_code.working"));
-        client.setScreen(working);
+        Screen working = McCompat.newGenericMessageScreen(Component.translatable("mclink.reset_code.working"));
+        McCompat.setScreen(client, working);
         WorldIdentity.reset(McLinkClient.platform(), world).whenComplete((ignored, error) -> client.execute(() -> {
-            if (client.screen != working || client.getSingleplayerServer() != server) {
+            if (McCompat.currentScreen(client) != working || client.getSingleplayerServer() != server) {
                 // The player has left the world, or the game put another screen in the way.
                 return;
             }
             if (error == null) {
-                client.setScreen(new ShareScreen(shareParent));
+                McCompat.setScreen(client, new ShareScreen(shareParent));
                 return;
             }
             // The old invitation still works, so say so instead of showing it as if it were new.
@@ -57,7 +57,7 @@ public final class ResetCode {
             Component reason = ErrorMessages.IDENTITY_IN_USE.equals(failure.code())
                     ? Component.translatable("mclink.reset_code.in_use.message")
                     : Component.translatable("mclink.reset_code.failed.message");
-            client.setScreen(new AlertScreen(() -> client.setScreen(shareParent),
+            McCompat.setScreen(client, new AlertScreen(() -> McCompat.setScreen(client, shareParent),
                     Component.translatable("mclink.reset_code.failed.title"), reason));
         }));
     }

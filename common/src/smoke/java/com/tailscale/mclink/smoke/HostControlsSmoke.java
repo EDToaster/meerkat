@@ -1,6 +1,5 @@
 package com.tailscale.mclink.smoke;
 
-import com.mojang.authlib.GameProfile;
 import com.tailscale.mclink.ConnectionMonitor.Role;
 import com.tailscale.mclink.ConnectionMonitor.View;
 import com.tailscale.mclink.ConnectionStatus;
@@ -16,30 +15,26 @@ import com.tailscale.mclink.HostSettings.Settings;
 import com.tailscale.mclink.McLinkClient;
 import com.tailscale.mclink.Notices;
 import com.tailscale.mclink.ShareScreen;
-import com.tailscale.mclink.WorldFolders;
+import com.tailscale.mclink.compat.McCompat;
+import com.tailscale.mclink.compat.McKeys;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
-import net.minecraft.client.gui.screens.ReceivingLevelScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.server.IntegratedServer;
-import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.HttpUtil;
 import net.minecraft.world.level.GameType;
-import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -132,7 +127,7 @@ final class HostControlsSmoke {
         List<String> kicked = new ArrayList<>();
         Map<Integer, String> players = Map.of(50001, "Notch_The_Builder", 50002, "Alex");
         test.step("a guest with a name has a Kick action that keeps clear of the connection text", () -> {
-            check(client.screen instanceof ShareScreen, "the share screen is open");
+            check(McCompat.currentScreen(client) instanceof ShareScreen, "the share screen is open");
             Component toast = Notices.lastToast();
             GuestListWidget list = guestList();
             real[0] = McLinkClient.state().connections().view();
@@ -155,9 +150,9 @@ final class HostControlsSmoke {
             check(area != null, "the named guest has a Kick action");
             check(list.kickArea(1) == null && list.kickArea(2) == null && list.kickArea(-1) == null,
                     "a guest without a player, and no guest at all, has none");
-            check(area.x() >= list.getX() && area.x() + area.width() <= list.getRight()
-                    && area.y() >= list.getY() && area.y() + area.height() <= list.getBottom(), "Kick is inside the guest list");
-            checkClearOfButtons(client.screen, area);
+            check(area.x() >= list.getX() && area.x() + area.width() <= McCompat.right(list)
+                    && area.y() >= list.getY() && area.y() + area.height() <= McCompat.bottom(list), "Kick is inside the guest list");
+            checkClearOfButtons(McCompat.currentScreen(client), area);
 
             Drawn quality = one(drawn, "Relayed via New York City, 112 ms");
             Drawn kick = one(drawn, "Kick");
@@ -173,13 +168,13 @@ final class HostControlsSmoke {
 
             int x = area.x() + area.width() / 2;
             int y = area.y() + area.height() / 2;
-            check(!client.screen.mouseClicked(quality.x() + 2, y, 0) && kicked.isEmpty(), "a click on the connection text kicks nobody");
-            check(!client.screen.mouseClicked(x, y + 14, 0) && kicked.isEmpty(), "a click where the unnamed guest would have Kick does nothing");
-            check(!client.screen.mouseClicked(x, y, 1) && kicked.isEmpty(), "the right mouse button kicks nobody");
-            check(client.screen.mouseClicked(x, y, 0), "Kick takes a left click");
+            check(!SmokeCompat.mouseClick(McCompat.currentScreen(client), quality.x() + 2, y, 0) && kicked.isEmpty(), "a click on the connection text kicks nobody");
+            check(!SmokeCompat.mouseClick(McCompat.currentScreen(client), x, y + 14, 0) && kicked.isEmpty(), "a click where the unnamed guest would have Kick does nothing");
+            check(!SmokeCompat.mouseClick(McCompat.currentScreen(client), x, y, 1) && kicked.isEmpty(), "the right mouse button kicks nobody");
+            check(SmokeCompat.mouseClick(McCompat.currentScreen(client), x, y, 0), "Kick takes a left click");
             check(kicked.equals(List.of("Notch_The_Builder [50001]")), "the click kicks the guest of that line once, got " + kicked);
             check(Notices.lastToast() == toast, "nothing was reported as a failure");
-            checkFooter(client.screen);
+            checkFooter(McCompat.currentScreen(client));
             return true;
         });
         test.screenshot(client, "share-controls");
@@ -199,10 +194,10 @@ final class HostControlsSmoke {
             McLinkClient.state().connections().show(guests(second));
             check(list.contents().rows().size() == 1 && list.contents().rows().get(0).name().equals("Alex"),
                     "the second guest is on the first line now");
-            check(client.screen.mouseClicked(top.x() + top.width() / 2, top.y() + top.height() / 2, 0), "Kick takes the click");
+            check(SmokeCompat.mouseClick(McCompat.currentScreen(client), top.x() + top.width() / 2, top.y() + top.height() / 2, 0), "Kick takes the click");
             check(kicked.equals(List.of("Notch_The_Builder [50001]")),
                     "the click is for the guest who was drawn there, not the one who moved up: " + kicked);
-            check(client.screen.mouseClicked(below.x() + below.width() / 2, below.y() + below.height() / 2, 0)
+            check(SmokeCompat.mouseClick(McCompat.currentScreen(client), below.x() + below.width() / 2, below.y() + below.height() / 2, 0)
                     && kicked.equals(List.of("Notch_The_Builder [50001]", "Alex [50002]")),
                     "the second guest is still clicked where they were drawn: " + kicked);
 
@@ -210,15 +205,15 @@ final class HostControlsSmoke {
             drawn();
             kicked.clear();
             check(list.kickArea(1) == null, "nothing is drawn on the second line any more");
-            check(!client.screen.mouseClicked(below.x() + below.width() / 2, below.y() + below.height() / 2, 0)
+            check(!SmokeCompat.mouseClick(McCompat.currentScreen(client), below.x() + below.width() / 2, below.y() + below.height() / 2, 0)
                     && kicked.isEmpty(), "a click there kicks nobody");
-            check(client.screen.mouseClicked(top.x() + top.width() / 2, top.y() + top.height() / 2, 0)
+            check(SmokeCompat.mouseClick(McCompat.currentScreen(client), top.x() + top.width() / 2, top.y() + top.height() / 2, 0)
                     && kicked.equals(List.of("Alex [50002]")), "a click on the first line is for the guest drawn there now: " + kicked);
 
             // With no guests left there is nothing to click where Kick was.
             McLinkClient.state().connections().show(guests());
             drawn();
-            check(list.kickArea(0) == null && !client.screen.mouseClicked(top.x() + top.width() / 2, top.y() + top.height() / 2, 0),
+            check(list.kickArea(0) == null && !SmokeCompat.mouseClick(McCompat.currentScreen(client), top.x() + top.width() / 2, top.y() + top.height() / 2, 0),
                     "a list without guests has no Kick action");
             check(Notices.lastToast() == toast, "nothing was reported as a failure");
             return true;
@@ -236,7 +231,7 @@ final class HostControlsSmoke {
             toast[0] = Notices.lastToast();
             check(world().key().equals("saves/" + SmokeTest.WORLD), "the settings go by the world's folder, got " + world().key());
             check(stored().isEmpty(), "nothing has been chosen for this world");
-            click(client.screen, "Settings");
+            click(McCompat.currentScreen(client), "Settings");
             HostControlsScreen screen = settingsScreen();
             check(screen.settings().equals(Settings.DEFAULTS), "the settings are the defaults: " + screen.settings());
             for (String label : List.of("Game mode: Creative", "Allow commands: Off", "Auto-share: Off", "Allowlist: Off")) {
@@ -293,7 +288,7 @@ final class HostControlsSmoke {
             HostControlsScreen screen = settingsScreen();
             size[0] = screen.width;
             size[1] = screen.height;
-            screen.resize(client, 320, 240);
+            SmokeCompat.resize(client, screen, 320, 240);
             check(screen.settings().allowlistEnabled() && screen.settings().allowlist().isEmpty(), "the choices survive a resize");
             check(client.font.width("Only you can join until you add a player.") > screen.footerWidth(),
                     "the warning does not fit one line here, which is what this step is for");
@@ -304,7 +299,7 @@ final class HostControlsSmoke {
         test.screenshot(client, "host-controls-narrow");
         test.step("the screen is given its size back", () -> {
             HostControlsScreen screen = settingsScreen();
-            screen.resize(client, size[0], size[1]);
+            SmokeCompat.resize(client, screen, size[0], size[1]);
             checkFooterText(screen, "Only you can join until you add a player.");
             return true;
         });
@@ -325,7 +320,7 @@ final class HostControlsSmoke {
             check(name.getValue().isEmpty() && !button(screen, "Add").active, "the field takes no spaces");
             name.setValue("Steve");
             screen.setFocused(name);
-            check(screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0), "Enter adds the name in the field");
+            check(SmokeCompat.keyPress(screen, McKeys.ENTER), "Enter adds the name in the field");
             check(screen.settings().allowlist().equals(List.of("Alex", "Steve")), "both are listed: " + screen.settings().allowlist());
 
             // More names than one page holds.
@@ -350,7 +345,7 @@ final class HostControlsSmoke {
         });
         test.step("a guest who is in the world and not listed is offered", () -> {
             HostControlsScreen screen = settingsScreen();
-            check(screen.children().stream().noneMatch(child -> child instanceof Button candidate && candidate.visible
+            check(screen.children().stream().noneMatch(child -> child instanceof Button candidate && McCompat.isVisible(candidate)
                     && candidate.getMessage().getString().equals("Allow")), "nobody is offered while no guest is connected");
             screen.showConnected(() -> List.of("Herobrine", "Notch", "steve"));
             screen.tick();
@@ -370,7 +365,7 @@ final class HostControlsSmoke {
                     "Player3", "Player4", "Player5", "Player6", "Player7", "Player8", "Player9", "Herobrine"))),
                     "the settings are what was chosen: " + kept);
             click(screen, "Done");
-            check(client.screen instanceof ShareScreen && test.invite.equals(((ShareScreen) client.screen).invite()),
+            check(McCompat.currentScreen(client) instanceof ShareScreen && test.invite.equals(((ShareScreen) McCompat.currentScreen(client)).invite()),
                     "back on the share screen of the same session");
             check(stored().equals(Optional.of(kept)), "the settings were kept");
             Path gameDirectory = client.gameDirectory.toPath().toAbsolutePath().normalize();
@@ -386,7 +381,7 @@ final class HostControlsSmoke {
         });
         test.step("the shared world takes the settings at once", () -> {
             IntegratedServer server = client.getSingleplayerServer();
-            if (server.getForcedGameType() != GameType.ADVENTURE || !server.getPlayerList().isAllowCommandsForAllPlayers()) {
+            if (server.getForcedGameType() != GameType.ADVENTURE || !McCompat.isAllowCommands(server)) {
                 return false;
             }
             check(server.getDefaultGameType() == GameType.CREATIVE, "the world's own default game mode is left alone");
@@ -398,17 +393,17 @@ final class HostControlsSmoke {
         });
         test.step("the server turns away a player who is not listed and lets in one who is", () -> {
             IntegratedServer server = client.getSingleplayerServer();
-            List<String> answers = logins(server, profile("Stranger"), profile("hEROBRINE"), server.getSingleplayerProfile());
+            List<String> answers = logins(server, "Stranger", "hEROBRINE", null);
             if (answers == null) return false;
             check(answers.equals(List.of("mclink.host.not_allowed", "allowed", OWNER_IS_IN)),
                     "a stranger is turned away, a listed player gets in, the host is left to Minecraft: " + answers);
-            check(HostAccess.loginDenial(server.getPlayerList(), profile("Stranger")).getString()
+            check(HostAccess.loginDenial(server.getPlayerList(), "Stranger", false).getString()
                             .equals("You are not on this world's allowlist. Ask the host to add you."),
                     "the player is told why in plain words");
             return true;
         });
         test.step("the settings screen opens again on what was kept", () -> {
-            click(client.screen, "Settings");
+            click(McCompat.currentScreen(client), "Settings");
             HostControlsScreen screen = settingsScreen();
             check(screen.settings().equals(kept), "the kept settings are shown: " + screen.settings());
             for (String label : List.of("Game mode: Adventure", "Allow commands: On", "Auto-share: Off", "Allowlist: On")) {
@@ -416,28 +411,28 @@ final class HostControlsSmoke {
             }
             check(screen.shownNames().get(0).equals("Steve"), "the allowlist is shown in the order it was made");
             // Escape leaves like Done, and with nothing changed there is nothing to keep.
-            check(screen.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0) && client.screen instanceof ShareScreen, "Escape goes back");
+            check(SmokeCompat.keyPress(screen, McKeys.ESCAPE) && McCompat.currentScreen(client) instanceof ShareScreen, "Escape goes back");
             check(stored().equals(Optional.of(kept)), "the settings are as they were");
             check(Notices.lastToast() == toast[0], "nothing was reported as a failure");
             return true;
         });
         test.step("the game mode and commands are put back", () -> {
-            click(client.screen, "Settings");
+            click(McCompat.currentScreen(client), "Settings");
             HostControlsScreen screen = settingsScreen();
             for (String mode : List.of("Adventure", "Spectator", "Survival")) click(screen, "Game mode: " + mode);
             click(screen, "Allow commands: On");
             click(screen, "Allowlist: On");
-            check(screen.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0) && client.screen instanceof ShareScreen, "Escape goes back");
+            check(SmokeCompat.keyPress(screen, McKeys.ESCAPE) && McCompat.currentScreen(client) instanceof ShareScreen, "Escape goes back");
             kept = new Settings(GameType.CREATIVE, false, 5, false, false, kept.allowlist());
             check(stored().equals(Optional.of(kept)), "Escape keeps the changes too");
             return true;
         });
         test.step("the shared world takes those at once too", () -> {
             IntegratedServer server = client.getSingleplayerServer();
-            if (server.getForcedGameType() != GameType.CREATIVE || server.getPlayerList().isAllowCommandsForAllPlayers()) {
+            if (server.getForcedGameType() != GameType.CREATIVE || McCompat.isAllowCommands(server)) {
                 return false;
             }
-            List<String> answers = logins(server, profile("Stranger"));
+            List<String> answers = logins(server, "Stranger");
             if (answers == null) return false;
             check(answers.equals(List.of("allowed")), "an allowlist that is off turns nobody away: " + answers);
             return true;
@@ -452,10 +447,10 @@ final class HostControlsSmoke {
                 throw new AssertionError("could not put a folder in the lock file's place", e);
             }
             toast[0] = Notices.lastToast();
-            click(client.screen, "Settings");
-            click(client.screen, "+");
-            click(client.screen, "Done");
-            check(client.screen instanceof ShareScreen, "back on the share screen");
+            click(McCompat.currentScreen(client), "Settings");
+            click(McCompat.currentScreen(client), "+");
+            click(McCompat.currentScreen(client), "Done");
+            check(McCompat.currentScreen(client) instanceof ShareScreen, "back on the share screen");
             check(Notices.lastToast() != toast[0] && key(Notices.lastToast()).equals("mclink.host.save_failed"),
                     "the host is told that the settings were not saved: " + Notices.lastToast());
             check(Notices.lastToast().getString().equals("These settings could not be saved. They apply until you leave this world."),
@@ -467,31 +462,31 @@ final class HostControlsSmoke {
         });
         test.step("the settings screen opens again on the change that was not saved, and a second one builds on it", () -> {
             IntegratedServer server = client.getSingleplayerServer();
-            click(client.screen, "Settings");
+            click(McCompat.currentScreen(client), "Settings");
             HostControlsScreen screen = settingsScreen();
             check(screen.settings().equals(kept.withMaxPlayers(6)), "the screen shows what applies, not what the file says: " + screen.settings());
             click(screen, "Allowlist: Off");
             click(screen, "Done");
             check(server.getPlayerList().getMaxPlayers() == 6, "the limit of the first change is not undone by the second");
-            check(HostAccess.loginDenial(server.getPlayerList(), profile("Stranger")) != null
-                    && HostAccess.loginDenial(server.getPlayerList(), profile("steve")) == null, "and the allowlist of the second is on");
+            check(HostAccess.loginDenial(server.getPlayerList(), "Stranger", false) != null
+                    && HostAccess.loginDenial(server.getPlayerList(), "steve", false) == null, "and the allowlist of the second is on");
             check(stored().equals(Optional.of(kept)), "the file is still as it was");
             return true;
         });
         test.step("stopping and sharing again keeps both changes", () -> {
-            button(client.screen, "Stop Sharing").onPress();
-            check(client.screen instanceof PauseScreen && !McLinkClient.state().isRunning(), "nothing is shared");
-            button(client.screen, "Share with Meerkat").onPress();
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Stop Sharing"));
+            check(McCompat.currentScreen(client) instanceof PauseScreen && !McLinkClient.state().isRunning(), "nothing is shared");
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Share with Meerkat"));
             return true;
         });
         test.step("the world is shared again under the settings that were not saved", () -> {
             IntegratedServer server = client.getSingleplayerServer();
-            ShareScreen screen = (ShareScreen) client.screen;
+            ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             check(McLinkClient.state().isRunning() || screen.invite() != null, "sharing did not fail: " + screen.status().getString());
             if (screen.invite() == null) return false;
             check(HostAccess.isHosting(server) && server.getPlayerList().getMaxPlayers() == 6, "the limit is the changed one, got "
                     + server.getPlayerList().getMaxPlayers());
-            check(HostAccess.loginDenial(server.getPlayerList(), profile("Stranger")) != null, "and the allowlist is on");
+            check(HostAccess.loginDenial(server.getPlayerList(), "Stranger", false) != null, "and the allowlist is on");
             test.invite = screen.invite();
             return true;
         });
@@ -502,13 +497,13 @@ final class HostControlsSmoke {
                 throw new AssertionError("could not remove the folder in the lock file's place", e);
             }
             Component before = Notices.lastToast();
-            click(client.screen, "Settings");
-            click(client.screen, "Allowlist: On");
-            click(client.screen, "Done");
+            click(McCompat.currentScreen(client), "Settings");
+            click(McCompat.currentScreen(client), "Allowlist: On");
+            click(McCompat.currentScreen(client), "Done");
             kept = kept.withMaxPlayers(6);
             check(stored().equals(Optional.of(kept)), "the file holds both changes: " + stored());
             check(Notices.lastToast() == before, "nothing more was reported as a failure");
-            client.getToasts().clear();
+            SmokeCompat.clearToasts(client);
             return true;
         });
     }
@@ -524,7 +519,7 @@ final class HostControlsSmoke {
             check(!McLinkClient.state().isRunning(), "the world is not shared");
             // The rules hold until the server has put the world back as it was.
             if (HostAccess.isHosting(server)) return false;
-            List<String> answers = logins(server, profile("Stranger"));
+            List<String> answers = logins(server, "Stranger");
             if (answers == null) return false;
             check(answers.equals(List.of("allowed")), "Minecraft decides about logins by itself again: " + answers);
             check(server.getPlayerList().getMaxPlayers() == 8, "and reports its own player limit, got "
@@ -533,33 +528,33 @@ final class HostControlsSmoke {
         });
         test.step("a world is shared with commands allowed and a game mode of the host's choosing", () -> {
             IntegratedServer server = client.getSingleplayerServer();
-            check(server.isPublished() && !server.getPlayerList().isAllowCommandsForAllPlayers()
+            check(server.isPublished() && !McCompat.isAllowCommands(server)
                     && server.getForcedGameType() == server.getDefaultGameType(), "the world is open to LAN as Meerkat opened it");
             kept = kept.withAllowCommands(true).withGameMode(GameType.ADVENTURE).withAllowlistEnabled(true);
             check(HostControls.change(server, kept), "the settings were kept");
-            check(!server.getPlayerList().isAllowCommandsForAllPlayers() && !HostAccess.isHosting(server),
+            check(!McCompat.isAllowCommands(server) && !HostAccess.isHosting(server),
                     "settings alone change nothing in a world that is not shared");
-            button(client.screen, "Share with Meerkat").onPress();
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Share with Meerkat"));
             return true;
         });
         test.step("guests of that session get the commands and the game mode", () -> {
             IntegratedServer server = client.getSingleplayerServer();
-            ShareScreen screen = (ShareScreen) client.screen;
+            ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             check(McLinkClient.state().isRunning() || screen.invite() != null, "sharing did not fail: " + screen.status().getString());
             check(HostAccess.isHosting(server), "the rules are in force from the start");
-            if (screen.invite() == null || !server.getPlayerList().isAllowCommandsForAllPlayers()
+            if (screen.invite() == null || !McCompat.isAllowCommands(server)
                     || server.getForcedGameType() != GameType.ADVENTURE) {
                 return false;
             }
-            List<String> answers = logins(server, profile("Stranger"), profile("Steve"));
+            List<String> answers = logins(server, "Stranger", "Steve");
             if (answers == null) return false;
             check(answers.equals(List.of("mclink.host.not_allowed", "allowed")), "the allowlist decides: " + answers);
             return true;
         });
         test.step("Stop Sharing with commands allowed", () -> {
             IntegratedServer server = client.getSingleplayerServer();
-            button(client.screen, "Stop Sharing").onPress();
-            check(client.screen instanceof PauseScreen && !McLinkClient.state().isRunning(), "nothing is shared");
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Stop Sharing"));
+            check(McCompat.currentScreen(client) instanceof PauseScreen && !McLinkClient.state().isRunning(), "nothing is shared");
             check(server.isPublished(), "Minecraft cannot close the world to LAN again");
             return true;
         });
@@ -569,11 +564,11 @@ final class HostControlsSmoke {
                 return false;
             }
             // The rules are let go by the same piece of work that takes the commands back, after it.
-            check(!server.getPlayerList().isAllowCommandsForAllPlayers(), "the commands Meerkat granted are gone with the session");
+            check(!McCompat.isAllowCommands(server), "the commands Meerkat granted are gone with the session");
             check(server.getForcedGameType() == server.getDefaultGameType() && server.getDefaultGameType() == GameType.CREATIVE,
                     "a player who joins over LAN gets the world's own game mode again, not " + server.getForcedGameType());
             check(client.gameMode.getPlayerMode() == GameType.CREATIVE, "the host keeps their own game mode");
-            List<String> answers = logins(server, profile("Stranger"));
+            List<String> answers = logins(server, "Stranger");
             if (answers == null) return false;
             check(answers.equals(List.of("allowed")), "Minecraft decides about logins by itself again: " + answers);
             check(server.getPlayerList().getMaxPlayers() == 8, "and reports its own player limit");
@@ -604,50 +599,50 @@ final class HostControlsSmoke {
         Component[] notice = {null};
         long[] helper = {0};
         test.step("the host's settings are opened from the share screen", () -> {
-            check(client.screen instanceof PauseScreen && !McLinkClient.state().isRunning(), "the pause menu is open and nothing is shared");
-            button(client.screen, "Share with Meerkat").onPress();
-            click(client.screen, "Settings");
+            check(McCompat.currentScreen(client) instanceof PauseScreen && !McLinkClient.state().isRunning(), "the pause menu is open and nothing is shared");
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Share with Meerkat"));
+            click(McCompat.currentScreen(client), "Settings");
             return true;
         });
         test.step("Auto-share is turned on", () -> {
             HostControlsScreen screen = settingsScreen();
             click(screen, "Auto-share: Off");
             click(screen, "Done");
-            check(client.screen instanceof ShareScreen, "back on the share screen");
+            check(McCompat.currentScreen(client) instanceof ShareScreen, "back on the share screen");
             check(stored().equals(Optional.of(Settings.DEFAULTS.withAutoShare(true))),
                     "the choice was kept");
             return true;
         });
         test.step("the world's invitation is noted and sharing is stopped", () -> {
-            ShareScreen screen = (ShareScreen) client.screen;
+            ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             check(McLinkClient.state().isRunning() || screen.invite() != null, "sharing did not fail: " + screen.status().getString());
             code = screen.invite();
             if (code == null) return false;
-            button(screen, "Stop Sharing").onPress();
-            check(client.screen instanceof PauseScreen && !McLinkClient.state().isRunning(), "nothing is shared");
+            McCompat.pressButton(button(screen, "Stop Sharing"));
+            check(McCompat.currentScreen(client) instanceof PauseScreen && !McLinkClient.state().isRunning(), "nothing is shared");
             return true;
         });
         test.pause(40);
         test.step("turning Auto-share on does not share a world that is already open", () -> {
             check(!McLinkClient.state().isRunning() && helpers().isEmpty(), "nothing is shared");
-            button(client.screen, "Save and Quit to Title").onPress();
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Save and Quit to Title"));
             return true;
         });
         test.step("the world is closed", () -> client.level == null && !client.hasSingleplayerServer()
-                && client.screen instanceof TitleScreen);
+                && McCompat.currentScreen(client) instanceof TitleScreen);
         planUnreadableSettings();
         test.step("the world is opened again", () -> {
-            client.getToasts().clear();
+            SmokeCompat.clearToasts(client);
             toast[0] = Notices.lastToast();
             notice[0] = HostNotice.last();
-            client.createWorldOpenFlows().openWorld(SmokeTest.WORLD, () -> {
+            SmokeCompat.openWorld(client, SmokeTest.WORLD, () -> {
                 throw new AssertionError("the world could not be opened again");
             });
             return true;
         });
         test.step("the world is shared by itself once the host is in it", () -> {
-            if (client.level == null || client.player == null || client.screen instanceof LevelLoadingScreen
-                    || client.screen instanceof ReceivingLevelScreen) {
+            if (client.level == null || client.player == null || McCompat.currentScreen(client) instanceof LevelLoadingScreen
+                    || McCompat.isReceivingLevelScreen(McCompat.currentScreen(client))) {
                 check(HostNotice.last() == notice[0], "the host is not told before they are in the world");
                 return false;
             }
@@ -657,7 +652,7 @@ final class HostControlsSmoke {
             IntegratedServer server = client.getSingleplayerServer();
             check(McLinkClient.state().isRunning() && helpers().size() == 1, "one helper is sharing the world");
             check(server.isPublished() && HostAccess.isHosting(server), "the world is open and the host's rules are in force");
-            check(!(client.screen instanceof ShareScreen), "the host is not taken to the share screen");
+            check(!(McCompat.currentScreen(client) instanceof ShareScreen), "the host is not taken to the share screen");
             check(Notices.lastToast() == toast[0], "nothing was reported as a failure");
             helper[0] = helpers().get(0);
             notice[0] = HostNotice.last();
@@ -667,16 +662,16 @@ final class HostControlsSmoke {
         test.pause(20);
         test.screenshot(client, "auto-shared");
         test.step("the share screen shows the session that started by itself", () -> {
-            client.setScreen(new PauseScreen(true));
-            button(client.screen, "Share with Meerkat").onPress();
-            ShareScreen screen = (ShareScreen) client.screen;
+            McCompat.setScreen(client, new PauseScreen(true));
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Share with Meerkat"));
+            ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             check(code.equals(screen.invite()), "the world's invitation is there at once");
             check(helpers().equals(List.of(helper[0])), "no other helper was started");
             return true;
         });
         test.step("Stop Sharing stops it", () -> {
-            button(client.screen, "Stop Sharing").onPress();
-            check(client.screen instanceof PauseScreen && !McLinkClient.state().isRunning(), "nothing is shared");
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Stop Sharing"));
+            check(McCompat.currentScreen(client) instanceof PauseScreen && !McLinkClient.state().isRunning(), "nothing is shared");
             return true;
         });
         // Long enough for a world that was looked at on every tick to have been shared again.
@@ -688,12 +683,12 @@ final class HostControlsSmoke {
             return true;
         });
         test.step("Auto-share is turned off again", () -> {
-            button(client.screen, "Share with Meerkat").onPress();
-            click(client.screen, "Settings");
-            click(client.screen, "Auto-share: On");
-            click(client.screen, "Done");
-            button(client.screen, "Stop Sharing").onPress();
-            check(client.screen instanceof PauseScreen && !McLinkClient.state().isRunning(), "nothing is shared");
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Share with Meerkat"));
+            click(McCompat.currentScreen(client), "Settings");
+            click(McCompat.currentScreen(client), "Auto-share: On");
+            click(McCompat.currentScreen(client), "Done");
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Stop Sharing"));
+            check(McCompat.currentScreen(client) instanceof PauseScreen && !McLinkClient.state().isRunning(), "nothing is shared");
             check(stored().isEmpty(), "nothing is chosen for the world any more");
             return true;
         });
@@ -721,17 +716,17 @@ final class HostControlsSmoke {
             damaged[0] = good[0].substring(0, good[0].indexOf("\"autoShare\"") + 14);
             writeFile(settingsFile(), damaged[0]);
             check(!Files.exists(setAsideFile()), "no file has been set aside yet");
-            client.getToasts().clear();
+            SmokeCompat.clearToasts(client);
             toast[0] = Notices.lastToast();
             notice[0] = HostNotice.last();
-            client.createWorldOpenFlows().openWorld(SmokeTest.WORLD, () -> {
+            SmokeCompat.openWorld(client, SmokeTest.WORLD, () -> {
                 throw new AssertionError("the world could not be opened");
             });
             return true;
         });
         test.step("a world whose settings cannot be read is not shared by itself, and the host is told", () -> {
-            if (client.level == null || client.player == null || client.screen instanceof LevelLoadingScreen
-                    || client.screen instanceof ReceivingLevelScreen) {
+            if (client.level == null || client.player == null || McCompat.currentScreen(client) instanceof LevelLoadingScreen
+                    || McCompat.isReceivingLevelScreen(McCompat.currentScreen(client))) {
                 return false;
             }
             if (Notices.lastToast() == toast[0]) return false;
@@ -755,10 +750,10 @@ final class HostControlsSmoke {
             IntegratedServer server = client.getSingleplayerServer();
             check(Notices.lastToast() == toast[0], "the host was told once");
             // The screen is checked, and pictured, without the toast that is still up.
-            client.getToasts().clear();
-            client.setScreen(new PauseScreen(true));
-            button(client.screen, "Share with Meerkat").onPress();
-            ShareScreen screen = (ShareScreen) client.screen;
+            SmokeCompat.clearToasts(client);
+            McCompat.setScreen(client, new PauseScreen(true));
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Share with Meerkat"));
+            ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             check(screen.invite() == null && screen.preview().isEmpty(), "there is no invitation");
             check(screen.status().getString().equals(I18n.get("mclink.error.host_settings_unreadable")),
                     "the screen says why: " + screen.status().getString());
@@ -774,24 +769,24 @@ final class HostControlsSmoke {
         });
         test.screenshot(client, "share-unreadable");
         test.step("the refusal and Reset Settings survive a resize, down to the narrowest screen", () -> {
-            ShareScreen screen = (ShareScreen) client.screen;
+            ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             int width = screen.width;
             int height = screen.height;
-            screen.resize(client, 320, 240);
+            SmokeCompat.resize(client, screen, 320, 240);
             check(screen.offersReset() && screen.invite() == null && !McLinkClient.state().isRunning(), "nothing was shared by the resize");
             check(InviteSmoke.containsWrapped(InviteSmoke.drawnText(client), I18n.get("mclink.error.host_settings_unreadable")),
                     "the reason is drawn whole");
             checkResetFooter(screen);
-            screen.resize(client, width, height);
+            SmokeCompat.resize(client, screen, width, height);
             checkResetFooter(screen);
             return true;
         });
         test.step("leaving the screen and coming back does not share the world", () -> {
             IntegratedServer server = client.getSingleplayerServer();
-            button(client.screen, "Stop Sharing").onPress();
-            check(client.screen instanceof PauseScreen, "back on the pause menu");
-            button(client.screen, "Share with Meerkat").onPress();
-            ShareScreen screen = (ShareScreen) client.screen;
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Stop Sharing"));
+            check(McCompat.currentScreen(client) instanceof PauseScreen, "back on the pause menu");
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Share with Meerkat"));
+            ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             check(screen.offersReset() && screen.invite() == null, "the screen refuses again");
             check(!McLinkClient.state().isRunning() && !server.isPublished(), "the world is not open to anybody");
             check(read(settingsFile()).equals(damaged[0]) && !Files.exists(setAsideFile()), "the file is left where it is");
@@ -799,15 +794,15 @@ final class HostControlsSmoke {
         });
         test.step("a world the host opens to LAN with commands, as Minecraft's own screen does, is not shared either", () -> {
             IntegratedServer server = client.getSingleplayerServer();
-            check(server.publishServer(server.getDefaultGameType(), true, HttpUtil.getAvailablePort()), "Minecraft opened the world to LAN");
-            check(server.isPublished() && server.getPlayerList().isAllowCommandsForAllPlayers(), "LAN players get commands");
+            check(McCompat.publishLan(server, server.getDefaultGameType(), true, HttpUtil.getAvailablePort()), "Minecraft opened the world to LAN");
+            check(server.isPublished() && McCompat.isAllowCommands(server), "LAN players get commands");
             check(!McLinkClient.state().isRunning() && !HostAccess.isHosting(server), "Meerkat shares nothing");
-            check(((ShareScreen) client.screen).offersReset() && ((ShareScreen) client.screen).invite() == null, "the screen still refuses");
+            check(((ShareScreen) McCompat.currentScreen(client)).offersReset() && ((ShareScreen) McCompat.currentScreen(client)).invite() == null, "the screen still refuses");
             return true;
         });
         test.step("Reset Settings sets the file aside", () -> {
-            click(client.screen, "Reset Settings");
-            ShareScreen screen = (ShareScreen) client.screen;
+            click(McCompat.currentScreen(client), "Reset Settings");
+            ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             check(!screen.offersReset() && hasButton(screen, "Settings") && !hasButton(screen, "Reset Settings"),
                     "Settings is back in place of Reset Settings");
             check(Files.exists(setAsideFile()) && read(setAsideFile()).equals(damaged[0]), "the damaged file is kept beside the settings");
@@ -816,27 +811,27 @@ final class HostControlsSmoke {
         });
         test.step("the world is then shared under the defaults", () -> {
             IntegratedServer server = client.getSingleplayerServer();
-            ShareScreen screen = (ShareScreen) client.screen;
+            ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             check(McLinkClient.state().isRunning() || screen.invite() != null, "sharing did not fail: " + screen.status().getString());
             if (screen.invite() == null) return false;
             check(screen.invite().equals(code), "the world keeps its invitation");
             check(server.isPublished() && HostAccess.isHosting(server), "the world is open and the host's rules are in force");
             check(stored().isEmpty(), "nothing is chosen for the world");
             check(server.getPlayerList().getMaxPlayers() == Settings.DEFAULTS.maxPlayers(), "the player limit is the default");
-            check(server.getPlayerList().isAllowCommandsForAllPlayers() && server.getForcedGameType() == server.getDefaultGameType(),
+            check(McCompat.isAllowCommands(server) && server.getForcedGameType() == server.getDefaultGameType(),
                     "nothing is chosen, so guests get what the host opened the world to LAN with");
             checkFooter(screen);
             return true;
         });
         planCommandsStayOff();
         test.step("the world is left and the file is put back as it was", () -> {
-            button(client.screen, "Stop Sharing").onPress();
-            check(client.screen instanceof PauseScreen && !McLinkClient.state().isRunning(), "nothing is shared");
-            button(client.screen, "Save and Quit to Title").onPress();
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Stop Sharing"));
+            check(McCompat.currentScreen(client) instanceof PauseScreen && !McLinkClient.state().isRunning(), "nothing is shared");
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Save and Quit to Title"));
             return true;
         });
         test.step("the world is closed again", () -> {
-            if (client.level != null || client.hasSingleplayerServer() || !(client.screen instanceof TitleScreen)) return false;
+            if (client.level != null || client.hasSingleplayerServer() || !(McCompat.currentScreen(client) instanceof TitleScreen)) return false;
             writeFile(settingsFile(), good[0]);
             try {
                 Files.delete(setAsideFile());
@@ -855,36 +850,36 @@ final class HostControlsSmoke {
      */
     private void planCommandsStayOff() {
         test.step("Settings open on what the world is open to LAN with, and the host switches commands off", () -> {
-            click(client.screen, "Settings");
+            click(McCompat.currentScreen(client), "Settings");
             HostControlsScreen screen = settingsScreen();
             check(screen.settings().equals(Settings.DEFAULTS.withAllowCommands(true)), "commands are on, as on LAN: " + screen.settings());
             click(screen, "Allow commands: On");
             check(screen.settings().equals(Settings.DEFAULTS), "what is left is the defaults: " + screen.settings());
             click(screen, "Done");
-            check(client.screen instanceof ShareScreen, "back on the share screen");
+            check(McCompat.currentScreen(client) instanceof ShareScreen, "back on the share screen");
             check(stored().isEmpty(), "the file keeps the defaults by keeping nothing");
             return true;
         });
         test.step("guests lose the commands at once", () ->
-                !client.getSingleplayerServer().getPlayerList().isAllowCommandsForAllPlayers());
+                !McCompat.isAllowCommands(client.getSingleplayerServer()));
         test.step("the host stops sharing", () -> {
-            button(client.screen, "Stop Sharing").onPress();
-            check(client.screen instanceof PauseScreen && !McLinkClient.state().isRunning(), "nothing is shared");
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Stop Sharing"));
+            check(McCompat.currentScreen(client) instanceof PauseScreen && !McLinkClient.state().isRunning(), "nothing is shared");
             return true;
         });
         test.step("the world gets back the commands the host opened it to LAN with", () -> {
             IntegratedServer server = client.getSingleplayerServer();
             if (HostAccess.isHosting(server)) return false;
-            check(server.isPublished() && server.getPlayerList().isAllowCommandsForAllPlayers(), "LAN players have commands again");
+            check(server.isPublished() && McCompat.isAllowCommands(server), "LAN players have commands again");
             return true;
         });
         test.step("the host shares the world again without leaving it", () -> {
-            button(client.screen, "Share with Meerkat").onPress();
-            check(client.screen instanceof ShareScreen, "the share screen is open");
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Share with Meerkat"));
+            check(McCompat.currentScreen(client) instanceof ShareScreen, "the share screen is open");
             return true;
         });
         test.step("the world is shared again", () -> {
-            ShareScreen screen = (ShareScreen) client.screen;
+            ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             check(McLinkClient.state().isRunning() || screen.invite() != null, "sharing did not fail: " + screen.status().getString());
             return screen.invite() != null;
         });
@@ -893,13 +888,13 @@ final class HostControlsSmoke {
         test.step("commands stay off, as the host chose for this world", () -> {
             IntegratedServer server = client.getSingleplayerServer();
             check(HostAccess.isHosting(server), "the host's rules are in force");
-            check(!server.getPlayerList().isAllowCommandsForAllPlayers(), "commands did not come back by themselves");
+            check(!McCompat.isAllowCommands(server), "commands did not come back by themselves");
             check(stored().isEmpty(), "though the file has nothing for the world");
-            click(client.screen, "Settings");
+            click(McCompat.currentScreen(client), "Settings");
             check(settingsScreen().settings().equals(Settings.DEFAULTS), "the settings show commands off: " + settingsScreen().settings());
-            button(client.screen, "Allow commands: Off");
-            click(client.screen, "Done");
-            check(client.screen instanceof ShareScreen, "back on the share screen");
+            button(McCompat.currentScreen(client), "Allow commands: Off");
+            click(McCompat.currentScreen(client), "Done");
+            check(McCompat.currentScreen(client) instanceof ShareScreen, "back on the share screen");
             return true;
         });
     }
@@ -910,7 +905,7 @@ final class HostControlsSmoke {
         Button reset = button(screen, "Reset Settings");
         Button stop = button(screen, "Stop Sharing");
         check(code.getY() == reset.getY() && reset.getY() == stop.getY(), "the three are on one line");
-        check(code.getRight() + 4 <= reset.getX() && reset.getRight() + 4 <= stop.getX(),
+        check(McCompat.right(code) + 4 <= reset.getX() && McCompat.right(reset) + 4 <= stop.getX(),
                 "Reset Settings sits between Reset Code and Stop Sharing with room on both sides");
         checkLayout(screen);
     }
@@ -920,7 +915,7 @@ final class HostControlsSmoke {
         Path directory = test.directory;
         test.step("the host turns the allowlist on with nobody on it, and chooses a mode and a limit", () -> {
             test.delete(ALLOWED);
-            click(client.screen, "Settings");
+            click(McCompat.currentScreen(client), "Settings");
             HostControlsScreen screen = settingsScreen();
             click(screen, "Allowlist: Off");
             click(screen, "Game mode: Creative");
@@ -928,7 +923,7 @@ final class HostControlsSmoke {
             check(screen.settings().equals(new Settings(GameType.ADVENTURE, false, 2, false, true, List.of())),
                     "the settings are what was chosen: " + screen.settings());
             click(screen, "Done");
-            check(client.screen instanceof ShareScreen && HostAccess.isHosting(client.getSingleplayerServer()),
+            check(McCompat.currentScreen(client) instanceof ShareScreen && HostAccess.isHosting(client.getSingleplayerServer()),
                     "back on the share screen with the rules in force");
             return true;
         });
@@ -944,7 +939,7 @@ final class HostControlsSmoke {
             return holdsInvite(REFUSED);
         });
         test.step("the host adds the visitor's name, in other letter case", () -> {
-            click(client.screen, "Settings");
+            click(McCompat.currentScreen(client), "Settings");
             HostControlsScreen screen = settingsScreen();
             check(screen.shownNames().isEmpty(), "nobody is listed or connected");
             only(screen, EditBox.class).setValue(VISITOR.toLowerCase(Locale.ROOT));
@@ -954,8 +949,8 @@ final class HostControlsSmoke {
         });
         test.screenshot(client, "host-controls");
         test.step("Done lets the visitor know", () -> {
-            click(client.screen, "Done");
-            check(client.screen instanceof ShareScreen, "back on the share screen");
+            click(McCompat.currentScreen(client), "Done");
+            check(McCompat.currentScreen(client) instanceof ShareScreen, "back on the share screen");
             test.write(ALLOWED, test.invite);
             return true;
         });
@@ -970,17 +965,17 @@ final class HostControlsSmoke {
             return true;
         });
         test.step("the host lists a third player", () -> {
-            click(client.screen, "Settings");
+            click(McCompat.currentScreen(client), "Settings");
             check(settingsScreen().shownNames().equals(List.of("smokevisitor")), "a guest who is listed is not offered again");
-            only(client.screen, EditBox.class).setValue("Third");
-            click(client.screen, "Add");
-            click(client.screen, "Done");
-            check(client.screen instanceof ShareScreen, "back on the share screen");
+            only(McCompat.currentScreen(client), EditBox.class).setValue("Third");
+            click(McCompat.currentScreen(client), "Add");
+            click(McCompat.currentScreen(client), "Done");
+            check(McCompat.currentScreen(client) instanceof ShareScreen, "back on the share screen");
             return true;
         });
         test.step("the server has no room for the third player in a world for two", () -> {
             IntegratedServer server = client.getSingleplayerServer();
-            List<String> answers = logins(server, profile("Stranger"), profile("third"), server.getSingleplayerProfile());
+            List<String> answers = logins(server, "Stranger", "third", null);
             if (answers == null) return false;
             // The allowlist is asked first: a stranger is not told how full the world is.
             check(answers.equals(List.of("mclink.host.not_allowed", "mclink.host.world_full", OWNER_IS_IN)),
@@ -991,13 +986,13 @@ final class HostControlsSmoke {
         });
         GuestListWidget.KickArea[] kick = {null};
         test.step("the visitor's line in the guest list has a Kick action", SmokeTest.PEER_TIMEOUT, () -> {
-            check(client.screen instanceof ShareScreen, "the share screen is open");
+            check(McCompat.currentScreen(client) instanceof ShareScreen, "the share screen is open");
             GuestListWidget.Contents contents = guestList().contents();
             if (contents == null || contents.rows().size() != 1 || !contents.rows().get(0).name().equals(VISITOR)) return false;
             // The action is where a frame last drew it, so there is none until one has.
             kick[0] = guestList().kickArea(0);
             if (kick[0] == null) return false;
-            checkClearOfButtons(client.screen, kick[0]);
+            checkClearOfButtons(McCompat.currentScreen(client), kick[0]);
             return true;
         });
         test.screenshot(client, "share-controls");
@@ -1006,7 +1001,7 @@ final class HostControlsSmoke {
             kick[0] = guestList().kickArea(0);
             if (kick[0] == null) return false;
             notice[0] = HostNotice.last();
-            check(client.screen.mouseClicked(kick[0].x() + kick[0].width() / 2,
+            check(SmokeCompat.mouseClick(McCompat.currentScreen(client), kick[0].x() + kick[0].width() / 2,
                     kick[0].y() + kick[0].height() / 2, 0), "Kick takes the click");
             return true;
         });
@@ -1025,14 +1020,14 @@ final class HostControlsSmoke {
         test.screenshot(client, "kicked-guest");
         test.step("the visitor reports that it was shown the kick", SmokeTest.PEER_TIMEOUT, () -> holdsInvite(KICKED));
         test.step("Stop Sharing ends the session", () -> {
-            button(client.screen, "Stop Sharing").onPress();
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Stop Sharing"));
             check(!McLinkClient.state().isRunning(), "the world is not shared");
             return true;
         });
         test.step("the rules end with the session, once the world has its own game mode back", () -> {
             IntegratedServer server = client.getSingleplayerServer();
             if (HostAccess.isHosting(server)) return false;
-            check(server.getForcedGameType() == server.getDefaultGameType() && !server.getPlayerList().isAllowCommandsForAllPlayers(),
+            check(server.getForcedGameType() == server.getDefaultGameType() && !McCompat.isAllowCommands(server),
                     "the world gives LAN players what it gave them before Meerkat shared it");
             check(server.getPlayerList().getMaxPlayers() == 8, "Minecraft's own player limit is back");
             checkWorldFolder();
@@ -1055,30 +1050,30 @@ final class HostControlsSmoke {
         Screen[] refused = {null};
         test.step("the host's allowlist turns the visitor away, and says so", () -> {
             check(client.level == null, "a player who is not listed does not get into the world");
-            if (!(client.screen instanceof DisconnectedScreen)) return false;
-            refused[0] = client.screen;
-            check(texts(client.screen).contains("You are not on this world's allowlist. Ask the host to add you."),
-                    "the host's reason is on the disconnect screen: " + texts(client.screen));
+            if (!(McCompat.currentScreen(client) instanceof DisconnectedScreen)) return false;
+            refused[0] = McCompat.currentScreen(client);
+            check(texts(McCompat.currentScreen(client)).contains("You are not on this world's allowlist. Ask the host to add you."),
+                    "the host's reason is on the disconnect screen: " + texts(McCompat.currentScreen(client)));
             return true;
         });
         test.screenshot(client, "not-allowed");
         test.step("the helper is stopped and the reason stays", Duration.ofSeconds(30), () -> {
             if (McLinkClient.state().isRunning() || !helpers().isEmpty()) return false;
-            check(client.screen == refused[0], "Minecraft's disconnect screen is left as it was");
+            check(McCompat.currentScreen(client) == refused[0], "Minecraft's disconnect screen is left as it was");
             check(Notices.lastToast() == null, "being turned away by the host is not reported as a Meerkat failure");
             test.write(REFUSED, test.invite);
             return true;
         });
         test.step("the host lists the visitor", SmokeTest.PEER_TIMEOUT, () -> holdsInvite(ALLOWED));
         test.step("the same invitation is submitted again", () -> {
-            client.setScreen(new JoinMultiplayerScreen(new TitleScreen()));
-            button(client.screen, "Connect with Meerkat").onPress();
+            McCompat.setScreen(client, new JoinMultiplayerScreen(new TitleScreen()));
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Connect with Meerkat"));
             InviteSmoke.submit(client, test.invite);
             return true;
         });
         test.step("the visitor is let into the world", () -> {
-            check(!(client.screen instanceof DisconnectedScreen), "the connection is not refused or dropped: "
-                    + (client.screen == null ? List.of() : texts(client.screen)));
+            check(!(McCompat.currentScreen(client) instanceof DisconnectedScreen), "the connection is not refused or dropped: "
+                    + (McCompat.currentScreen(client) == null ? List.of() : texts(McCompat.currentScreen(client))));
             return client.level != null && client.player != null && client.gameMode != null;
         });
         test.pause(100);
@@ -1093,17 +1088,17 @@ final class HostControlsSmoke {
         test.screenshot(client, "joined-world");
         Screen[] kicked = {null};
         test.step("the host's Kick is shown the way Minecraft reports a kick", SmokeTest.PEER_TIMEOUT, () -> {
-            if (!(client.screen instanceof DisconnectedScreen)) return false;
-            kicked[0] = client.screen;
+            if (!(McCompat.currentScreen(client) instanceof DisconnectedScreen)) return false;
+            kicked[0] = McCompat.currentScreen(client);
             check(client.level == null, "the world has been left");
-            check(texts(client.screen).contains("The host removed you from this world."),
-                    "the host's reason is on the disconnect screen: " + texts(client.screen));
+            check(texts(McCompat.currentScreen(client)).contains("The host removed you from this world."),
+                    "the host's reason is on the disconnect screen: " + texts(McCompat.currentScreen(client)));
             return true;
         });
         test.screenshot(client, "kicked");
         test.step("the helper is stopped without the player doing anything", Duration.ofSeconds(30), () -> {
             if (McLinkClient.state().isRunning() || !helpers().isEmpty()) return false;
-            check(client.screen == kicked[0], "Minecraft's disconnect screen is left as it was");
+            check(McCompat.currentScreen(client) == kicked[0], "Minecraft's disconnect screen is left as it was");
             check(Notices.lastToast() == null, "a kick by the host is not reported as a Meerkat failure");
             test.write(KICKED, test.invite);
             return true;
@@ -1120,10 +1115,10 @@ final class HostControlsSmoke {
      * Asks the server, on its own thread, whether each player could log in now. Null until it
      * has answered: "allowed", or the translation key of the reason the player would be given.
      */
-    private List<String> logins(IntegratedServer server, GameProfile... profiles) {
+    private List<String> logins(IntegratedServer server, String... names) {
         if (pending == null) {
-            pending = server.submit(() -> Stream.of(profiles)
-                    .map(profile -> server.getPlayerList().canPlayerLogin(SOMEWHERE, profile))
+            pending = server.submit(() -> Stream.of(names)
+                    .map(name -> SmokeCompat.canPlayerLogin(server, SOMEWHERE, name))
                     .map(reason -> reason == null ? "allowed" : key(reason)).toList());
         }
         if (!pending.isDone()) return null;
@@ -1132,17 +1127,13 @@ final class HostControlsSmoke {
         return answers;
     }
 
-    private static GameProfile profile(String name) {
-        return new GameProfile(UUIDUtil.createOfflinePlayerUUID(name), name);
-    }
-
     private static String key(Component text) {
         return text != null && text.getContents() instanceof TranslatableContents contents ? contents.getKey() : String.valueOf(text);
     }
 
     private HostSettings.World world() {
         IntegratedServer server = client.getSingleplayerServer();
-        return McLinkClient.hostSettings().world(WorldFolders.worldDirectory(server), server.getWorldData().worldGenOptions().seed());
+        return HostControls.world(server);
     }
 
     /** What the settings file holds for the open world. */
@@ -1176,7 +1167,7 @@ final class HostControlsSmoke {
     }
 
     private static boolean hasButton(Screen screen, String label) {
-        return screen.children().stream().anyMatch(child -> child instanceof Button candidate && candidate.visible
+        return screen.children().stream().anyMatch(child -> child instanceof Button candidate && McCompat.isVisible(candidate)
                 && candidate.getMessage().getString().equals(label));
     }
 
@@ -1196,12 +1187,12 @@ final class HostControlsSmoke {
     }
 
     private HostControlsScreen settingsScreen() {
-        check(client.screen instanceof HostControlsScreen, "the host settings screen is open, not " + client.screen);
-        return (HostControlsScreen) client.screen;
+        check(McCompat.currentScreen(client) instanceof HostControlsScreen, "the host settings screen is open, not " + McCompat.currentScreen(client));
+        return (HostControlsScreen) McCompat.currentScreen(client);
     }
 
     private GuestListWidget guestList() {
-        return only(client.screen, GuestListWidget.class);
+        return only(McCompat.currentScreen(client), GuestListWidget.class);
     }
 
     /** Reset Code, Settings and Stop Sharing share the footer from left to right. */
@@ -1210,7 +1201,7 @@ final class HostControlsSmoke {
         Button settings = button(screen, "Settings");
         Button stop = button(screen, "Stop Sharing");
         check(reset.getY() == settings.getY() && settings.getY() == stop.getY(), "the three are on one line");
-        check(reset.getRight() + 4 <= settings.getX() && settings.getRight() + 4 <= stop.getX(),
+        check(McCompat.right(reset) + 4 <= settings.getX() && McCompat.right(settings) + 4 <= stop.getX(),
                 "Settings sits between Reset Code and Stop Sharing with room on both sides");
         checkLayout(screen);
     }
@@ -1226,7 +1217,7 @@ final class HostControlsSmoke {
             check(line.width() <= screen.footerWidth(), "\"" + line.text() + "\" fits the room beside Done ("
                     + line.width() + " in " + screen.footerWidth() + ")");
             check(line.right() + 4 <= done.getX(), "\"" + line.text() + "\" ends before Done");
-            check(line.y() >= done.getY() && line.y() + client.font.lineHeight <= done.getBottom() + 1,
+            check(line.y() >= done.getY() && line.y() + client.font.lineHeight <= McCompat.bottom(done) + 1,
                     "\"" + line.text() + "\" is level with Done");
             whole.append(line.text());
         }
@@ -1239,9 +1230,9 @@ final class HostControlsSmoke {
         check(area.x() >= 0 && area.y() >= 0 && area.x() + area.width() <= screen.width
                 && area.y() + area.height() <= screen.height, "Kick is inside the screen");
         for (var child : screen.children()) {
-            if (child instanceof Button other && other.visible) {
-                boolean apart = area.x() + area.width() <= other.getX() || other.getRight() <= area.x()
-                        || area.y() + area.height() <= other.getY() || other.getBottom() <= area.y();
+            if (child instanceof Button other && McCompat.isVisible(other)) {
+                boolean apart = area.x() + area.width() <= other.getX() || McCompat.right(other) <= area.x()
+                        || area.y() + area.height() <= other.getY() || McCompat.bottom(other) <= area.y();
                 check(apart, "Kick does not overlap \"" + other.getMessage().getString() + "\"");
             }
         }
@@ -1266,26 +1257,12 @@ final class HostControlsSmoke {
     /** Everything the open screen draws as text, with where it is drawn. */
     private List<Drawn> drawn() {
         List<Drawn> drawn = new ArrayList<>();
-        GuiGraphics recorder = new GuiGraphics(client, client.renderBuffers().bufferSource()) {
+        SmokeCompat.recordScreen(client, McCompat.currentScreen(client), new SmokeCompat.DrawRecorder() {
             @Override
-            public int drawString(Font font, String text, int x, int y, int colour, boolean shadow) {
-                if (text != null) drawn.add(new Drawn(text, x, y, font.width(text)));
-                return x;
+            public void text(String text, int x, int y, int width, int height) {
+                drawn.add(new Drawn(text, x, y, width));
             }
-
-            @Override
-            public int drawString(Font font, FormattedCharSequence text, int x, int y, int colour, boolean shadow) {
-                StringBuilder letters = new StringBuilder();
-                text.accept((index, style, codePoint) -> {
-                    letters.appendCodePoint(codePoint);
-                    return true;
-                });
-                drawn.add(new Drawn(letters.toString(), x, y, font.width(text)));
-                return x;
-            }
-        };
-        client.screen.render(recorder, 0, 0, 0);
-        recorder.flush();
+        });
         return drawn;
     }
 }

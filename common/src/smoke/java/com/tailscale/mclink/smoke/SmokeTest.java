@@ -5,32 +5,22 @@ import com.tailscale.mclink.JoinRemoteScreen;
 import com.tailscale.mclink.McLinkClient;
 import com.tailscale.mclink.Notices;
 import com.tailscale.mclink.ShareScreen;
+import com.tailscale.mclink.compat.McCompat;
 import com.tailscale.mclink.mixin.IntegratedServerAccessor;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
-import net.minecraft.client.gui.screens.ReceivingLevelScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.client.tutorial.TutorialSteps;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.world.Difficulty;
-import net.minecraft.world.level.GameRules;
-import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.LevelSettings;
-import net.minecraft.world.level.WorldDataConfiguration;
-import net.minecraft.world.level.levelgen.WorldOptions;
-import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -153,9 +143,9 @@ public final class SmokeTest {
     }
 
     private void plan(Minecraft client) {
-        step("client finishes loading", () -> client.getOverlay() == null && client.screen != null);
+        step("client finishes loading", () -> !McCompat.hasOverlay(client) && McCompat.currentScreen(client) != null);
         step("title screen opens", () -> {
-            client.setScreen(new TitleScreen());
+            McCompat.setScreen(client, new TitleScreen());
             return true;
         });
         switch (role) {
@@ -185,8 +175,8 @@ public final class SmokeTest {
                 disableFirstRunHints(client);
                 planShare(client);
                 step("Stop Sharing ends the initial session", () -> {
-                    button(client.screen, "Stop Sharing").onPress();
-                    check(client.screen instanceof PauseScreen, "back on the pause screen");
+                    McCompat.pressButton(button(McCompat.currentScreen(client), "Stop Sharing"));
+                    check(McCompat.currentScreen(client) instanceof PauseScreen, "back on the pause screen");
                     check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "the helper has been stopped");
                     return true;
                 });
@@ -204,10 +194,10 @@ public final class SmokeTest {
                 HostControlsSmoke controls = new HostControlsSmoke(this, client);
                 controls.planAutoShare();
                 step("the world is left", () -> {
-                    button(client.screen, "Save and Quit to Title").onPress();
+                    McCompat.pressButton(button(McCompat.currentScreen(client), "Save and Quit to Title"));
                     return true;
                 });
-                step("title screen returns", () -> client.level == null && client.screen instanceof TitleScreen);
+                step("title screen returns", () -> client.level == null && McCompat.currentScreen(client) instanceof TitleScreen);
                 new PermanentCodeSmoke(this, client).planSavedWorlds(controls::code);
             }
             case "restart" -> new PermanentCodeSmoke(this, client).planRestart();
@@ -217,7 +207,7 @@ public final class SmokeTest {
                 planShare(client);
                 step("invitation is published for the joining client", () -> {
                     write("invite.txt", invite);
-                    client.setScreen(null);
+                    McCompat.setScreen(client, null);
                     return true;
                 });
                 step("a second player joins", PEER_TIMEOUT, () -> {
@@ -233,7 +223,7 @@ public final class SmokeTest {
                 step("the host kicks the guest", () -> {
                     IntegratedServer server = client.getSingleplayerServer();
                     server.execute(() -> server.getPlayerList().getPlayers().stream()
-                            .filter(player -> !server.isSingleplayerOwner(player.getGameProfile()))
+                            .filter(player -> !McCompat.isSingleplayerOwner(server, player))
                             .forEach(player -> player.connection.disconnect(Component.literal(KICK_REASON))));
                     return true;
                 });
@@ -256,7 +246,7 @@ public final class SmokeTest {
                 planShare(client);
                 step("invitation is published for anyone joining", () -> {
                     write("invite.txt", invite);
-                    client.setScreen(null);
+                    McCompat.setScreen(client, null);
                     LOG.info("[{}/{}] world is shared; create {} to stop", loader, role, directory.resolve("stop"));
                     return true;
                 });
@@ -286,7 +276,7 @@ public final class SmokeTest {
                 screenshot(client, "join-prefilled");
                 step("Paste and Connect submits the invitation", () -> InviteSmoke.pasteAndConnect(client, invite));
                 step("client joins the host's world", () -> {
-                    check(!(client.screen instanceof DisconnectedScreen), "connection is not refused or dropped");
+                    check(!(McCompat.currentScreen(client) instanceof DisconnectedScreen), "connection is not refused or dropped");
                     PreflightSmoke.checkNotAsked(client);
                     return client.level != null && client.player != null && client.getConnection() != null;
                 });
@@ -307,23 +297,23 @@ public final class SmokeTest {
                 });
                 Screen[] kicked = {null};
                 step("the host's kick is shown the way Minecraft reports it", PEER_TIMEOUT, () -> {
-                    if (!(client.screen instanceof DisconnectedScreen)) return false;
-                    kicked[0] = client.screen;
+                    if (!(McCompat.currentScreen(client) instanceof DisconnectedScreen)) return false;
+                    kicked[0] = McCompat.currentScreen(client);
                     check(client.level == null, "the world has been left");
-                    check(texts(client.screen).stream().anyMatch(text -> text.getString().equals(KICK_REASON)),
-                            "the host's reason is on the disconnect screen: " + texts(client.screen));
+                    check(texts(McCompat.currentScreen(client)).stream().anyMatch(text -> text.getString().equals(KICK_REASON)),
+                            "the host's reason is on the disconnect screen: " + texts(McCompat.currentScreen(client)));
                     return true;
                 });
                 step("the helper is stopped without the player doing anything", Duration.ofSeconds(30), () -> {
-                    check(client.screen == kicked[0], "Minecraft's disconnect screen is left as it was");
-                    check(texts(client.screen).stream().anyMatch(text -> text.getString().equals(KICK_REASON)),
+                    check(McCompat.currentScreen(client) == kicked[0], "Minecraft's disconnect screen is left as it was");
+                    check(texts(McCompat.currentScreen(client)).stream().anyMatch(text -> text.getString().equals(KICK_REASON)),
                             "the host's reason is still shown");
                     check(Notices.lastToast() == null, "an ordinary kick is not reported as a Meerkat failure");
                     return !McLinkClient.state().isRunning() && helperPids().isEmpty();
                 });
                 screenshot(client, "kicked");
                 step("the kick is reported to the host", () -> {
-                    check(client.screen == kicked[0], "the disconnect screen is still Minecraft's own");
+                    check(McCompat.currentScreen(client) == kicked[0], "the disconnect screen is still Minecraft's own");
                     write("join.kicked", loader);
                     return true;
                 });
@@ -364,7 +354,7 @@ public final class SmokeTest {
             return true;
         });
         step("the join screen explains the refusal in plain words", () -> {
-            JoinRemoteScreen screen = (JoinRemoteScreen) client.screen;
+            JoinRemoteScreen screen = (JoinRemoteScreen) McCompat.currentScreen(client);
             if (shows(screen.status(), "mclink.starting")) return false;
             checkMessage(screen.status(), "mclink.error.invalid_invite",
                     "This invitation is not valid. Ask the host for a new one.");
@@ -378,20 +368,20 @@ public final class SmokeTest {
         step("another invitation in the field ends the refusal", () -> InviteSmoke.newCodeEndsTheRefusal(client, InviteSmoke.SAMPLE));
         step("Back returns to the server list", () -> {
             check(Notices.lastToast() == null, "a failure shown on the join screen is not repeated as a toast");
-            click(client.screen, Component.translatable("mclink.join.back").getString());
-            check(client.screen instanceof JoinMultiplayerScreen, "back on the server list");
+            click(McCompat.currentScreen(client), Component.translatable("mclink.join.back").getString());
+            check(McCompat.currentScreen(client) instanceof JoinMultiplayerScreen, "back on the server list");
             return true;
         });
         disableFirstRunHints(client);
         step("join screen is prefilled from an invitation on the clipboard", () -> {
             InviteSmoke.setClipboard(client, InviteSmoke.asPastedFromChat(InviteSmoke.SAMPLE));
-            button(client.screen, "Connect with Meerkat").onPress();
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Connect with Meerkat"));
             return InviteSmoke.isPrefilledWith(client, InviteSmoke.SAMPLE);
         });
         screenshot(client, "join-prefilled");
         step("Back returns to the server list again", () -> {
-            click(client.screen, Component.translatable("mclink.join.back").getString());
-            check(client.screen instanceof JoinMultiplayerScreen, "back on the server list");
+            click(McCompat.currentScreen(client), Component.translatable("mclink.join.back").getString());
+            check(McCompat.currentScreen(client) instanceof JoinMultiplayerScreen, "back on the server list");
             return true;
         });
         step("an oversized clipboard is refused", () -> InviteSmoke.refusesAnOversizedClipboard(client));
@@ -406,7 +396,7 @@ public final class SmokeTest {
         step("reopening the share screen keeps the session", () -> {
             helper[0] = helperPid();
             reopenShareScreen(client);
-            ShareScreen screen = (ShareScreen) client.screen;
+            ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             check(invite.equals(screen.invite()), "the reopened screen shows the same invitation at once");
             checkMessage(screen.status(), "mclink.sharing", "World is shared remotely");
             check(button(screen, "Copy Invitation").active, "the invitation can be copied");
@@ -416,7 +406,7 @@ public final class SmokeTest {
         pause(5);
         step("the same helper is still sharing the world", () -> {
             check(helperPid() == helper[0], "the helper was not restarted");
-            check(invite.equals(((ShareScreen) client.screen).invite()), "the invitation has not changed");
+            check(invite.equals(((ShareScreen) McCompat.currentScreen(client)).invite()), "the invitation has not changed");
             check(Notices.lastToast() == null, "nothing was reported as a failure");
             return true;
         });
@@ -426,7 +416,7 @@ public final class SmokeTest {
             return true;
         });
         step("the player is told that sharing stopped", () -> {
-            ShareScreen screen = (ShareScreen) client.screen;
+            ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             if (screen.invite() != null || Notices.lastToast() == null) return false;
             checkMessage(screen.status(), "mclink.stopped", "This world is no longer shared.");
             check(!button(screen, "Copy Invitation").active, "the dead invitation cannot be copied");
@@ -439,12 +429,12 @@ public final class SmokeTest {
         pause(30);
         screenshot(client, "share-stopped");
         step("the pause menu still offers Share with Meerkat once the world is published", () -> {
-            client.getToasts().clear(); // The previous screenshot already captured the failure.
-            button(client.screen, "Stop Sharing").onPress();
-            check(client.screen instanceof PauseScreen, "back on the pause screen");
+            SmokeCompat.clearToasts(client); // The previous screenshot already captured the failure.
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Stop Sharing"));
+            check(McCompat.currentScreen(client) instanceof PauseScreen, "back on the pause screen");
             check(client.getSingleplayerServer().isPublished(), "the world is still open to LAN");
-            button(client.screen, "Share with Meerkat");
-            checkLayout(client.screen);
+            button(McCompat.currentScreen(client), "Share with Meerkat");
+            checkLayout(McCompat.currentScreen(client));
             return true;
         });
         screenshot(client, "pause-menu-published");
@@ -453,19 +443,19 @@ public final class SmokeTest {
         step("the world can be shared again, and reopening the screen while it starts keeps the attempt", () -> {
             check(helperPids().isEmpty(), "no helper is left from the session that failed");
             previous[0] = invite;
-            button(client.screen, "Share with Meerkat").onPress();
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Share with Meerkat"));
             helper[0] = helperPid();
             // The helper becomes ready whenever it does, possibly between these lines.
             // Reopening keeps the attempt whether or not it has an invitation yet.
-            String shown = ((ShareScreen) client.screen).invite();
+            String shown = ((ShareScreen) McCompat.currentScreen(client)).invite();
             reopenShareScreen(client);
-            String reopened = ((ShareScreen) client.screen).invite();
+            String reopened = ((ShareScreen) McCompat.currentScreen(client)).invite();
             check(shown == null || shown.equals(reopened), "an invitation that was already shown is shown again");
             check(helperPid() == helper[0], "reopening did not start another helper");
             return true;
         });
         step("the helper that was starting gives out the world's invitation again", () -> {
-            ShareScreen screen = (ShareScreen) client.screen;
+            ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             check(!shows(screen.status(), "mclink.starting") || screen.invite() == null, "status and invitation agree");
             invite = screen.invite();
             if (invite == null) return false;
@@ -479,8 +469,8 @@ public final class SmokeTest {
         HostControlsSmoke controls = new HostControlsSmoke(this, client);
         controls.planUi();
         step("Stop Sharing ends the session", () -> {
-            button(client.screen, "Stop Sharing").onPress();
-            check(client.screen instanceof PauseScreen, "back on the pause screen");
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Stop Sharing"));
+            check(McCompat.currentScreen(client) instanceof PauseScreen, "back on the pause screen");
             check(!McLinkClient.state().isRunning(), "the helper has been stopped");
             check(helperPids().isEmpty(), "the helper process is gone");
             checkAuthentication(client, false);
@@ -496,18 +486,18 @@ public final class SmokeTest {
         step("the notice goes with the session and none follows", notices::noticeGoesWithTheSession);
         quality.planGuestLine(client);
         step("sharing after Stop Sharing starts a new session", () -> {
-            if (!(client.screen instanceof ShareScreen)) {
+            if (!(McCompat.currentScreen(client) instanceof ShareScreen)) {
                 previous[0] = invite;
-                button(client.screen, "Share with Meerkat").onPress();
+                McCompat.pressButton(button(McCompat.currentScreen(client), "Share with Meerkat"));
             }
-            invite = ((ShareScreen) client.screen).invite();
+            invite = ((ShareScreen) McCompat.currentScreen(client)).invite();
             if (invite == null) return false;
             check(invite.equals(previous[0]), "the world keeps its invitation after Stop Sharing");
             check(helperPid() != helper[0], "a new helper is sharing");
             return true;
         });
         step("Stop Sharing ends that session too", () -> {
-            button(client.screen, "Stop Sharing").onPress();
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Stop Sharing"));
             check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "the helper has been stopped");
             return true;
         });
@@ -516,54 +506,54 @@ public final class SmokeTest {
 
     private void planLeaveAndJoinHostOffline(Minecraft client) {
         step("the world is left", () -> {
-            button(client.screen, "Save and Quit to Title").onPress();
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Save and Quit to Title"));
             return true;
         });
-        step("title screen returns", () -> client.level == null && client.screen instanceof TitleScreen);
+        step("title screen returns", () -> client.level == null && McCompat.currentScreen(client) instanceof TitleScreen);
         Screen[] serverList = {null};
         step("the invitation of a world that is no longer shared is submitted", () -> {
-            client.setScreen(new JoinMultiplayerScreen(new TitleScreen()));
-            serverList[0] = client.screen;
-            button(client.screen, "Connect with Meerkat").onPress();
-            only(client.screen, EditBox.class).setValue(invite);
-            button(client.screen, "Connect").onPress();
+            McCompat.setScreen(client, new JoinMultiplayerScreen(new TitleScreen()));
+            serverList[0] = McCompat.currentScreen(client);
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Connect with Meerkat"));
+            only(McCompat.currentScreen(client), EditBox.class).setValue(invite);
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Connect"));
             return true;
         });
         Component[] toastBefore = {null};
         step("the join screen says that the host is offline", () -> {
             if (toastBefore[0] == null) toastBefore[0] = Notices.lastToast();
             check(client.level == null, "a world that is not shared cannot be joined");
-            check(client.screen instanceof JoinRemoteScreen, "Minecraft is not sent to a host that does not answer");
-            Component status = ((JoinRemoteScreen) client.screen).status();
+            check(McCompat.currentScreen(client) instanceof JoinRemoteScreen, "Minecraft is not sent to a host that does not answer");
+            Component status = ((JoinRemoteScreen) McCompat.currentScreen(client)).status();
             if (!shows(status, "mclink.error.host_offline")) return false;
             checkMessage(status, "mclink.error.host_offline",
                     "The host is offline: the world is not being shared right now, or its code was reset.");
             check(Notices.lastToast() == toastBefore[0], "a failure shown on the join screen is not repeated as a toast");
             check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "the helper has been stopped");
-            check(button(client.screen, "Connect").active, "the invitation can be tried again");
+            check(button(McCompat.currentScreen(client), "Connect").active, "the invitation can be tried again");
             InviteSmoke.checkJoinStatus(client, status);
             return true;
         });
         screenshot(client, "join-host-offline");
         step("Back returns to the list the player came from", () -> {
-            click(client.screen, Component.translatable("mclink.join.back").getString());
-            check(client.screen == serverList[0], "the same server list is open again");
+            click(McCompat.currentScreen(client), Component.translatable("mclink.join.back").getString());
+            check(McCompat.currentScreen(client) == serverList[0], "the same server list is open again");
             return true;
         });
     }
 
     void planMultiplayerButton(Minecraft client) {
         step("server list shows Connect with Meerkat", () -> {
-            client.setScreen(new JoinMultiplayerScreen(new TitleScreen()));
-            button(client.screen, "Connect with Meerkat");
-            button(client.screen, "Direct Connection");
-            checkLayout(client.screen);
+            McCompat.setScreen(client, new JoinMultiplayerScreen(new TitleScreen()));
+            button(McCompat.currentScreen(client), "Connect with Meerkat");
+            button(McCompat.currentScreen(client), "Direct Connection");
+            checkLayout(McCompat.currentScreen(client));
             return true;
         });
         screenshot(client, "server-list");
         step("Connect with Meerkat opens the join screen", () -> {
-            button(client.screen, "Connect with Meerkat").onPress();
-            check(client.screen instanceof JoinRemoteScreen, "join screen is open");
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Connect with Meerkat"));
+            check(McCompat.currentScreen(client) instanceof JoinRemoteScreen, "join screen is open");
             return true;
         });
     }
@@ -572,23 +562,20 @@ public final class SmokeTest {
         step("flat world is created", () -> {
             deleteWorld(client);
             HostControlsSmoke.forget(client);
-            LevelSettings settings = new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
-                    new GameRules(), WorldDataConfiguration.DEFAULT);
-            client.createWorldOpenFlows().createFreshLevel(WORLD, settings, new WorldOptions(0L, false, false),
-                    registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
-                            .getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(),
-                    new TitleScreen());
+            SmokeCompat.createFlatWorld(client, WORLD);
             return true;
         });
         step("player enters the world", () -> client.level != null && client.player != null
-                && client.hasSingleplayerServer() && !(client.screen instanceof LevelLoadingScreen)
-                && !(client.screen instanceof ReceivingLevelScreen));
+                && client.hasSingleplayerServer() && !(McCompat.currentScreen(client) instanceof LevelLoadingScreen)
+                && !McCompat.isReceivingLevelScreen(McCompat.currentScreen(client)));
         pause(40);
         step("pause menu shows Share with Meerkat", () -> {
-            client.setScreen(new PauseScreen(true));
-            button(client.screen, "Share with Meerkat");
-            button(client.screen, "Open to LAN");
-            checkLayout(client.screen);
+            McCompat.setScreen(client, new PauseScreen(true));
+            button(McCompat.currentScreen(client), "Share with Meerkat");
+            check(hasButton(McCompat.currentScreen(client), "Open to LAN")
+                            || hasButton(McCompat.currentScreen(client), "World Options..."),
+                    "pause menu shows Open to LAN or World Options...");
+            checkLayout(McCompat.currentScreen(client));
             return true;
         });
     }
@@ -600,13 +587,13 @@ public final class SmokeTest {
         step("Share with Meerkat opens the share screen", () -> {
             check(!client.getSingleplayerServer().isPublished(), "world is not published yet");
             onlineMode = client.getSingleplayerServer().usesAuthentication();
-            button(client.screen, "Share with Meerkat").onPress();
-            check(client.screen instanceof ShareScreen, "share screen is open");
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Share with Meerkat"));
+            check(McCompat.currentScreen(client) instanceof ShareScreen, "share screen is open");
             return true;
         });
         step("helper starts and returns an invitation", () -> {
-            check(client.screen instanceof ShareScreen, "share screen is still open");
-            invite = ((ShareScreen) client.screen).invite();
+            check(McCompat.currentScreen(client) instanceof ShareScreen, "share screen is still open");
+            invite = ((ShareScreen) McCompat.currentScreen(client)).invite();
             return invite != null;
         });
         step("world is published on the port the helper targets", () -> {
@@ -615,7 +602,7 @@ public final class SmokeTest {
             check(server.isPublished(), "world is published");
             int port = ((IntegratedServerAccessor) server).mclink$getLanPort();
             check(port > 0 && port == server.getPort(), "mixin accessor reads the published port (" + port + ")");
-            check(button(client.screen, "Copy Invitation").active, "Copy Invitation is enabled");
+            check(button(McCompat.currentScreen(client), "Copy Invitation").active, "Copy Invitation is enabled");
             checkAuthentication(client, true);
             HelperChildren.checkPackagedHost(McLinkClient.platform());
             return true;
@@ -641,11 +628,11 @@ public final class SmokeTest {
             // The system refuses to start a script whose interpreter does not exist.
             useFake("unlaunchable", "#!/nonexistent/interpreter\n");
             // The toast of the earlier failure would still be up in the picture of this one.
-            client.getToasts().clear();
+            SmokeCompat.clearToasts(client);
             toast[0] = Notices.lastToast();
             logged[0] = failures.count();
-            button(client.screen, "Share with Meerkat").onPress();
-            ShareScreen screen = (ShareScreen) client.screen;
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Share with Meerkat"));
+            ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             checkMessage(screen.status(), "mclink.error.start_failed", "Meerkat could not start its helper program. "
                     + "Check that antivirus or security software is not blocking it, then try again.");
             check(screen.invite() == null && !button(screen, "Copy Invitation").active, "there is no invitation to copy");
@@ -658,14 +645,14 @@ public final class SmokeTest {
         });
         screenshot(client, "share-start-failed");
         step("a helper that can be launched shares the world", () -> {
-            button(client.screen, "Stop Sharing").onPress();
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Stop Sharing"));
             useFake("host", "#!/bin/sh\necho '{\"type\":\"ready\",\"mode\":\"host\",\"invite\":\"mcl1_smoke\"}'\n"
                     + FakeHelpers.untilStopped());
-            button(client.screen, "Share with Meerkat").onPress();
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Share with Meerkat"));
             return true;
         });
         step("the helper dies and the world is shared again before the mod's next tick", () -> {
-            if (((ShareScreen) client.screen).invite() == null) return false;
+            if (((ShareScreen) McCompat.currentScreen(client)).invite() == null) return false;
             checkAuthentication(client, true);
             logged[0] = failures.count();
             killHelper();
@@ -676,12 +663,12 @@ public final class SmokeTest {
             return true;
         });
         step("the new session reads the real authentication setting, and the death is reported once", () -> {
-            if (((ShareScreen) client.screen).invite() == null || failures.count() == logged[0]) return false;
+            if (((ShareScreen) McCompat.currentScreen(client)).invite() == null || failures.count() == logged[0]) return false;
             check(failures.since(logged[0]).equals(List.of("unexpected_exit")), "the death is in the log once: " + failures.since(logged[0]));
             checkMessage(Notices.lastToast(), "mclink.error.unexpected_exit", "Meerkat stopped unexpectedly. Try again.");
             check(McLinkClient.state().isRunning() && helperPids().size() == 1, "the new session is running");
             checkAuthentication(client, true);
-            button(client.screen, "Stop Sharing").onPress();
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Stop Sharing"));
             // The setting the new session puts back is the one from before the first, not the one the first had set.
             checkAuthentication(client, false);
             check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "the helper has been stopped");
@@ -700,7 +687,7 @@ public final class SmokeTest {
         int[] logged = {0};
         Screen[] list = {null};
         step("a join whose helper is ready ends at once when it is replaced, cancelled, or its screen is gone", () -> {
-            list[0] = client.screen;
+            list[0] = McCompat.currentScreen(client);
             toast[0] = Notices.lastToast();
             logged[0] = failures.count();
             refusing = open(RefusingServer::new);
@@ -718,7 +705,7 @@ public final class SmokeTest {
         });
         step("a join whose helper has failed ends with that failure when it is then replaced or cancelled", () -> {
             useFake("join-unstarted", "#!/bin/sh\n" + FakeHelpers.error("invalid_invite") + FakeHelpers.untilStopped());
-            CompletableFuture<Void> unstarted = McLinkClient.state().join(client, client.screen, "mcl1_unstarted");
+            CompletableFuture<Void> unstarted = McLinkClient.state().join(client, McCompat.currentScreen(client), "mcl1_unstarted");
             await("the helper's failure to start is noticed", () -> !McLinkClient.state().isRunning());
             Path lose = fakes.file("lost.lose");
             CompletableFuture<Void> lost = joinUntilReady(client, "lost",
@@ -734,7 +721,7 @@ public final class SmokeTest {
         });
         pause(5);
         step("none of those joins connected, and none was reported behind the back of whoever started it", () -> {
-            check(client.screen == list[0] && refusing.connections() == 0, "Minecraft never connected through a join that had ended");
+            check(McCompat.currentScreen(client) == list[0] && refusing.connections() == 0, "Minecraft never connected through a join that had ended");
             check(Notices.lastToast() == toast[0] && failures.count() == logged[0],
                     "the outcome went to the join's own result and nowhere else");
             return true;
@@ -762,9 +749,9 @@ public final class SmokeTest {
         planRefusedLogin(client, "undialled", words, FakeHelpers.error("host_unreachable") + FakeHelpers.untilStopped(), refused,
                 () -> refusing.refuseWith("disconnect.genericReason", words));
         step("a helper that reports it never reached the host is believed over that reason", Duration.ofSeconds(30), () -> {
-            if (client.screen == refused[0]) return false;
-            check(client.screen instanceof DisconnectedScreen, "a disconnect screen is still open");
-            checkMessage(texts(client.screen).stream().filter(text -> shows(text, "mclink.error.host_unreachable")).findFirst().orElse(null),
+            if (McCompat.currentScreen(client) == refused[0]) return false;
+            check(McCompat.currentScreen(client) instanceof DisconnectedScreen, "a disconnect screen is still open");
+            checkMessage(texts(McCompat.currentScreen(client)).stream().filter(text -> shows(text, "mclink.error.host_unreachable")).findFirst().orElse(null),
                     "mclink.error.host_unreachable",
                     "Could not reach the host. Check that they are still sharing, or ask for a new invitation.");
             check(Notices.lastToast() == toast[0], "a failure shown on the disconnect screen is not repeated as a toast");
@@ -799,23 +786,23 @@ public final class SmokeTest {
                     + FakeHelpers.untilStopped());
             int skipped = failures.skippedLines();
             InviteSmoke.setClipboard(client, InviteSmoke.asPastedFromChat(InviteSmoke.SAMPLE));
-            button(client.screen, "Connect with Meerkat").onPress();
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Connect with Meerkat"));
             InviteSmoke.pasteAndConnect(client, InviteSmoke.SAMPLE);
-            checkMessage(((JoinRemoteScreen) client.screen).status(), "mclink.starting", "Starting secure tunnel\u2026");
+            checkMessage(((JoinRemoteScreen) McCompat.currentScreen(client)).status(), "mclink.starting", "Starting secure tunnel\u2026");
             check(helperPids().size() == 1, "the helper was started");
             if (ready) {
                 // As in joinUntilReady: the connection is now queued behind this step.
                 touch(cue);
                 await("the mod reads the helper's ready event", () -> failures.skippedLines() > skipped);
             }
-            click(client.screen, "Cancel");
-            check(client.screen == list[0], "Cancel returns to the server list");
+            click(McCompat.currentScreen(client), "Cancel");
+            check(McCompat.currentScreen(client) == list[0], "Cancel returns to the server list");
             check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "the helper has been stopped");
             return true;
         });
         pause(5);
         step("the cancelled join did not connect and was not reported (" + name + ")", () -> {
-            check(client.screen == list[0] && refusing.connections() == 0, "Minecraft never connected through the cancelled join");
+            check(McCompat.currentScreen(client) == list[0] && refusing.connections() == 0, "Minecraft never connected through the cancelled join");
             check(Notices.lastToast() == toast[0] && failures.count() == logged[0], "a cancelled join is not a failure");
             return true;
         });
@@ -835,14 +822,14 @@ public final class SmokeTest {
         step("an invitation is submitted to a host whose server refuses the login (" + name + ")", () -> {
             refuse.run();
             useFake("refused-" + name, "#!/bin/sh\n" + readyToJoin() + FakeHelpers.waitFor(cue) + ending);
-            button(client.screen, "Connect with Meerkat").onPress();
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Connect with Meerkat"));
             InviteSmoke.submit(client, InviteSmoke.SAMPLE);
             return true;
         });
         step("Minecraft shows the server's reason, and then the helper fails (" + name + ")", () -> {
-            if (!(client.screen instanceof DisconnectedScreen)) return false;
-            refused[0] = client.screen;
-            check(reads(client.screen, reason), "the server's reason is on the disconnect screen: " + texts(client.screen));
+            if (!(McCompat.currentScreen(client) instanceof DisconnectedScreen)) return false;
+            refused[0] = McCompat.currentScreen(client);
+            check(reads(McCompat.currentScreen(client), reason), "the server's reason is on the disconnect screen: " + texts(McCompat.currentScreen(client)));
             check(McLinkClient.state().isRunning(), "the helper is kept for a moment in case it explains the disconnect");
             touch(cue);
             return true;
@@ -859,9 +846,9 @@ public final class SmokeTest {
      */
     private boolean reasonKept(Minecraft client, Screen refused, String reason, Component[] toast, int[] logged, int connections) {
         // The mod has dealt with the exit once it has shown a toast or changed the screen.
-        if (McLinkClient.state().isRunning() || (Notices.lastToast() == toast[0] && client.screen == refused)) return false;
-        check(client.screen == refused, "Minecraft's disconnect screen is left as it was");
-        check(reads(client.screen, reason), "the server's reason is still shown: " + texts(client.screen));
+        if (McLinkClient.state().isRunning() || (Notices.lastToast() == toast[0] && McCompat.currentScreen(client) == refused)) return false;
+        check(McCompat.currentScreen(client) == refused, "Minecraft's disconnect screen is left as it was");
+        check(reads(McCompat.currentScreen(client), reason), "the server's reason is still shown: " + texts(McCompat.currentScreen(client)));
         checkMessage(Notices.lastToast(), "mclink.error.unexpected_exit", "Meerkat stopped unexpectedly. Try again.");
         toast[0] = Notices.lastToast();
         check(failures.since(logged[0]).equals(List.of("unexpected_exit")), "the exit is in the log once: " + failures.since(logged[0]));
@@ -872,8 +859,8 @@ public final class SmokeTest {
 
     private void backToServerList(Minecraft client, Screen[] list) {
         step("Back to Server List returns from the refusal", () -> {
-            button(client.screen, "Back to Server List").onPress();
-            check(client.screen == list[0], "the same server list is open again");
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Back to Server List"));
+            check(McCompat.currentScreen(client) == list[0], "the same server list is open again");
             return true;
         });
     }
@@ -919,7 +906,7 @@ public final class SmokeTest {
         useFake("join-" + name, "#!/bin/sh\n" + FakeHelpers.waitFor(cue) + readyToJoin()
                 + "echo 'the line after ready'\n" + afterReady);
         int skipped = failures.skippedLines();
-        CompletableFuture<Void> started = McLinkClient.state().join(client, client.screen, "mcl1_" + name);
+        CompletableFuture<Void> started = McLinkClient.state().join(client, McCompat.currentScreen(client), "mcl1_" + name);
         touch(cue);
         await("the mod reads the helper's ready event", () -> failures.skippedLines() > skipped);
         check(!started.isDone(), "Minecraft has not begun to connect");
@@ -1013,8 +1000,7 @@ public final class SmokeTest {
     void screenshot(Minecraft client, String name) {
         pause(2);
         step("screenshot " + name, () -> {
-            Screenshot.grab(client.gameDirectory, loader + "-" + role + "-" + name + ".png",
-                    client.getMainRenderTarget(), message -> {});
+            SmokeCompat.screenshot(client, loader + "-" + role + "-" + name + ".png");
             return true;
         });
     }
@@ -1028,13 +1014,18 @@ public final class SmokeTest {
                         .map(candidate -> ((Button) candidate).getMessage().getString()).toList()));
     }
 
+    private static boolean hasButton(Screen screen, String label) {
+        return screen != null && screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                .anyMatch(candidate -> candidate.getMessage().getString().equals(label));
+    }
+
     /** Dispatch through the screen so a hidden, covered or disabled button cannot pass. */
     static void click(Screen screen, String label) {
         Button target = button(screen, label);
         int x = target.getX() + target.getWidth() / 2;
         int y = target.getY() + target.getHeight() / 2;
-        check(target.visible && target.active && screen.mouseClicked(x, y, 0), "the button accepts a click");
-        screen.mouseReleased(x, y, 0);
+        check(McCompat.isVisible(target) && target.active && SmokeCompat.mouseClick(screen, x, y, 0), "the button accepts a click");
+        SmokeCompat.mouseRelease(screen, x, y, 0);
     }
 
     /** Whether {@code text} is the translation of {@code key}. */
@@ -1056,7 +1047,7 @@ public final class SmokeTest {
     }
 
     private static void checkToastIsQueued(Minecraft client) {
-        check(client.getToasts().getToast(SystemToast.class, Notices.FAILURE_TOAST) != null, "the failure toast is on screen or queued");
+        check(SmokeCompat.hasToast(client, McCompat.FAILURE_TOAST), "the failure toast is on screen or queued");
     }
 
     /** Kills the helper the way a crash would, without the mod asking it to stop. */
@@ -1074,11 +1065,11 @@ public final class SmokeTest {
 
     /** Closes the share screen and opens it again from the pause menu, as a player looking for the invitation would. */
     private static void reopenShareScreen(Minecraft client) {
-        check(client.screen instanceof ShareScreen, "share screen is open");
-        client.screen.onClose();
-        check(client.screen instanceof PauseScreen, "back on the pause screen");
-        button(client.screen, "Share with Meerkat").onPress();
-        check(client.screen instanceof ShareScreen, "share screen is open again");
+        check(McCompat.currentScreen(client) instanceof ShareScreen, "share screen is open");
+        McCompat.currentScreen(client).onClose();
+        check(McCompat.currentScreen(client) instanceof PauseScreen, "back on the pause screen");
+        McCompat.pressButton(button(McCompat.currentScreen(client), "Share with Meerkat"));
+        check(McCompat.currentScreen(client) instanceof ShareScreen, "share screen is open again");
     }
 
     static <T> T only(Screen screen, Class<T> type) {
@@ -1090,17 +1081,20 @@ public final class SmokeTest {
     /** Every button must be on screen with a label that fits, and no two may overlap, including the ones the mod moved. */
     static void checkLayout(Screen screen) {
         List<Button> buttons = screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
-                .filter(candidate -> candidate.visible).toList();
+                .filter(candidate -> McCompat.isVisible(candidate)).toList();
         for (Button a : buttons) {
-            check(a.getX() >= 0 && a.getY() >= 0 && a.getRight() <= screen.width && a.getBottom() <= screen.height,
+            check(a.getX() >= 0 && a.getY() >= 0 && McCompat.right(a) <= screen.width && McCompat.bottom(a) <= screen.height,
                     "\"" + a.getMessage().getString() + "\" is inside the screen");
             // Minecraft scrolls a label that leaves less than two pixels on each side.
-            check(Minecraft.getInstance().font.width(a.getMessage()) <= a.getWidth() - 4,
-                    "\"" + a.getMessage().getString() + "\" fits its button");
+            // Vanilla 26.4+ pause screens include 20x20 icon-only SpriteIconButtons whose message is narration text.
+            if (!(screen instanceof PauseScreen && a.getWidth() == 20 && a.getHeight() == 20)) {
+                check(Minecraft.getInstance().font.width(a.getMessage()) <= a.getWidth() - 4,
+                        "\"" + a.getMessage().getString() + "\" fits its button");
+            }
             for (Button b : buttons) {
                 if (a == b) continue;
-                boolean apart = a.getRight() <= b.getX() || b.getRight() <= a.getX()
-                        || a.getBottom() <= b.getY() || b.getBottom() <= a.getY();
+                boolean apart = McCompat.right(a) <= b.getX() || McCompat.right(b) <= a.getX()
+                        || McCompat.bottom(a) <= b.getY() || McCompat.bottom(b) <= a.getY();
                 check(apart, "\"" + a.getMessage().getString() + "\" does not overlap \"" + b.getMessage().getString() + "\"");
             }
         }
@@ -1165,8 +1159,7 @@ public final class SmokeTest {
         LOG.error("MCLINK SMOKE FAILED [{}/{}] at \"{}\"", loader, role, where, failure);
         try {
             write(role + "-" + loader + ".result", "FAILED at \"" + where + "\": " + failure + "\n");
-            Screenshot.grab(client.gameDirectory, loader + "-" + role + "-failure.png",
-                    client.getMainRenderTarget(), message -> {});
+            SmokeCompat.screenshot(client, loader + "-" + role + "-failure.png");
             if (McLinkClient.state() != null) McLinkClient.state().close();
         } catch (Throwable ignored) {
             // Reporting is best effort; the exit status below is what the build acts on.

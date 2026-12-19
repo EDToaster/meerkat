@@ -3,7 +3,7 @@
 # against a pinned checksum, and prints the path of the JAR. The JAR is kept in the user's
 # cache directory and is never part of the repository. Use it to run the smoke test with a
 # real voice mod:
-#   MCLINK_SMOKE_MODS=$(scripts/fetch-voice-mods.sh fabric) ./gradlew :fabric:runSmoke
+#   MCLINK_SMOKE_MODS=$(scripts/fetch-voice-mods.sh fabric) ./gradlew :versions:1.21.1:fabric:runSmoke
 set -euo pipefail
 
 VERSION=2.6.28

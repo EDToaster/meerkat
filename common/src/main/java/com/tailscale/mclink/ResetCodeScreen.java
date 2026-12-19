@@ -1,14 +1,16 @@
 package com.tailscale.mclink;
 
-import net.minecraft.client.gui.GuiGraphics;
+import com.tailscale.mclink.compat.McCanvas;
+import com.tailscale.mclink.compat.McScreen;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
 /** The destructive action is on the right, away from the link that opened this page. */
-public final class ResetCodeScreen extends Screen {
+public final class ResetCodeScreen extends McScreen {
     private static final int PAD = 16;
     private final Component disconnect = Component.translatable("mclink.reset_code.message");
     private final Component saved = Component.translatable("mclink.reset_code.saved");
@@ -42,14 +44,14 @@ public final class ResetCodeScreen extends Screen {
     }
 
     @Override
-    protected void setInitialFocus() {
+    protected GuiEventListener initialFocus() {
         // Vanilla's default keyboard traversal would advance past a button focused in init().
-        setInitialFocus(cancel);
+        return cancel;
     }
 
     @Override
     public void onClose() {
-        minecraft.setScreen(shareScreen);
+        openScreen(shareScreen);
     }
 
     @Override
@@ -58,8 +60,7 @@ public final class ResetCodeScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        super.renderBackground(graphics, mouseX, mouseY, delta);
+    protected void drawBackground(McCanvas graphics, int mouseX, int mouseY, float delta) {
         FieldGuide.panel(graphics, x - PAD, y - PAD, contentWidth + 2 * PAD, footerY + 21 - y + 2 * PAD);
         FieldGuide.heading(graphics, font, SharePage.worldName(minecraft), title, x, y, contentWidth - 23);
         warning(graphics, x + contentWidth - 17, y + 5);
@@ -74,7 +75,7 @@ public final class ResetCodeScreen extends Screen {
         return font.split(message, contentWidth - 15).size() * (font.lineHeight + 2) + 12;
     }
 
-    private int drawRow(GuiGraphics graphics, Component message, int top, int color) {
+    private int drawRow(McCanvas graphics, Component message, int top, int color) {
         graphics.fill(x + 2, top + 2, x + 6, top + 6, color);
         for (FormattedCharSequence line : font.split(message, contentWidth - 15)) {
             graphics.drawString(font, line, x + 15, top, color, false);
@@ -83,7 +84,7 @@ public final class ResetCodeScreen extends Screen {
         return top + 12;
     }
 
-    private static void warning(GuiGraphics graphics, int x, int y) {
+    private static void warning(McCanvas graphics, int x, int y) {
         for (int i = 0; i < 8; i++) {
             graphics.fill(x + 7 - i, y + 2 * i, x + 9 - i, y + 2 * i + 2, FieldGuide.RED);
             graphics.fill(x + 8 + i, y + 2 * i, x + 10 + i, y + 2 * i + 2, FieldGuide.RED);

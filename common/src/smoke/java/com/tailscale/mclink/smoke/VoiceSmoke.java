@@ -8,10 +8,10 @@ import com.tailscale.mclink.UdpForwarding;
 import com.tailscale.mclink.UdpSettings;
 import com.tailscale.mclink.UdpStatus;
 import com.tailscale.mclink.VoiceChatDetector;
+import com.tailscale.mclink.compat.McCompat;
 import com.tailscale.mclink.mixin.IntegratedServerAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -89,7 +89,7 @@ final class VoiceSmoke {
     void planLineAboveTheGuests(Minecraft client, Supplier<String> invite) {
         step.accept("share screen lists the extra UDP ports between Copy and the guests", () -> {
             if (!shareScreenIsSettled(client, uiExtraPorts())) return false;
-            ShareScreen screen = (ShareScreen) client.screen;
+            ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             int top = screen.udpLineY();
             GuestListWidget guests = SmokeTest.only(screen, GuestListWidget.class);
             Component line = McLinkClient.state().udp().shareStatus();
@@ -98,10 +98,10 @@ final class VoiceSmoke {
             check(InviteSmoke.containsWrapped(InviteSmoke.drawnText(client, top, bottom), line.getString()),
                     "the whole UDP line is drawn");
             Button copy = SmokeTest.button(screen, Component.translatable("mclink.copy").getString());
-            check(copy.getBottom() <= top, "the line starts below Copy");
+            check(McCompat.bottom(copy) <= top, "the line starts below Copy");
             check(bottom <= guests.getY(), "the line ends above the guest list");
             for (var child : screen.children()) {
-                if (child instanceof Button button && button.visible && button != copy) {
+                if (child instanceof Button button && McCompat.isVisible(button) && button != copy) {
                     check(bottom <= button.getY(), "the line ends above \"" + button.getMessage().getString() + "\"");
                 }
             }
@@ -159,7 +159,7 @@ final class VoiceSmoke {
     void planGuestSessionEnded(Minecraft client, BooleanSupplier noHelperIsLeft) {
         if (!installed()) return;
         step.accept("the voice chat toast and the guest's UDP listener went with the session", () -> {
-            if (client.getToasts().getToast(SystemToast.class, UdpForwarding.NOTICE_TOAST) != null) return false;
+            if (SmokeCompat.hasToast(client, UdpForwarding.NOTICE_TOAST)) return false;
             check(McLinkClient.state().udp().carriedPorts().isEmpty(), "the ended session carries no ports");
             if (!noHelperIsLeft.getAsBoolean()) return false;
             // Where the host's voice server is on this computer too, the port was never the helper's.
@@ -226,7 +226,7 @@ final class VoiceSmoke {
         if (!want.equals(shown) || !McLinkClient.state().udp().carriedPorts().contains(voice.port())) {
             return false;
         }
-        check(client.font.width(line) <= client.screen.width - 8, "the voice chat line fits the screen");
+        check(client.font.width(line) <= McCompat.currentScreen(client).width - 8, "the voice chat line fits the screen");
         longestLinesFit(client);
         LOG.info("Simple Voice Chat's voice server is on UDP port {} (LAN port {}); the helper carries {}",
                 voice.port(), lanPort, McLinkClient.state().udp().carriedPorts());
@@ -306,7 +306,7 @@ final class VoiceSmoke {
      * or in a run that expects a busy port, that it is not.
      */
     private boolean guestIsTold(Minecraft client) {
-        if (client.getToasts().getToast(SystemToast.class, UdpForwarding.NOTICE_TOAST) == null) {
+        if (!SmokeCompat.hasToast(client, UdpForwarding.NOTICE_TOAST)) {
             return false;
         }
         List<Integer> carried = McLinkClient.state().udp().carriedPorts();

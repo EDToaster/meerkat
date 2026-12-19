@@ -1,19 +1,24 @@
-plugins { id 'fabric-loom' }
+// Minecraft 1.21.1 is obfuscated: Loom remaps the JAR (remapJar ships) and generates the mixin
+// refmap. See gradle/loader.gradle for what the shared part does.
+plugins { id 'net.fabricmc.fabric-loom-remap' }
 
-ext.shippedJar = 'remapJar'
-ext.loaderMetadata = 'fabric.mod.json'
 apply from: rootProject.file('gradle/loader.gradle')
 
 dependencies {
-    minecraft "com.mojang:minecraft:${rootProject.minecraft_version}"
+    minecraft "com.mojang:minecraft:${vp.minecraft_version}"
     // Mojang's official names, matching what the common project compiles against.
     mappings loom.officialMojangMappings()
-    modImplementation "net.fabricmc:fabric-loader:${rootProject.fabric_loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${rootProject.fabric_api_version}"
+    modImplementation "net.fabricmc:fabric-loader:${vp.fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${vp.fabric_api_version}"
 }
 
 loom {
-    mixin { defaultRefmapName = 'mclink.refmap.json' }
+    // The mixin annotation processor writes the refmap that maps the mixins' targets to
+    // intermediary names; Loom 1.20 leaves it off unless asked.
+    mixin {
+        useLegacyMixinAp = true
+        defaultRefmapName = 'mclink.refmap.json'
+    }
     mods {
         meerkat { sourceSet sourceSets.main }
         'mclink-smoke' { sourceSet sourceSets.smoke }

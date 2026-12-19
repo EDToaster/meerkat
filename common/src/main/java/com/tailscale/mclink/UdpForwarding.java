@@ -1,9 +1,7 @@
 package com.tailscale.mclink;
 
-import com.tailscale.mclink.mixin.IntegratedServerAccessor;
+import com.tailscale.mclink.compat.McCompat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.toasts.SystemToast;
-import net.minecraft.client.gui.screens.ReceivingLevelScreen;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
 
@@ -25,7 +23,7 @@ import java.util.List;
 public final class UdpForwarding {
     private static final int POLL_TICKS = 20;
     /** Identifies the one toast a guest's session shows, so that it can be replaced and removed. */
-    public static final SystemToast.SystemToastId NOTICE_TOAST = new SystemToast.SystemToastId();
+    public static final McCompat.ToastKey NOTICE_TOAST = McCompat.newToastKey();
 
     private final LoaderPlatform platform;
     private final HelperSessions sessions;
@@ -39,7 +37,7 @@ public final class UdpForwarding {
     private String sent;
     private int ticks;
     /** The toast that is up for a guest, or null. */
-    private SystemToast toast;
+    private McCompat.UpdatableToast toast;
 
     public UdpForwarding(LoaderPlatform platform, HelperSessions sessions) {
         this.platform = platform;
@@ -124,7 +122,7 @@ public final class UdpForwarding {
         if (server == null) {
             return;
         }
-        int lanPort = ((IntegratedServerAccessor) server).mclink$getLanPort();
+        int lanPort = McCompat.lanPort(server);
         voice = VoiceChatDetector.detect(lanPort);
         List<Integer> ports = UdpStatus.wantedPorts(settings, voice);
         String command = UdpStatus.command(ports, UdpStatus.voicePort(settings, voice));
@@ -145,7 +143,7 @@ public final class UdpForwarding {
     }
 
     private void showNotices(Minecraft client) {
-        UdpNotices.Step step = notices.tick(client.level != null && !(client.screen instanceof ReceivingLevelScreen));
+        UdpNotices.Step step = notices.tick(client.level != null && !McCompat.isReceivingLevelScreen(McCompat.currentScreen(client)));
         if (step.action() == UdpNotices.Action.NONE) {
             return;
         }
@@ -154,14 +152,13 @@ public final class UdpForwarding {
         // out over the next half second, or, if the game had not got round to showing it
         // because the screen was full of other toasts, is dropped when its turn comes.
         if (toast != null) {
-            toast.forceHide();
+            toast.hide();
             toast = null;
         }
         if (step.action() == UdpNotices.Action.SHOW) {
             Component title = step.message().aboutVoice() ? Component.translatable("mclink.voice.toast_title")
                     : Component.translatable("mclink.udp.toast_title");
-            toast = SystemToast.multiline(client, NOTICE_TOAST, title, component(step.message()));
-            client.getToasts().addToast(toast);
+            toast = McCompat.showUpdatableToast(client, NOTICE_TOAST, title, component(step.message()));
         }
     }
 

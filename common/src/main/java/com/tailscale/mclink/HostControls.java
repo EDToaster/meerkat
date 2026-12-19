@@ -1,6 +1,7 @@
 package com.tailscale.mclink;
 
 import com.tailscale.mclink.HostSettings.Settings;
+import com.tailscale.mclink.compat.McCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.server.IntegratedServer;
 import org.slf4j.Logger;
@@ -35,8 +36,8 @@ public final class HostControls {
     private HostControls() {}
 
     public static HostSettings.World world(IntegratedServer server) {
-        return McLinkClient.hostSettings().world(WorldFolders.worldDirectory(server),
-                server.getWorldData().worldGenOptions().seed());
+        return McLinkClient.hostSettings().world(McCompat.worldDirectory(server),
+                McCompat.worldSeed(server));
     }
 
     /**

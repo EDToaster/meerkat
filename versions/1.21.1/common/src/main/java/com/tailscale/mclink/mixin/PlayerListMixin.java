@@ -21,7 +21,9 @@ public abstract class PlayerListMixin {
     @Inject(method = "canPlayerLogin", at = @At("HEAD"), cancellable = true)
     private void mclink$applyHostRules(SocketAddress address, GameProfile profile,
                                        CallbackInfoReturnable<Component> result) {
-        Component denial = HostAccess.loginDenial((PlayerList) (Object) this, profile);
+        PlayerList players = (PlayerList) (Object) this;
+        Component denial = HostAccess.loginDenial(players, profile.getName(),
+                players.getServer().isSingleplayerOwner(profile));
         if (denial != null) {
             result.setReturnValue(denial);
         }

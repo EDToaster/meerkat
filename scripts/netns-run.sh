@@ -3,7 +3,7 @@
 # environment, so that a host and a guest game can run on one machine without sharing
 # 127.0.0.1: the guest's helper can then bind the same loopback UDP port numbers that the
 # host's voice mod holds. For tests only.
-#   scripts/netns-run.sh ./gradlew --no-daemon :neoforge:runSmoke
+#   scripts/netns-run.sh ./gradlew --no-daemon :versions:1.21.1:neoforge:runSmoke
 #
 # Only the network is separate. The command still runs as the calling user with that user's
 # files, environment and working directory, as it would without this script, so run only

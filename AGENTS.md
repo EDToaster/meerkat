@@ -1,6 +1,6 @@
 # Working on Meerkat
 
-Meerkat is a Minecraft 1.21.1 mod (Fabric and NeoForge) that shares a single-player world
+Meerkat is a Minecraft mod (Fabric and NeoForge; Minecraft 1.21.1, with each version under `versions/`) that shares a single-player world
 over [Tailcat](https://github.com/tailscale/tailcat). The Java mod owns the UI and the
 process lifecycle. A bundled Go helper owns all networking. `README.md` has the user-facing
 detail; this file is the short version for people and agents changing the code.
@@ -11,12 +11,15 @@ detail; this file is the short version for people and agents changing the code.
 | --- | --- |
 | `core/src/main/java` | Mod logic that needs no game: the helper process and its protocol, invitations, saved worlds, connection and UDP state, the mod preflight. Plain Java 17 with Gson, SLF4J and JNA only; never imports `net.minecraft`, `com.mojang` or Mixin. Same package as `common`. |
 | `core/src/test/java` | JUnit tests of `core`, the packaged-helper, language-file and error-code checks among them. They run without Minecraft on the class path. |
-| `common/src/main/java` | Mod logic that uses the game: screens, widgets, mixins, host settings. Compiles against vanilla Minecraft only, with Mojang's official names. |
+| `common/src/main/java` | Mod logic that uses the game: screens, widgets, host settings. Shared by every Minecraft version: it reaches APIs that change between versions only through `com.tailscale.mclink.compat` (see below). Java 17, Mojang's official names, vanilla Minecraft only. |
 | `common/src/main/resources/assets/mclink/lang/en_us.json` | Every player-visible string. The `core` tests read these resources too. |
 | `common/src/test/java` | JUnit tests of code that needs Minecraft's classes. They need no running game. |
-| `common/src/smoke/java` | `SmokeTest`, the in-game driver used by `runSmoke`, and step files such as `PermanentCodeSmoke`. Never shipped. |
-| `fabric`, `neoforge` | Entrypoints and loader metadata only. |
-| `gradle/loader.gradle` | Build logic shared by both loaders: compiling `core` and `common` into one JAR, `verifyJar`, `installSmokeMod`, `runSmoke`. |
+| `common/src/smoke/java` | `SmokeTest`, the in-game driver used by `runSmoke`, and step files such as `PermanentCodeSmoke`. Never shipped. Version-sensitive helpers are in each version's `SmokeCompat`. |
+| `versions/<ver>/version.properties` | Everything that depends on one Minecraft version: game, Java and loader versions, `loaders`, metadata ranges, `max_class_major`, `fabric_obfuscated`, `mixin_compat_level`. |
+| `versions/<ver>/common` | `:versions:<ver>:common`: compiles the shared `common/` sources against that game, plus that version's adapters: `src/main/java/com/tailscale/mclink/{compat,mixin}`, `src/main/resources/mclink.mixins.json` and `src/smoke/java/.../smoke/SmokeCompat.java`. |
+| `versions/<ver>/<loader>` | `:versions:<ver>:fabric` (or `neoforge`, `forge`): entrypoints and loader metadata only. |
+| `gradle/version-common.gradle` | Build logic of every `versions/<ver>/common` project. |
+| `gradle/loader.gradle` | Build logic shared by every loader project: compiling `core`, `common` and the version's adapters into one JAR, `verifyJar` (and the JAR's `.manifest.json`), `installSmokeMod`, `runSmoke`. |
 | `helper/` | The Go helper (`cmd/mclink-helper`, `internal/...`). |
 | `scripts/` | `build-natives.sh` and the `tsgo.sh` toolchain wrapper; `fetch-voice-mods.sh` and `netns-run.sh` for voice chat tests, and `netns-run-test.sh`, which tests the latter. |
 
@@ -27,8 +30,26 @@ scripts/build-natives.sh        # full build on macOS with Zig 0.14.1; see READM
 scripts/tsgo.sh test ./...      # Go tests, with the pinned Tailscale Go toolchain
 scripts/tsgo.sh test -tags=ts_omit_ssh,meerkat_shared ./cmd/mclink-helper  # cgo entry point
 scripts/tsgo.sh vet ./...
-./gradlew build                 # unit tests and verifyJar for both loaders
+./gradlew build                 # unit tests and verifyJar for every version and loader
+./gradlew -PmcVersion=1.21.1 build   # one Minecraft version (a comma-separated list works too)
+./gradlew -PmcVersion=none :core:test  # the game-independent tests only, without any game
 ```
+
+Gradle runs on JDK 25. Each Minecraft version compiles and runs with the Java in its
+`version.properties` through a Gradle toolchain, so that JDK has to be installed too (Gradle
+finds those in the usual places and in `JAVA_HOME_<n>_X64`).
+
+### Several Minecraft versions
+
+There are no preprocessors: one copy of `common/` serves every version. Code there must not
+import a game API that changed between the supported versions (`GuiGraphics`,
+`ResourceLocation`, toasts, `DynamicTexture`, `Screenshot`, `ConnectScreen` and friends,
+`InputConstants`, `GameProfile`, ...) nor use Java newer than 17. It goes through the
+adapters in `com.tailscale.mclink.compat` instead: `McScreen`, `McButton`, `McEditBox` and
+`McWidget` to subclass, `McCanvas` to draw, `McTextureId`, `McKeys` and the static helpers in
+`McCompat`. Each `versions/<ver>/common` implements those classes, the mixins and the smoke
+test's `SmokeCompat` for its game, with the same public signatures. Adding a version is a new
+`versions/<ver>/` directory; nothing in `common/` changes.
 
 For a single-platform client or smoke run, use `scripts/build-natives.sh local`.
 The helpers under `common/src/main/resources/assets/mclink/native/` are build outputs. They
@@ -44,7 +65,10 @@ environment variable; the smoke test sets it to change helpers while the game ru
 ### In-game tests
 
 `runSmoke` starts a real client with the built JAR in its `mods` folder. `MCLINK_SMOKE`
-selects the role and each role has its own game directory, `<loader>/run-smoke-<role>/`:
+selects the role and each role has its own game directory,
+`versions/<ver>/<loader>/run-smoke-<role>/`. `uihost` is the quick check of a version: it
+boots the game, creates a world, shares it and goes through the host's session screens and
+toasts in about a minute. The roles:
 
 | Role | What it does |
 | --- | --- |
@@ -60,12 +84,12 @@ selects the role and each role has its own game directory, `<loader>/run-smoke-<
 
 ```sh
 # One client, no display:
-LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon :fabric:runSmoke
+LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon :versions:1.21.1:fabric:runSmoke
 
 # Two clients, across loaders. MCLINK_DEV_OFFLINE_AUTH=1 lets two offline accounts meet.
 export MCLINK_SMOKE_DIR=/tmp/mclink-smoke MCLINK_DEV_OFFLINE_AUTH=1 LIBGL_ALWAYS_SOFTWARE=1
-MCLINK_SMOKE=host xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon :fabric:runSmoke &
-MCLINK_SMOKE=join xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon :neoforge:runSmoke
+MCLINK_SMOKE=host xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon :versions:1.21.1:fabric:runSmoke &
+MCLINK_SMOKE=join xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon :versions:1.21.1:neoforge:runSmoke
 ```
 
 `$MCLINK_SMOKE_DIR` can be used again without being emptied, and the two clients can start
@@ -123,11 +147,11 @@ is run by hand and not in CI.
 ```sh
 export MCLINK_SMOKE_DIR=/tmp/mclink-smoke MCLINK_DEV_OFFLINE_AUTH=1 LIBGL_ALWAYS_SOFTWARE=1
 MCLINK_SMOKE=host MCLINK_SMOKE_MODS=$(scripts/fetch-voice-mods.sh fabric) \
-  xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon :fabric:runSmoke &
+  xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon :versions:1.21.1:fabric:runSmoke &
 cd ../meerkat-guest   # a second checkout of the same commit; cp -a ~/.gradle ~/.gradle-netns once
 MCLINK_SMOKE=join MCLINK_SMOKE_MODS=$(scripts/fetch-voice-mods.sh neoforge) \
   GRADLE_USER_HOME=$HOME/.gradle-netns scripts/netns-run.sh \
-  xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon :neoforge:runSmoke
+  xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon :versions:1.21.1:neoforge:runSmoke
 ```
 
 Without a namespace the guest's helper finds the port in use. A `join` run with

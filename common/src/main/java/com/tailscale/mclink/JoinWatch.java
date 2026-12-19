@@ -1,8 +1,8 @@
 package com.tailscale.mclink;
 
+import com.tailscale.mclink.compat.McCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -110,7 +110,7 @@ final class JoinWatch {
         if (client.level != null) {
             enteredWorld = true;
         }
-        boolean disconnected = client.level == null && client.screen instanceof DisconnectedScreen;
+        boolean disconnected = client.level == null && McCompat.isDisconnectedScreen(McCompat.currentScreen(client));
         if (failure != null) {
             return showFailure(client, disconnected);
         }
@@ -125,8 +125,8 @@ final class JoinWatch {
             return ++disconnectedTicks >= DISCONNECT_GRACE_TICKS;
         }
         // The player has left the screens of this join without Minecraft entering a world.
-        return !(client.screen instanceof JoinRemoteScreen || client.screen instanceof SavedWorldsScreen
-                || (connecting != null && client.screen == connecting));
+        return !(McCompat.currentScreen(client) instanceof JoinRemoteScreen || McCompat.currentScreen(client) instanceof SavedWorldsScreen
+                || (connecting != null && McCompat.currentScreen(client) == connecting));
     }
 
     /** Shows a failure on Minecraft's disconnect screen if it belongs there, and says whether the wait for that screen is over. */
@@ -135,18 +135,18 @@ final class JoinWatch {
             // The helper failed before Minecraft began connecting, so the join screen shows why.
             return true;
         }
-        if (!enteredWorld && disconnected && explains(client.screen)) {
+        if (!enteredWorld && disconnected && explains(McCompat.currentScreen(client))) {
             Component message = Notices.failure(failure);
-            client.setScreen(new DisconnectedScreen(parent, CommonComponents.CONNECT_FAILED, message));
+            McCompat.setScreen(client, McCompat.newDisconnectedScreen(parent, CommonComponents.CONNECT_FAILED, message));
             failure = null;
             return true;
         }
         if (enteredWorld) {
             // The failure becomes a toast, which Minecraft would wipe on its way out of the world.
-            return leftWorld.tick(client.level != null, client.screen != null);
+            return leftWorld.tick(client.level != null, McCompat.currentScreen(client) != null);
         }
         // Minecraft is about to notice that the connection is gone and show its disconnect screen.
-        return connecting == null || client.screen != connecting || ++failureTicks >= FAILURE_WAIT_TICKS;
+        return connecting == null || McCompat.currentScreen(client) != connecting || ++failureTicks >= FAILURE_WAIT_TICKS;
     }
 
     /**

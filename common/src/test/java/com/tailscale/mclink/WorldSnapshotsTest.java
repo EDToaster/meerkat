@@ -1,6 +1,7 @@
 package com.tailscale.mclink;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.tailscale.mclink.compat.McCompat;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -35,9 +36,28 @@ class WorldSnapshotsTest {
 
     private static byte[] png(int color) throws IOException {
         try (NativeImage image = new NativeImage(WorldSnapshots.WIDTH, WorldSnapshots.HEIGHT, false)) {
-            image.fillRect(0, 0, image.getWidth(), image.getHeight(), color);
-            return image.asByteArray();
+            fill(image, 0, 0, image.getWidth(), image.getHeight(), color);
+            return McCompat.encodePng(image);
         }
+    }
+
+    /** Colours are 0xAABBGGRR, as {@link McCompat#setPixelAbgr} takes them. */
+    private static void fill(NativeImage image, int x, int y, int width, int height, int abgr) {
+        for (int row = y; row < y + height; row++) {
+            for (int column = x; column < x + width; column++) {
+                McCompat.setPixelAbgr(image, column, row, abgr);
+            }
+        }
+    }
+
+    private static int[] pixels(NativeImage image) {
+        int[] pixels = new int[image.getWidth() * image.getHeight()];
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                pixels[y * image.getWidth() + x] = McCompat.pixelAbgr(image, x, y);
+            }
+        }
+        return pixels;
     }
 
     @Test void idUsesStableEntryIdAcrossRenamesVisitsAndCodeUpdates() throws IOException {
@@ -119,14 +139,14 @@ class WorldSnapshotsTest {
             Random noise = new Random(42);
             for (int y = 0; y < source.getHeight(); y++) {
                 for (int x = 0; x < source.getWidth(); x++) {
-                    source.setPixelRGBA(x, y, noise.nextInt() | 0xff000000);
+                    McCompat.setPixelAbgr(source, x, y, noise.nextInt() | 0xff000000);
                 }
             }
-            byte[] png = source.asByteArray();
+            byte[] png = McCompat.encodePng(source);
             assertTrue(png.length > 70 << 10);
             photos.savePng(ID, png);
             try (NativeImage decoded = PostcardTextures.decode(photos.read(ID).orElseThrow())) {
-                assertArrayEquals(source.getPixelsRGBA(), decoded.getPixelsRGBA());
+                assertArrayEquals(pixels(source), pixels(decoded));
             }
         }
     }
@@ -135,7 +155,7 @@ class WorldSnapshotsTest {
         byte[] truncated = Arrays.copyOf(png(0xff345678), 33);
         assertThrows(IOException.class, () -> PostcardTextures.decode(truncated));
         try (NativeImage other = new NativeImage(24, 24, true)) {
-            byte[] png = other.asByteArray();
+            byte[] png = McCompat.encodePng(other);
             assertThrows(IOException.class, () -> PostcardTextures.decode(png));
         }
     }
@@ -175,20 +195,20 @@ class WorldSnapshotsTest {
 
     @Test void resizeDropsTheSidesAndFiltersTheCenterWithoutChangingTheSource() {
         try (NativeImage source = new NativeImage(8, 4, false)) {
-            source.fillRect(0, 0, 8, 4, 0xff0000ff);
+            fill(source, 0, 0, 8, 4, 0xff0000ff);
             for (int x = 2; x < 6; x++) {
-                source.fillRect(x, 0, 1, 4, x % 2 == 0 ? 0xff000000 : 0xff00ff00);
+                fill(source, x, 0, 1, 4, x % 2 == 0 ? 0xff000000 : 0xff00ff00);
             }
             try (NativeImage result = SnapshotImages.cropAndResize(source, 2, 2)) {
                 assertEquals(2, result.getWidth());
                 assertEquals(2, result.getHeight());
-                for (int pixel : result.getPixelsRGBA()) {
+                for (int pixel : pixels(result)) {
                     assertEquals(0xff000000, pixel & 0xffff00ff, "the red margins were cropped away");
                     int green = (pixel >>> 8) & 255;
                     assertTrue(green > 60 && green < 195, "adjacent stripes were averaged");
                 }
             }
-            assertEquals(0xff0000ff, source.getPixelRGBA(0, 0));
+            assertEquals(0xff0000ff, McCompat.pixelAbgr(source, 0, 0));
         }
     }
 }

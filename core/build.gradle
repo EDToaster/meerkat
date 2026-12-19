@@ -47,7 +47,7 @@ test {
             .withPropertyName('helperSources').withPathSensitivity(PathSensitivity.RELATIVE)
     // LangFileTest reads every Java source of the mod.
     inputs.files(fileTree(rootProject.projectDir) {
-        include 'core/src/main/java/**/*.java', 'common/src/main/java/**/*.java', 'versions/*/src/main/java/**/*.java'
+        include 'core/src/main/java/**/*.java', 'common/src/main/java/**/*.java', 'versions/*/*/src/main/java/**/*.java'
     }).withPropertyName('modSources').withPathSensitivity(PathSensitivity.RELATIVE)
     // The Go and the Java invitation decoders are checked against the same file.
     def inviteVectors = rootProject.file('helper/internal/invite/testdata/vectors.json')

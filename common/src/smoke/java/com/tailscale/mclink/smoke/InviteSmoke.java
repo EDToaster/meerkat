@@ -4,18 +4,15 @@ import com.tailscale.mclink.InviteCode;
 import com.tailscale.mclink.InviteFeedback;
 import com.tailscale.mclink.JoinRemoteScreen;
 import com.tailscale.mclink.ShareScreen;
+import com.tailscale.mclink.compat.McCompat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
-import net.minecraft.client.gui.narration.ScreenNarrationCollector;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.FormattedCharSequence;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -66,7 +63,7 @@ final class InviteSmoke {
         field(screen).setValue(code);
         Button connect = button(screen, I18n.get("mclink.connect"));
         check(connect.active, "Connect is enabled for the " + code.length() + " characters in the field");
-        connect.onPress();
+        McCompat.pressButton(connect);
     }
 
     /**
@@ -77,7 +74,7 @@ final class InviteSmoke {
         JoinRemoteScreen screen = joinScreen(client);
         String refusal = screen.status().getString();
         check(!refusal.isBlank(), "the screen reports the refusal");
-        screen.resize(client, screen.width, screen.height);
+        SmokeCompat.resize(client, screen, screen.width, screen.height);
         check(field(screen).getValue().equals(code), "the field holds the same " + code.length() + " characters after a resize");
         check(screen.status().getString().equals(refusal), "the refusal is still shown after a resize");
         check(screen.feedback().message().getString().isEmpty(), "the line under the field is still empty after a resize");
@@ -143,7 +140,7 @@ final class InviteSmoke {
                 oversized());
         for (String clipboard : clipboards) {
             setClipboard(client, clipboard);
-            button(screen, I18n.get(PASTE)).onPress();
+            McCompat.pressButton(button(screen, I18n.get(PASTE)));
             InviteCode.Check expected = InviteCode.check(clipboard);
             check(!expected.valid(), "the test clipboard text is not an invitation");
             String reason = I18n.get(expected.problem().translationKey(), expected.arguments().toArray());
@@ -198,12 +195,12 @@ final class InviteSmoke {
      */
     static boolean refusesAnOversizedClipboard(Minecraft client) {
         setClipboard(client, oversized());
-        button(client.screen, I18n.get("mclink.join")).onPress();
+        McCompat.pressButton(button(McCompat.currentScreen(client), I18n.get("mclink.join")));
         JoinRemoteScreen screen = joinScreen(client);
         check(field(screen).getValue().isEmpty(), "the field is not filled from an oversized clipboard");
         expectFeedback(screen, I18n.get(InviteCode.Problem.EMPTY.translationKey()));
         Button paste = button(screen, I18n.get(PASTE));
-        paste.onPress();
+        McCompat.pressButton(paste);
         InviteCode.Check expected = InviteCode.check(oversized());
         check(expected.problem() == InviteCode.Problem.TOO_LONG, "the oversized clipboard is judged too long, not " + expected.problem());
         expectFeedback(screen, I18n.get("mclink.paste.invalid", I18n.get(expected.problem().translationKey(), expected.arguments().toArray())));
@@ -211,7 +208,7 @@ final class InviteSmoke {
                 "nothing was put into the field and nothing started");
         check(!button(screen, I18n.get("mclink.connect")).active, "Connect stays disabled");
         click(screen, I18n.get("mclink.join.back"));
-        check(client.screen instanceof JoinMultiplayerScreen, "back on the server list");
+        check(McCompat.currentScreen(client) instanceof JoinMultiplayerScreen, "back on the server list");
         return true;
     }
 
@@ -221,7 +218,7 @@ final class InviteSmoke {
         // Empty the prefilled field so that only the clipboard can supply the code.
         field(screen).setValue("");
         Button paste = button(screen, I18n.get(PASTE));
-        paste.onPress();
+        McCompat.pressButton(paste);
         check(field(screen).getValue().equals(code), "Paste and Connect put the clipboard's invitation into the field");
         check(!paste.active && !button(screen, I18n.get("mclink.connect")).active && !field(screen).canConsumeInput(),
                 "the screen is busy connecting");
@@ -233,8 +230,8 @@ final class InviteSmoke {
      * secret is: a screenshot or a stream of this screen must not be enough to join.
      */
     static boolean sharesOnlyThePreview(Minecraft client, String invite) {
-        check(client.screen instanceof ShareScreen, "the share screen is open");
-        String preview = ((ShareScreen) client.screen).preview();
+        check(McCompat.currentScreen(client) instanceof ShareScreen, "the share screen is open");
+        String preview = ((ShareScreen) McCompat.currentScreen(client)).preview();
         // A failure here must not put the code into the log, so the messages give lengths only.
         check(preview.equals(InviteCode.preview(invite)) && preview.length() < 16,
                 "the screen shows a short preview, not " + preview.length() + " characters");
@@ -270,11 +267,9 @@ final class InviteSmoke {
      */
     static String narration(Minecraft client) {
         StringBuilder spoken = new StringBuilder();
-        for (GuiEventListener child : client.screen.children()) {
+        for (GuiEventListener child : McCompat.currentScreen(client).children()) {
             if (child instanceof NarratableEntry entry) {
-                ScreenNarrationCollector collector = new ScreenNarrationCollector();
-                collector.update(entry::updateNarration);
-                spoken.append(collector.collectNarrationText(true)).append('\n');
+                spoken.append(SmokeCompat.narration(entry)).append('\n');
             }
         }
         return spoken.toString();
@@ -287,8 +282,8 @@ final class InviteSmoke {
 
     /** Check actual drawn lines, not the wrapping or coordinates we expect the screen to use. */
     static void checkJoinStatus(Minecraft client, Component status) {
-        int top = field(joinScreen(client)).getBottom();
-        int bottom = button(client.screen, I18n.get("mclink.connect")).getY();
+        int top = McCompat.bottom(field(joinScreen(client)));
+        int bottom = button(McCompat.currentScreen(client), I18n.get("mclink.connect")).getY();
         check(containsWrapped(drawnText(client, top, bottom), status.getString()),
                 "the whole status fits between the invitation and the Connect button");
     }
@@ -300,39 +295,25 @@ final class InviteSmoke {
     /** Only count lines that fit entirely between the two edges. */
     static String drawnText(Minecraft client, int top, int bottom) {
         StringBuilder drawn = new StringBuilder();
-        GuiGraphics recorder = new GuiGraphics(client, client.renderBuffers().bufferSource()) {
+        SmokeCompat.recordScreen(client, McCompat.currentScreen(client), new SmokeCompat.DrawRecorder() {
             @Override
-            public int drawString(Font font, String text, int x, int y, int colour, boolean shadow) {
-                if (text != null && y >= top && y + font.lineHeight <= bottom) {
+            public void text(String text, int x, int y, int width, int height) {
+                if (y >= top && y + height <= bottom) {
                     drawn.append(text).append('\n');
                 }
-                return x;
             }
-
-            @Override
-            public int drawString(Font font, FormattedCharSequence text, int x, int y, int colour, boolean shadow) {
-                if (y < top || y + font.lineHeight > bottom) return x;
-                text.accept((index, style, codePoint) -> {
-                    drawn.appendCodePoint(codePoint);
-                    return true;
-                });
-                drawn.append('\n');
-                return x;
-            }
-        };
-        client.screen.render(recorder, 0, 0, 0);
-        recorder.flush();
+        });
         return drawn.toString();
     }
 
     /** Copy Invitation puts the code on the clipboard and the button says so. */
     static boolean copyIsConfirmed(Minecraft client, String invite) {
         setClipboard(client, NOT_AN_INVITATION);
-        Button copy = button(client.screen, I18n.get("mclink.copy"));
-        click(client.screen, I18n.get("mclink.copy"));
+        Button copy = button(McCompat.currentScreen(client), I18n.get("mclink.copy"));
+        click(McCompat.currentScreen(client), I18n.get("mclink.copy"));
         check(invite.equals(client.keyboardHandler.getClipboard()), "the clipboard holds the invitation");
         check(copy.getMessage().getString().equals(I18n.get("mclink.copied")), "the button confirms the copy");
-        check(!I18n.get("mclink.copied").equals(I18n.get("mclink.copy")) && I18n.exists("mclink.copied_hint"),
+        check(!I18n.get("mclink.copied").equals(I18n.get("mclink.copy")) && SmokeCompat.hasTranslation("mclink.copied_hint"),
                 "the confirmation has its own text");
         String drawn = drawnText(client);
         check(drawn.contains(I18n.get("mclink.copied")), "the screen shows the copy confirmation");
@@ -343,13 +324,13 @@ final class InviteSmoke {
 
     /** The confirmation is temporary: the button offers to copy again a few seconds later. */
     static boolean copyConfirmationEnds(Minecraft client) {
-        return client.screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+        return McCompat.currentScreen(client).children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                 .anyMatch(candidate -> candidate.getMessage().getString().equals(I18n.get("mclink.copy")));
     }
 
     private static JoinRemoteScreen joinScreen(Minecraft client) {
-        check(client.screen instanceof JoinRemoteScreen, "the join screen is open");
-        return (JoinRemoteScreen) client.screen;
+        check(McCompat.currentScreen(client) instanceof JoinRemoteScreen, "the join screen is open");
+        return (JoinRemoteScreen) McCompat.currentScreen(client);
     }
 
     private static EditBox field(JoinRemoteScreen screen) {

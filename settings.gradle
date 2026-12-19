@@ -4,10 +4,62 @@ pluginManagement {
         mavenCentral()
         maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
         maven { name = 'NeoForged'; url = 'https://maven.neoforged.net/releases' }
+        maven { name = 'Forge'; url = 'https://maven.minecraftforge.net/' }
     }
 }
 rootProject.name = 'meerkat'
+
+// The game-independent code builds on its own, for every Minecraft version at once.
 include 'core'
-include 'common'
-include 'fabric'
-include 'neoforge'
+
+// Each directory versions/<ver>/ that holds a version.properties is one Minecraft version: a
+// :versions:<ver>:common project compiling the shared common/ sources against that game, and
+// one project per entry in its `loaders` list (fabric, neoforge, forge) that ships a JAR.
+//
+//   -PmcVersion=none            only :core
+//   -PmcVersion=all (default)   every version under versions/
+//   -PmcVersion=1.21.1[,26.4.1] just those versions
+def versionsDir = file('versions')
+def available = (versionsDir.listFiles() ?: [] as File[])
+        .findAll { new File(it, 'version.properties').isFile() }
+        .collect { it.name }
+// Natural order: 1.20.1 < 1.21.1 < 1.21.11 < 26.4.1.
+def naturalKey = { String name -> name.split(/(?<=\d)(?=\D)|(?<=\D)(?=\d)/) }
+def compareNatural = { String a, String b ->
+    def x = naturalKey(a), y = naturalKey(b)
+    for (int i = 0; i < Math.min(x.length, y.length); i++) {
+        def p = x[i], q = y[i]
+        int c = (p.isNumber() && q.isNumber()) ? (p as BigInteger) <=> (q as BigInteger) : p <=> q
+        if (c != 0) return c
+    }
+    return x.length <=> y.length
+}
+available = available.sort(false) { a, b -> compareNatural(a, b) }
+
+def requested = providers.gradleProperty('mcVersion').getOrElse('all').trim()
+List<String> selected
+if (requested == 'none') {
+    selected = []
+} else if (requested == 'all' || requested.isEmpty()) {
+    selected = available
+} else {
+    selected = requested.split(',').collect { it.trim() }.findAll { !it.isEmpty() }
+    def missing = selected - available
+    if (missing) {
+        throw new GradleException("-PmcVersion: no versions/<ver>/version.properties for ${missing.join(', ')}; available: ${available.join(', ')}")
+    }
+}
+gradle.ext.mcVersions = selected
+
+selected.each { ver ->
+    def props = new Properties()
+    new File(versionsDir, "${ver}/version.properties").withInputStream { props.load(it) }
+    def loaders = (props.getProperty('loaders') ?: '').split(',').collect { it.trim() }.findAll { !it.isEmpty() }
+    if (loaders.isEmpty()) throw new GradleException("versions/${ver}/version.properties lists no loaders")
+    (['common'] + loaders).each { sub ->
+        def dir = new File(versionsDir, "${ver}/${sub}")
+        if (!new File(dir, 'build.gradle').isFile()) throw new GradleException("missing ${dir}/build.gradle")
+        include ":versions:${ver}:${sub}"
+        project(":versions:${ver}:${sub}").projectDir = dir
+    }
+}
