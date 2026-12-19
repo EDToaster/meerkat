@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "mclink-smoke",
+  "version": "0.0.0",
+  "name": "Meerkat smoke test",
+  "environment": "client",
+  "entrypoints": { "client": ["com.tailscale.mclink.smoke.fabric.SmokeFabric"] },
+  "depends": { "meerkat": "*", "fabric-api": "*" }
+}
