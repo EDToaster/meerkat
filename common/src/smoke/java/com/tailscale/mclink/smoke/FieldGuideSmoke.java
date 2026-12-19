@@ -94,8 +94,9 @@ final class FieldGuideSmoke {
         });
         test.step("the refusal names the recent world and leaves the draft usable", () -> {
             check(client.screen instanceof JoinRemoteScreen, "still on Connect");
-            if (McLinkClient.state().joinedInvite() != null) return false;
             JoinRemoteScreen screen = (JoinRemoteScreen) client.screen;
+            if (McLinkClient.state().joinedInvite() != null
+                    || screen.status().getString().equals(I18n.get("mclink.saved.joining", WORLDS.get(1)))) return false;
             check(screen.status().getString().equals(I18n.get("mclink.saved.invalid_invite", WORLDS.get(1))), "the refusal names the world");
             InviteSmoke.checkJoinStatus(client, screen.status());
             check(only(screen, EditBox.class).getValue().equals(InviteSmoke.SAMPLE)

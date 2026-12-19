@@ -160,213 +160,42 @@ public final class SmokeTest {
         });
         switch (role) {
             case "ui" -> {
-                step("clipboard holds something other than an invitation", () -> {
-                    InviteSmoke.setClipboard(client, InviteSmoke.NOT_AN_INVITATION);
-                    return true;
-                });
-                planMultiplayerButton(client);
-                step("join screen starts empty", () -> InviteSmoke.startsEmpty(client));
-                screenshot(client, "join-empty");
-                step("Paste and Connect explains a clipboard without an invitation", () -> InviteSmoke.pasteIsRejected(client));
-                screenshot(client, "join-paste-rejected");
-                step("invitation field reports an incomplete code", () -> InviteSmoke.reportsAnIncompleteCode(client));
-                screenshot(client, "join-incomplete");
-                step("invitation field reports a mistyped code", () -> InviteSmoke.reportsAMistypedCode(client));
-                screenshot(client, "join-mistyped");
-                step("invitation field accepts a valid code", () -> InviteSmoke.acceptsAValidCode(client));
-                screenshot(client, "join-valid");
-                step("an invitation that only the helper can refuse is submitted", () -> {
-                    InviteSmoke.submit(client, InviteSmoke.REFUSED_BY_HELPER);
-                    return true;
-                });
-                step("the join screen explains the refusal in plain words", () -> {
-                    JoinRemoteScreen screen = (JoinRemoteScreen) client.screen;
-                    if (shows(screen.status(), "mclink.starting")) return false;
-                    checkMessage(screen.status(), "mclink.error.invalid_invite",
-                            "This invitation is not valid. Ask the host for a new one.");
-                    check(button(screen, "Connect").active && button(screen, "Paste and Connect").active, "Connect can be pressed again");
-                    check(only(screen, EditBox.class).getValue().equals(InviteSmoke.REFUSED_BY_HELPER), "the invitation is still in the field");
-                    check(screen.feedback().message().getString().isEmpty(), "the line under the field no longer calls the invitation right");
-                    return true;
-                });
-                screenshot(client, "join-error");
-                step("a resize keeps the refusal on the join screen", () -> InviteSmoke.refusalSurvivesAResize(client, InviteSmoke.REFUSED_BY_HELPER));
-                step("another invitation in the field ends the refusal", () -> InviteSmoke.newCodeEndsTheRefusal(client, InviteSmoke.SAMPLE));
-                step("Back returns to the server list", () -> {
-                    check(Notices.lastToast() == null, "a failure shown on the join screen is not repeated as a toast");
-                    click(client.screen, Component.translatable("mclink.join.back").getString());
-                    check(client.screen instanceof JoinMultiplayerScreen, "back on the server list");
-                    return true;
-                });
-                step("Minecraft's first-run hints are turned off", () -> {
-                    // Their toasts would stack with the mod's and cover the screens being photographed.
-                    client.getTutorial().setStep(TutorialSteps.NONE);
-                    client.options.joinedFirstServer = true;
-                    return true;
-                });
-                step("join screen is prefilled from an invitation on the clipboard", () -> {
-                    InviteSmoke.setClipboard(client, InviteSmoke.asPastedFromChat(InviteSmoke.SAMPLE));
-                    button(client.screen, "Connect with Meerkat").onPress();
-                    return InviteSmoke.isPrefilledWith(client, InviteSmoke.SAMPLE);
-                });
-                screenshot(client, "join-prefilled");
-                step("Back returns to the server list again", () -> {
-                    click(client.screen, Component.translatable("mclink.join.back").getString());
-                    check(client.screen instanceof JoinMultiplayerScreen, "back on the server list");
-                    return true;
-                });
-                step("an oversized clipboard is refused", () -> InviteSmoke.refusesAnOversizedClipboard(client));
-                FieldGuideSmoke.plan(this, client);
-                UpdateCodeSmoke.plan(this, client);
-                SnapshotSmoke.plan(this, client);
-                PresenceSmoke.plan(this, client);
+                planJoinUiScreens(client);
                 planShare(client);
-                long[] helper = {0};
-                step("reopening the share screen keeps the session", () -> {
-                    helper[0] = helperPid();
-                    reopenShareScreen(client);
-                    ShareScreen screen = (ShareScreen) client.screen;
-                    check(invite.equals(screen.invite()), "the reopened screen shows the same invitation at once");
-                    checkMessage(screen.status(), "mclink.sharing", "World is shared remotely");
-                    check(button(screen, "Copy Invitation").active, "the invitation can be copied");
-                    check(screen.children().stream().filter(Button.class::isInstance).count() == 4, "the reopened screen has its four buttons once");
-                    return true;
-                });
-                pause(5);
-                step("the same helper is still sharing the world", () -> {
-                    check(helperPid() == helper[0], "the helper was not restarted");
-                    check(invite.equals(((ShareScreen) client.screen).invite()), "the invitation has not changed");
-                    check(Notices.lastToast() == null, "nothing was reported as a failure");
-                    return true;
-                });
-                step("the helper dies while the world is shared", () -> {
-                    check(McLinkClient.state().isRunning(), "the world is being shared");
-                    killHelper();
-                    return true;
-                });
-                step("the player is told that sharing stopped", () -> {
-                    ShareScreen screen = (ShareScreen) client.screen;
-                    if (screen.invite() != null || Notices.lastToast() == null) return false;
-                    checkMessage(screen.status(), "mclink.stopped", "This world is no longer shared.");
-                    check(!button(screen, "Copy Invitation").active, "the dead invitation cannot be copied");
-                    checkMessage(Notices.lastToast(), "mclink.error.unexpected_exit", "Meerkat stopped unexpectedly. Try again.");
-                    checkToastIsQueued(client);
-                    check(!McLinkClient.state().isRunning(), "the session has ended");
-                    checkAuthentication(client, false);
-                    return true;
-                });
-                pause(30);
-                screenshot(client, "share-stopped");
-                step("the pause menu still offers Share with Meerkat once the world is published", () -> {
-                    client.getToasts().clear(); // The previous screenshot already captured the failure.
+                planHostSessionUi(client);
+                PermanentCodeSmoke permanent = new PermanentCodeSmoke(this, client);
+                permanent.planUi();
+                new HostControlsSmoke(this, client).planAutoShare();
+                planLeaveAndJoinHostOffline(client);
+                PreflightSmoke.planScreen(this, client);
+                planJoinFailures(client);
+                permanent.planSavedWorlds();
+            }
+            case "uihost" -> {
+                disableFirstRunHints(client);
+                planShare(client);
+                planHostSessionUi(client);
+                planLeaveAndJoinHostOffline(client);
+            }
+            case "uiscreens" -> {
+                planJoinUiScreens(client);
+                planShare(client);
+                step("Stop Sharing ends the initial session", () -> {
                     button(client.screen, "Stop Sharing").onPress();
                     check(client.screen instanceof PauseScreen, "back on the pause screen");
-                    check(client.getSingleplayerServer().isPublished(), "the world is still open to LAN");
-                    button(client.screen, "Share with Meerkat");
-                    checkLayout(client.screen);
-                    return true;
-                });
-                screenshot(client, "pause-menu-published");
-                voice.planExtraPorts(client);
-                String[] previous = {null};
-                step("the world can be shared again, and reopening the screen while it starts keeps the attempt", () -> {
-                    check(helperPids().isEmpty(), "no helper is left from the session that failed");
-                    previous[0] = invite;
-                    button(client.screen, "Share with Meerkat").onPress();
-                    helper[0] = helperPid();
-                    // The helper becomes ready whenever it does, possibly between these lines.
-                    // Reopening keeps the attempt whether or not it has an invitation yet.
-                    String shown = ((ShareScreen) client.screen).invite();
-                    reopenShareScreen(client);
-                    String reopened = ((ShareScreen) client.screen).invite();
-                    check(shown == null || shown.equals(reopened), "an invitation that was already shown is shown again");
-                    check(helperPid() == helper[0], "reopening did not start another helper");
-                    return true;
-                });
-                step("the helper that was starting gives out the world's invitation again", () -> {
-                    ShareScreen screen = (ShareScreen) client.screen;
-                    check(!shows(screen.status(), "mclink.starting") || screen.invite() == null, "status and invitation agree");
-                    invite = screen.invite();
-                    if (invite == null) return false;
-                    check(invite.equals(previous[0]), "the world keeps its invitation from one session to the next");
-                    check(helperPid() == helper[0], "the helper that was starting is the one sharing");
-                    check(button(screen, "Copy Invitation").active, "the invitation can be copied");
-                    return true;
-                });
-                voice.planLineAboveTheGuests(client, () -> invite);
-                quality.planGuestList(client);
-                HostControlsSmoke controls = new HostControlsSmoke(this, client);
-                controls.planUi();
-                step("Stop Sharing ends the session", () -> {
-                    button(client.screen, "Stop Sharing").onPress();
-                    check(client.screen instanceof PauseScreen, "back on the pause screen");
-                    check(!McLinkClient.state().isRunning(), "the helper has been stopped");
-                    check(helperPids().isEmpty(), "the helper process is gone");
-                    checkAuthentication(client, false);
-                    return true;
-                });
-                controls.planRulesEndWithTheSession();
-                voice.planLineEndsWithTheSession(client);
-                GuestNoticeSmoke notices = new GuestNoticeSmoke(client);
-                step("a guest's notice about UDP ports shows", notices::firstNoticeShows);
-                screenshot(client, "guest-notice");
-                step("a host that keeps changing its ports does not replace the notice early",
-                        notices::changesDoNotReplaceTheNoticeEarly);
-                step("the notice goes with the session and none follows", notices::noticeGoesWithTheSession);
-                quality.planGuestLine(client);
-                step("sharing after Stop Sharing starts a new session", () -> {
-                    if (!(client.screen instanceof ShareScreen)) {
-                        previous[0] = invite;
-                        button(client.screen, "Share with Meerkat").onPress();
-                    }
-                    invite = ((ShareScreen) client.screen).invite();
-                    if (invite == null) return false;
-                    check(invite.equals(previous[0]), "the world keeps its invitation after Stop Sharing");
-                    check(helperPid() != helper[0], "a new helper is sharing");
-                    return true;
-                });
-                step("Stop Sharing ends that session too", () -> {
-                    button(client.screen, "Stop Sharing").onPress();
                     check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "the helper has been stopped");
                     return true;
                 });
-                planHostFailures(client);
                 PermanentCodeSmoke permanent = new PermanentCodeSmoke(this, client);
                 permanent.planUi();
-                controls.planAutoShare();
+                new HostControlsSmoke(this, client).planAutoShare();
                 step("the world is left", () -> {
                     button(client.screen, "Save and Quit to Title").onPress();
                     return true;
                 });
                 step("title screen returns", () -> client.level == null && client.screen instanceof TitleScreen);
-                Screen[] serverList = {null};
-                step("the invitation of a world that is no longer shared is submitted", () -> {
+                step("server list opens for join failure checks", () -> {
                     client.setScreen(new JoinMultiplayerScreen(new TitleScreen()));
-                    serverList[0] = client.screen;
-                    button(client.screen, "Connect with Meerkat").onPress();
-                    only(client.screen, EditBox.class).setValue(invite);
-                    button(client.screen, "Connect").onPress();
-                    return true;
-                });
-                Component[] toastBefore = {null};
-                step("the join screen says that the host is offline", () -> {
-                    if (toastBefore[0] == null) toastBefore[0] = Notices.lastToast();
-                    check(client.level == null, "a world that is not shared cannot be joined");
-                    check(client.screen instanceof JoinRemoteScreen, "Minecraft is not sent to a host that does not answer");
-                    Component status = ((JoinRemoteScreen) client.screen).status();
-                    if (!shows(status, "mclink.error.host_offline")) return false;
-                    checkMessage(status, "mclink.error.host_offline",
-                            "The host is offline: the world is not being shared right now, or its code was reset.");
-                    check(Notices.lastToast() == toastBefore[0], "a failure shown on the join screen is not repeated as a toast");
-                    check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "the helper has been stopped");
-                    check(button(client.screen, "Connect").active, "the invitation can be tried again");
-                    InviteSmoke.checkJoinStatus(client, status);
-                    return true;
-                });
-                screenshot(client, "join-host-offline");
-                step("Back returns to the list the player came from", () -> {
-                    click(client.screen, Component.translatable("mclink.join.back").getString());
-                    check(client.screen == serverList[0], "the same server list is open again");
                     return true;
                 });
                 PreflightSmoke.planScreen(this, client);
@@ -495,6 +324,224 @@ public final class SmokeTest {
             }
             default -> throw new IllegalArgumentException("unknown MCLINK_SMOKE role: " + role);
         }
+    }
+
+    private void disableFirstRunHints(Minecraft client) {
+        step("Minecraft's first-run hints are turned off", () -> {
+            // Their toasts would stack with the mod's and cover the screens being photographed.
+            client.getTutorial().setStep(TutorialSteps.NONE);
+            client.options.joinedFirstServer = true;
+            return true;
+        });
+    }
+
+    private void planJoinUiScreens(Minecraft client) {
+        step("clipboard holds something other than an invitation", () -> {
+            InviteSmoke.setClipboard(client, InviteSmoke.NOT_AN_INVITATION);
+            return true;
+        });
+        planMultiplayerButton(client);
+        step("join screen starts empty", () -> InviteSmoke.startsEmpty(client));
+        screenshot(client, "join-empty");
+        step("Paste and Connect explains a clipboard without an invitation", () -> InviteSmoke.pasteIsRejected(client));
+        screenshot(client, "join-paste-rejected");
+        step("invitation field reports an incomplete code", () -> InviteSmoke.reportsAnIncompleteCode(client));
+        screenshot(client, "join-incomplete");
+        step("invitation field reports a mistyped code", () -> InviteSmoke.reportsAMistypedCode(client));
+        screenshot(client, "join-mistyped");
+        step("invitation field accepts a valid code", () -> InviteSmoke.acceptsAValidCode(client));
+        screenshot(client, "join-valid");
+        step("an invitation that only the helper can refuse is submitted", () -> {
+            InviteSmoke.submit(client, InviteSmoke.REFUSED_BY_HELPER);
+            return true;
+        });
+        step("the join screen explains the refusal in plain words", () -> {
+            JoinRemoteScreen screen = (JoinRemoteScreen) client.screen;
+            if (shows(screen.status(), "mclink.starting")) return false;
+            checkMessage(screen.status(), "mclink.error.invalid_invite",
+                    "This invitation is not valid. Ask the host for a new one.");
+            check(button(screen, "Connect").active && button(screen, "Paste and Connect").active, "Connect can be pressed again");
+            check(only(screen, EditBox.class).getValue().equals(InviteSmoke.REFUSED_BY_HELPER), "the invitation is still in the field");
+            check(screen.feedback().message().getString().isEmpty(), "the line under the field no longer calls the invitation right");
+            return true;
+        });
+        screenshot(client, "join-error");
+        step("a resize keeps the refusal on the join screen", () -> InviteSmoke.refusalSurvivesAResize(client, InviteSmoke.REFUSED_BY_HELPER));
+        step("another invitation in the field ends the refusal", () -> InviteSmoke.newCodeEndsTheRefusal(client, InviteSmoke.SAMPLE));
+        step("Back returns to the server list", () -> {
+            check(Notices.lastToast() == null, "a failure shown on the join screen is not repeated as a toast");
+            click(client.screen, Component.translatable("mclink.join.back").getString());
+            check(client.screen instanceof JoinMultiplayerScreen, "back on the server list");
+            return true;
+        });
+        disableFirstRunHints(client);
+        step("join screen is prefilled from an invitation on the clipboard", () -> {
+            InviteSmoke.setClipboard(client, InviteSmoke.asPastedFromChat(InviteSmoke.SAMPLE));
+            button(client.screen, "Connect with Meerkat").onPress();
+            return InviteSmoke.isPrefilledWith(client, InviteSmoke.SAMPLE);
+        });
+        screenshot(client, "join-prefilled");
+        step("Back returns to the server list again", () -> {
+            click(client.screen, Component.translatable("mclink.join.back").getString());
+            check(client.screen instanceof JoinMultiplayerScreen, "back on the server list");
+            return true;
+        });
+        step("an oversized clipboard is refused", () -> InviteSmoke.refusesAnOversizedClipboard(client));
+        FieldGuideSmoke.plan(this, client);
+        UpdateCodeSmoke.plan(this, client);
+        SnapshotSmoke.plan(this, client);
+        PresenceSmoke.plan(this, client);
+    }
+
+    private void planHostSessionUi(Minecraft client) {
+        long[] helper = {0};
+        step("reopening the share screen keeps the session", () -> {
+            helper[0] = helperPid();
+            reopenShareScreen(client);
+            ShareScreen screen = (ShareScreen) client.screen;
+            check(invite.equals(screen.invite()), "the reopened screen shows the same invitation at once");
+            checkMessage(screen.status(), "mclink.sharing", "World is shared remotely");
+            check(button(screen, "Copy Invitation").active, "the invitation can be copied");
+            check(screen.children().stream().filter(Button.class::isInstance).count() == 4, "the reopened screen has its four buttons once");
+            return true;
+        });
+        pause(5);
+        step("the same helper is still sharing the world", () -> {
+            check(helperPid() == helper[0], "the helper was not restarted");
+            check(invite.equals(((ShareScreen) client.screen).invite()), "the invitation has not changed");
+            check(Notices.lastToast() == null, "nothing was reported as a failure");
+            return true;
+        });
+        step("the helper dies while the world is shared", () -> {
+            check(McLinkClient.state().isRunning(), "the world is being shared");
+            killHelper();
+            return true;
+        });
+        step("the player is told that sharing stopped", () -> {
+            ShareScreen screen = (ShareScreen) client.screen;
+            if (screen.invite() != null || Notices.lastToast() == null) return false;
+            checkMessage(screen.status(), "mclink.stopped", "This world is no longer shared.");
+            check(!button(screen, "Copy Invitation").active, "the dead invitation cannot be copied");
+            checkMessage(Notices.lastToast(), "mclink.error.unexpected_exit", "Meerkat stopped unexpectedly. Try again.");
+            checkToastIsQueued(client);
+            check(!McLinkClient.state().isRunning(), "the session has ended");
+            checkAuthentication(client, false);
+            return true;
+        });
+        pause(30);
+        screenshot(client, "share-stopped");
+        step("the pause menu still offers Share with Meerkat once the world is published", () -> {
+            client.getToasts().clear(); // The previous screenshot already captured the failure.
+            button(client.screen, "Stop Sharing").onPress();
+            check(client.screen instanceof PauseScreen, "back on the pause screen");
+            check(client.getSingleplayerServer().isPublished(), "the world is still open to LAN");
+            button(client.screen, "Share with Meerkat");
+            checkLayout(client.screen);
+            return true;
+        });
+        screenshot(client, "pause-menu-published");
+        voice.planExtraPorts(client);
+        String[] previous = {null};
+        step("the world can be shared again, and reopening the screen while it starts keeps the attempt", () -> {
+            check(helperPids().isEmpty(), "no helper is left from the session that failed");
+            previous[0] = invite;
+            button(client.screen, "Share with Meerkat").onPress();
+            helper[0] = helperPid();
+            // The helper becomes ready whenever it does, possibly between these lines.
+            // Reopening keeps the attempt whether or not it has an invitation yet.
+            String shown = ((ShareScreen) client.screen).invite();
+            reopenShareScreen(client);
+            String reopened = ((ShareScreen) client.screen).invite();
+            check(shown == null || shown.equals(reopened), "an invitation that was already shown is shown again");
+            check(helperPid() == helper[0], "reopening did not start another helper");
+            return true;
+        });
+        step("the helper that was starting gives out the world's invitation again", () -> {
+            ShareScreen screen = (ShareScreen) client.screen;
+            check(!shows(screen.status(), "mclink.starting") || screen.invite() == null, "status and invitation agree");
+            invite = screen.invite();
+            if (invite == null) return false;
+            check(invite.equals(previous[0]), "the world keeps its invitation from one session to the next");
+            check(helperPid() == helper[0], "the helper that was starting is the one sharing");
+            check(button(screen, "Copy Invitation").active, "the invitation can be copied");
+            return true;
+        });
+        voice.planLineAboveTheGuests(client, () -> invite);
+        quality.planGuestList(client);
+        HostControlsSmoke controls = new HostControlsSmoke(this, client);
+        controls.planUi();
+        step("Stop Sharing ends the session", () -> {
+            button(client.screen, "Stop Sharing").onPress();
+            check(client.screen instanceof PauseScreen, "back on the pause screen");
+            check(!McLinkClient.state().isRunning(), "the helper has been stopped");
+            check(helperPids().isEmpty(), "the helper process is gone");
+            checkAuthentication(client, false);
+            return true;
+        });
+        controls.planRulesEndWithTheSession();
+        voice.planLineEndsWithTheSession(client);
+        GuestNoticeSmoke notices = new GuestNoticeSmoke(client);
+        step("a guest's notice about UDP ports shows", notices::firstNoticeShows);
+        screenshot(client, "guest-notice");
+        step("a host that keeps changing its ports does not replace the notice early",
+                notices::changesDoNotReplaceTheNoticeEarly);
+        step("the notice goes with the session and none follows", notices::noticeGoesWithTheSession);
+        quality.planGuestLine(client);
+        step("sharing after Stop Sharing starts a new session", () -> {
+            if (!(client.screen instanceof ShareScreen)) {
+                previous[0] = invite;
+                button(client.screen, "Share with Meerkat").onPress();
+            }
+            invite = ((ShareScreen) client.screen).invite();
+            if (invite == null) return false;
+            check(invite.equals(previous[0]), "the world keeps its invitation after Stop Sharing");
+            check(helperPid() != helper[0], "a new helper is sharing");
+            return true;
+        });
+        step("Stop Sharing ends that session too", () -> {
+            button(client.screen, "Stop Sharing").onPress();
+            check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "the helper has been stopped");
+            return true;
+        });
+        planHostFailures(client);
+    }
+
+    private void planLeaveAndJoinHostOffline(Minecraft client) {
+        step("the world is left", () -> {
+            button(client.screen, "Save and Quit to Title").onPress();
+            return true;
+        });
+        step("title screen returns", () -> client.level == null && client.screen instanceof TitleScreen);
+        Screen[] serverList = {null};
+        step("the invitation of a world that is no longer shared is submitted", () -> {
+            client.setScreen(new JoinMultiplayerScreen(new TitleScreen()));
+            serverList[0] = client.screen;
+            button(client.screen, "Connect with Meerkat").onPress();
+            only(client.screen, EditBox.class).setValue(invite);
+            button(client.screen, "Connect").onPress();
+            return true;
+        });
+        Component[] toastBefore = {null};
+        step("the join screen says that the host is offline", () -> {
+            if (toastBefore[0] == null) toastBefore[0] = Notices.lastToast();
+            check(client.level == null, "a world that is not shared cannot be joined");
+            check(client.screen instanceof JoinRemoteScreen, "Minecraft is not sent to a host that does not answer");
+            Component status = ((JoinRemoteScreen) client.screen).status();
+            if (!shows(status, "mclink.error.host_offline")) return false;
+            checkMessage(status, "mclink.error.host_offline",
+                    "The host is offline: the world is not being shared right now, or its code was reset.");
+            check(Notices.lastToast() == toastBefore[0], "a failure shown on the join screen is not repeated as a toast");
+            check(!McLinkClient.state().isRunning() && helperPids().isEmpty(), "the helper has been stopped");
+            check(button(client.screen, "Connect").active, "the invitation can be tried again");
+            InviteSmoke.checkJoinStatus(client, status);
+            return true;
+        });
+        screenshot(client, "join-host-offline");
+        step("Back returns to the list the player came from", () -> {
+            click(client.screen, Component.translatable("mclink.join.back").getString());
+            check(client.screen == serverList[0], "the same server list is open again");
+            return true;
+        });
     }
 
     void planMultiplayerButton(Minecraft client) {
@@ -952,7 +999,7 @@ public final class SmokeTest {
 
     /** Lets a few frames render, then saves the framebuffer under the game directory's screenshots folder. */
     void screenshot(Minecraft client, String name) {
-        pause(10);
+        pause(2);
         step("screenshot " + name, () -> {
             Screenshot.grab(client.gameDirectory, loader + "-" + role + "-" + name + ".png",
                     client.getMainRenderTarget(), message -> {});
