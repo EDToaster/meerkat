@@ -58,6 +58,10 @@ on:
         description: Authenticode-sign both Windows DLLs with Azure Artifact Signing before packaging (release.yml sets it)
         type: boolean
         default: false
+      mod_version:
+        description: Override mod_version from gradle.properties (release.yml sets it from the v* tag)
+        type: string
+        default: ''
     outputs:
       versions:
         description: JSON list of the Minecraft versions built
@@ -534,7 +538,16 @@ jobs:
       # The unit tests of :versions:<mc>:common, verifyJar for every loader (which checks the
       # helpers from the natives job against their checksums.json and writes each JAR's
       # .manifest.json) and the smoke test sources. :core:test runs once, in core-test.
-      - run: ./gradlew --no-daemon -PmcVersion=${{ matrix.mc }} check compileSmokeJava -x :core:test
+      - name: Build, test and verify JARs
+        env:
+          MC: ${{ matrix.mc }}
+          MOD_VERSION: ${{ inputs.mod_version }}
+        run: |
+          gradle_args=(-PmcVersion="$MC")
+          if [[ -n $MOD_VERSION ]]; then
+            gradle_args+=(-Pmod_version="$MOD_VERSION")
+          fi
+          ./gradlew --no-daemon "${gradle_args[@]}" check compileSmokeJava -x :core:test
 
       - name: Collect the JARs
         id: jars
@@ -814,7 +827,12 @@ jobs:
           MC: ${{ matrix.mc }}
           LOADERS: ${{ matrix.loaders }}
           ROLES: ${{ matrix.roles }}
+          MOD_VERSION: ${{ inputs.mod_version }}
         run: |
+          gradle_args=(-PmcVersion="$MC")
+          if [[ -n $MOD_VERSION ]]; then
+            gradle_args+=(-Pmod_version="$MOD_VERSION")
+          fi
           failed=()
           {
             echo "### Smoke $MC"
@@ -826,7 +844,7 @@ jobs:
             for role in $ROLES; do
               echo "::group::$MC $loader $role"
               start=$SECONDS
-              if MCLINK_SMOKE=$role xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon -PmcVersion="$MC" ":versions:$MC:$loader:runSmoke" -PmclinkSmokeHostNativeOnly=true; then
+              if MCLINK_SMOKE=$role xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon "${gradle_args[@]}" ":versions:$MC:$loader:runSmoke" -PmclinkSmokeHostNativeOnly=true; then
                 result=passed
               else
                 result=failed
