@@ -63,8 +63,11 @@ func main() {
 }
 
 // runCommand serves one session on the process's standard streams. Only the
-// standalone executable installs signal handlers; the child JVM owns its own.
+// standalone executable handles interrupt and termination signals; the child JVM owns
+// those. A broken pipe is ignored on both paths: the shared library enters here without
+// main, in a child JVM whose stdout is just as much a pipe the mod may close.
 func runCommand(parent context.Context, args []string) {
+	ignoreBrokenPipe()
 	log.SetFlags(log.Ldate | log.Ltime | log.Lmicroseconds)
 	out := newEventWriter(os.Stdout)
 	ctx, cancel := context.WithCancel(parent)
@@ -96,7 +99,10 @@ func runCommand(parent context.Context, args []string) {
 	if err != nil && !errors.Is(err, context.Canceled) {
 		_ = out.send(event{Type: "error", Code: code, Message: err.Error()})
 	}
-	_ = out.send(event{Type: "stopped"})
+	if out.send(event{Type: "stopped"}) == nil {
+		// Everything has been written. The JVM may take its time to exit from here.
+		outputFinished()
+	}
 }
 
 func runHost(ctx context.Context, out *eventWriter, args []string) (string, error) {
@@ -126,7 +132,7 @@ func runHost(ctx context.Context, out *eventWriter, args []string) (string, erro
 	}
 
 	relays, relayNames := rememberingRelayNames(relayMapFrom(relayMapURL, true))
-	session, code, err := newHostSession(ctx, source, relays, relay.Probe)
+	session, code, err := startHostSession(ctx, hostStartupBudget, source, relays, relay.Probe)
 	if err != nil {
 		return code, err
 	}
@@ -286,7 +292,7 @@ func runJoin(ctx context.Context, out *eventWriter, args []string) (string, erro
 				return
 			}
 			quality.begin(ctx, client, out)
-			tailcat.ProxyConns(local, tunnel)
+			proxyGuestStream(local, tunnel, halfCloseGrace, writeStallLimit)
 		}()
 	}
 }
