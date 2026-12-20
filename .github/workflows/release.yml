@@ -7,8 +7,9 @@ name: Release
 #              commit SHA that every later job builds, checks mod_version in gradle.properties
 #              at that commit, lists the JARs to expect, and fails at once when an enabled
 #              store lacks its secrets.
-#   build      build.yml at that SHA with every smoke test and fresh_natives, so the release
-#              never ships worker libraries restored from an ordinary branch build's cache.
+#   build      build.yml at that SHA with every smoke test, fresh_natives (so the release
+#              never ships worker libraries restored from an ordinary branch build's cache), and
+#              sign_windows (Authenticode-signing both Windows DLLs via Azure Artifact Signing).
 #   github     attaches the JARs and SHA256SUMS.txt to the GitHub release and checks every
 #              digest GitHub reports. A release created by this workflow stays a draft until
 #              everything is attached and checked.
@@ -29,18 +30,25 @@ name: Release
 #                          Repository variables. Set to `false` to leave a store out of
 #                          releases published from the GitHub UI. A manual run uses its
 #                          publish_modrinth / publish_curseforge inputs instead.
-#   REQUIRE_SIGNED_NATIVES Optional repository variable, unset by default. Unsigned releases
-#                          are allowed; set it to `true` only once signing exists (see "Code
-#                          signing" below).
+#   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
+#                          Secrets (in the `release` environment or repository) for Azure OIDC
+#                          login used by Azure Artifact Signing.
+#   AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT_NAME, AZURE_SIGNING_CERT_PROFILE
+#                          Variables (or secrets) in the `release` environment or repository
+#                          identifying the Azure Artifact Signing endpoint, account and
+#                          Public Trust certificate profile.
+#   RELEASE_SIGN_WINDOWS   Optional repository variable. Set to `false` to skip Windows DLL
+#                          signing on releases published from the GitHub UI. A manual run uses
+#                          its sign_windows input instead.
+#   REQUIRE_SIGNED_NATIVES Optional repository variable, unset by default. Set to `true` only
+#                          once every platform's signing (Windows + macOS) is set up.
 # An enabled store without its secrets fails the release in preflight, before the build.
 #
-# Code signing: deferred past v0.1.0. The six worker libraries are built unsigned (README.md,
-# Release checklist) and releases go ahead with an informational notice. Signing slot, when
-# it is added: in build.yml, Authenticode-sign the two Windows DLLs at the end of the `other`
-# job and Developer ID-sign and notarize the two macOS dylibs at the end of the `macos` job,
-# before the `natives` job packages them and writes checksums.json. Then verify the
-# signatures in preflight's "Code signing" step (or in the github job) and set
-# REQUIRE_SIGNED_NATIVES=true so an unsigned build can no longer be released.
+# Code signing: Windows DLLs (windows-amd64 and windows-arm64) are Authenticode-signed with
+# Azure Artifact Signing in build.yml's `sign-windows` job (releases only, using the `release`
+# environment and OIDC) before `natives` packages them and writes checksums.json. macOS
+# Developer ID signing and notarization is still deferred; its slot is the `macos` job in
+# build.yml before `natives`.
 #
 # Retrying: run this workflow by hand with the same tag. Every step is safe to repeat:
 #   - GitHub: a JAR already on the release with the same SHA-256 is kept. When a rebuilt JAR
@@ -76,6 +84,10 @@ on:
         description: Upload to CurseForge
         type: boolean
         default: true
+      sign_windows:
+        description: Authenticode-sign Windows DLLs with Azure Artifact Signing
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -105,6 +117,7 @@ jobs:
       partial: ${{ steps.expected.outputs.partial }}
       publish_modrinth: ${{ steps.stores.outputs.modrinth }}
       publish_curseforge: ${{ steps.stores.outputs.curseforge }}
+      sign_windows: ${{ steps.signing.outputs.sign_windows }}
     steps:
       - name: Check the tag and resolve its commit
         id: tag
@@ -235,26 +248,46 @@ jobs:
             echo "curseforge=$curseforge"
           } >> "$GITHUB_OUTPUT"
 
-      # Code signing gate. Unsigned releases are allowed by default (signing is deferred).
+      # Code signing gate. Windows DLLs are Authenticode-signed on releases by default
+      # (in build.yml's sign-windows job using the `release` environment). macOS Developer ID
+      # signing/notarization is still deferred.
       - name: Code signing
+        id: signing
         env:
+          EVENT: ${{ github.event_name }}
+          INPUT_SIGN_WINDOWS: ${{ inputs.sign_windows }}
+          VAR_SIGN_WINDOWS: ${{ vars.RELEASE_SIGN_WINDOWS }}
           REQUIRE_SIGNED_NATIVES: ${{ vars.REQUIRE_SIGNED_NATIVES }}
         run: |
           set -euo pipefail
-          # Signing hook: once build.yml Authenticode-signs the Windows DLLs and Developer
-          # ID-signs and notarizes the macOS dylibs, check the signatures of the packaged
-          # libraries here (or in the github job) and fail when they are missing. Until then
-          # REQUIRE_SIGNED_NATIVES=true only stops a release from shipping unsigned by mistake.
+          if [[ $EVENT == workflow_dispatch ]]; then
+            sign_windows=$INPUT_SIGN_WINDOWS
+          else
+            sign_windows=$([[ $VAR_SIGN_WINDOWS == false ]] && echo false || echo true)
+          fi
           if [[ $REQUIRE_SIGNED_NATIVES == true ]]; then
-            echo "::error::REQUIRE_SIGNED_NATIVES is true, but build.yml has no signing step yet; unset it to release unsigned libraries"
+            if [[ $sign_windows != true ]]; then
+              echo "::error::REQUIRE_SIGNED_NATIVES is true, but Windows signing is turned off for this run"
+              exit 1
+            fi
+            echo "::error::REQUIRE_SIGNED_NATIVES is true, but macOS signing and notarization are not set up yet (only Windows Authenticode signing is implemented); unset it to release with unsigned macOS libraries"
             exit 1
           fi
-          echo "::notice::The six worker libraries in this release are unsigned; code signing is not set up yet"
-          echo "Worker libraries: unsigned; code signing is not set up yet (see README.md, Release checklist)" >> "$GITHUB_STEP_SUMMARY"
+          if [[ $sign_windows == true ]]; then
+            echo "::notice::Windows DLLs will be Authenticode-signed with Azure Artifact Signing; macOS and Linux libraries ship unsigned"
+            echo "Worker libraries: Windows DLLs Authenticode-signed (Azure Artifact Signing); macOS and Linux libraries unsigned" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::notice::All six worker libraries in this release are unsigned (Windows signing turned off for this run)"
+            echo "Worker libraries: unsigned (Windows signing turned off for this run)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "sign_windows=$sign_windows" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build
     needs: preflight
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/build.yml
     with:
       ref: ${{ needs.preflight.outputs.sha }}
@@ -262,6 +295,8 @@ jobs:
       mc_versions: ${{ inputs.mc_version }}
       release_bundle: true
       fresh_natives: true
+      sign_windows: ${{ needs.preflight.outputs.sign_windows == 'true' }}
+    secrets: inherit
 
   github:
     name: GitHub release

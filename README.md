@@ -825,16 +825,27 @@ releases, set its repository variable `RELEASE_PUBLISH_MODRINTH` or
 
 ### Native library signing
 
-The v0.1.0 native libraries ship unsigned. CI has no publisher signing
-credentials. Setting `REQUIRE_SIGNED_NATIVES=true` blocks a release until
-signing is set up. See [Troubleshooting](#troubleshooting) if antivirus
-software blocks a library.
+Releases Authenticode-sign both Windows DLLs (`windows-amd64` and `windows-arm64`)
+with Azure Artifact Signing before packaging so `checksums.json` covers the signed
+files. Signing runs only on releases (`release.yml`), never on pull requests, pushes
+to `main` or `nightly` builds.
 
-For a signed release, use Authenticode on both Windows DLLs and sign both
-macOS libraries with a Developer ID Application certificate. Submit the
-macOS build for notarization with `notarytool`. Do this in
-`helper/bin/` before `scripts/build-natives.sh package` so `checksums.json`
-covers the signed files.
+Configure a GitHub Actions `release` environment with an Azure Entra ID federated
+credential for `repo:<owner>/<repo>:environment:release` (role: Artifact Signing
+Certificate Profile Signer) and add:
+
+- Secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`
+- Variables (or secrets): `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT_NAME`,
+  `AZURE_SIGNING_CERT_PROFILE`
+
+To cut an unsigned release before Azure signing is configured, pass
+`sign_windows=false` on a manual dispatch or set the repository variable
+`RELEASE_SIGN_WINDOWS=false` for GitHub UI releases.
+
+macOS Developer ID signing and notarization is not yet wired up; once added in
+`build.yml`'s `macos` job before `natives`, `REQUIRE_SIGNED_NATIVES=true` can gate
+releases on every platform's signatures. See [Troubleshooting](#troubleshooting) if
+antivirus software blocks an unsigned library.
 
 ### Publishing a release
 

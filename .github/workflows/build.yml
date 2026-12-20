@@ -12,7 +12,9 @@ name: Build
 # version that goes through every role on each of its loaders.
 #
 # release.yml calls this workflow to build what it publishes, with fresh_natives so a release
-# never ships worker libraries restored from the cache of an ordinary branch build.
+# never ships worker libraries restored from the cache of an ordinary branch build, and with
+# sign_windows so both Windows DLLs are Authenticode-signed via Azure Artifact Signing in the
+# `release` environment before packaging.
 
 on:
   push:
@@ -50,6 +52,10 @@ on:
         default: false
       fresh_natives:
         description: Compile the six worker libraries from scratch instead of restoring them from the cache (release.yml sets it)
+        type: boolean
+        default: false
+      sign_windows:
+        description: Authenticode-sign both Windows DLLs with Azure Artifact Signing before packaging (release.yml sets it)
         type: boolean
         default: false
     outputs:
@@ -119,12 +125,12 @@ jobs:
         run: |
           set -euo pipefail
           echo "value=packaged-helpers-v2-zig${ZIG_VERSION}-macos-latest-ubuntu-latest-${SOURCES_HASH}" >> "$GITHUB_OUTPUT"
-      - name: Skip the cache for fresh worker libraries
-        if: inputs.fresh_natives
-        run: echo "::notice::fresh_natives is set; compiling all six worker libraries instead of restoring them"
+      - name: Skip the cache for fresh or signed worker libraries
+        if: inputs.fresh_natives || inputs.sign_windows
+        run: echo "::notice::fresh_natives or sign_windows is set; compiling all six worker libraries instead of restoring them"
       - name: Restore packaged worker libraries
         id: cache
-        if: ${{ !inputs.fresh_natives }}
+        if: ${{ !inputs.fresh_natives && !inputs.sign_windows }}
         uses: actions/cache/restore@v6
         with:
           path: common/src/main/resources/assets/mclink/native
@@ -253,19 +259,134 @@ jobs:
           done
           exit "$failed"
 
-      - uses: actions/upload-artifact@v7
+      - name: Upload Linux worker libraries
+        uses: actions/upload-artifact@v7
         with:
-          name: other-libraries
-          path: |
-            helper/bin/windows-*/*.dll
-            helper/bin/linux-*/*.so
+          name: linux-libraries
+          path: helper/bin/linux-*/*.so
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload unsigned Windows worker libraries
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-unsigned-libraries
+          path: helper/bin/windows-*/*.dll
+          if-no-files-found: error
+          retention-days: 7
+
+  sign-windows:
+    name: Sign Windows worker libraries
+    needs: [helpers-cache, other]
+    if: ${{ inputs.sign_windows && needs.helpers-cache.outputs.hit != 'true' && needs.other.result == 'success' }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check Azure Artifact Signing configuration
+        shell: pwsh
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT || secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT_NAME: ${{ vars.AZURE_SIGNING_ACCOUNT_NAME || secrets.AZURE_SIGNING_ACCOUNT_NAME }}
+          AZURE_SIGNING_CERT_PROFILE: ${{ vars.AZURE_SIGNING_CERT_PROFILE || secrets.AZURE_SIGNING_CERT_PROFILE }}
+        run: |
+          $missing = @()
+          foreach ($name in @(
+            'AZURE_CLIENT_ID',
+            'AZURE_TENANT_ID',
+            'AZURE_SUBSCRIPTION_ID',
+            'AZURE_SIGNING_ENDPOINT',
+            'AZURE_SIGNING_ACCOUNT_NAME',
+            'AZURE_SIGNING_CERT_PROFILE'
+          )) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              $missing += $name
+            }
+          }
+          if ($missing.Count -gt 0) {
+            $list = $missing -join ', '
+            Write-Host "::error::Windows signing is enabled for releases, but these Azure Artifact Signing settings are not set in the 'release' environment or repository: $list (opt out with sign_windows=false on manual runs, or RELEASE_SIGN_WINDOWS=false for UI releases)"
+            exit 1
+          }
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-unsigned-libraries
+          path: helper/bin/
+
+      - name: Check both Windows DLLs are present
+        shell: pwsh
+        run: |
+          foreach ($dll in @(
+            'helper/bin/windows-amd64/meerkat.dll',
+            'helper/bin/windows-arm64/meerkat.dll'
+          )) {
+            if (-not (Test-Path -LiteralPath $dll -PathType Leaf)) {
+              Write-Host "::error::Missing $dll"
+              exit 1
+            }
+          }
+
+      - name: Log in to Azure with OIDC
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign Windows worker libraries
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT || secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT_NAME || secrets.AZURE_SIGNING_ACCOUNT_NAME }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_CERT_PROFILE || secrets.AZURE_SIGNING_CERT_PROFILE }}
+          files: ${{ github.workspace }}\helper\bin\windows-amd64\meerkat.dll,${{ github.workspace }}\helper\bin\windows-arm64\meerkat.dll
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Meerkat native networking library
+          description-url: https://github.com/${{ github.repository }}
+          exclude-environment-credential: true
+
+      - name: Verify Authenticode signatures
+        shell: pwsh
+        run: |
+          $failed = $false
+          foreach ($dll in @(
+            'helper/bin/windows-amd64/meerkat.dll',
+            'helper/bin/windows-arm64/meerkat.dll'
+          )) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $dll
+            Write-Host "${dll}: Status=$($sig.Status), Signer=$($sig.SignerCertificate.Subject), Timestamper=$($sig.TimeStamperCertificate.Subject)"
+            if ($sig.Status -ne 'Valid') {
+              Write-Host "::error::$dll Authenticode signature status is $($sig.Status) ($($sig.StatusMessage))"
+              $failed = $true
+            }
+            if ($null -eq $sig.TimeStamperCertificate) {
+              Write-Host "::error::$dll has no RFC 3161 timestamp countersignature"
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Upload signed Windows worker libraries
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-signed-libraries
+          path: helper/bin/windows-*/*.dll
           if-no-files-found: error
           retention-days: 7
 
   natives:
     name: Package the six libraries and checksums
-    needs: [helpers-cache, macos, other]
-    if: needs.helpers-cache.outputs.hit != 'true' && needs.macos.result == 'success' && needs.other.result == 'success'
+    needs: [helpers-cache, macos, other, sign-windows]
+    if: ${{ !cancelled() && needs.helpers-cache.outputs.hit != 'true' && needs.macos.result == 'success' && needs.other.result == 'success' && ((inputs.sign_windows && needs.sign-windows.result == 'success') || (!inputs.sign_windows && needs.sign-windows.result == 'skipped')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -273,11 +394,19 @@ jobs:
           ref: ${{ inputs.ref }}
       - uses: actions/download-artifact@v8
         with:
-          pattern: '*-libraries'
-          merge-multiple: true
+          name: macos-libraries
+          path: helper/bin/
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-libraries
+          path: helper/bin/
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.sign_windows && 'windows-signed-libraries' || 'windows-unsigned-libraries' }}
           path: helper/bin/
       - run: scripts/build-natives.sh package
       - name: Save packaged worker libraries cache
+        if: ${{ !inputs.sign_windows }}
         uses: actions/cache/save@v6
         continue-on-error: true
         with:
@@ -512,6 +641,23 @@ jobs:
         with:
           name: helpers
           path: common/src/main/resources/assets/mclink/native/
+      - name: Verify packaged Windows DLL Authenticode signatures
+        if: inputs.sign_windows && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $failed = $false
+          foreach ($dll in @(
+            'common/src/main/resources/assets/mclink/native/windows-amd64/meerkat.dll',
+            'common/src/main/resources/assets/mclink/native/windows-arm64/meerkat.dll'
+          )) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $dll
+            Write-Host "${dll}: Status=$($sig.Status), Signer=$($sig.SignerCertificate.Subject), Timestamper=$($sig.TimeStamperCertificate.Subject)"
+            if ($sig.Status -ne 'Valid' -or $null -eq $sig.TimeStamperCertificate) {
+              Write-Host "::error::$dll does not have a valid timestamped Authenticode signature (Status=$($sig.Status))"
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
       - uses: actions/setup-java@v6
         with:
           # Temurin has no native Windows ARM64 build.
