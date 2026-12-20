@@ -88,6 +88,26 @@ def hostNativePrefix = {
 
 def modIcon = rootProject.file('branding/logo.png')
 def iconPath = 'assets/mclink/icon.png'
+// Every JAR carries the project's license, and common/src/main/resources/META-INF holds the
+// notices of the third-party code compiled into the worker libraries; see
+// scripts/generate-third-party-notices.sh.
+def licenseFile = rootProject.file('LICENSE')
+def licensePath = 'META-INF/LICENSE'
+def noticesPath = 'META-INF/THIRD_PARTY_NOTICES.txt'
+
+// The commit the JAR is built from, for its manifest: the checkout's HEAD, or GITHUB_SHA where
+// git is unavailable. Empty when neither is known.
+def gitCommit = providers.environmentVariable('GITHUB_SHA').orElse(providers.provider {
+    try {
+        def head = providers.exec {
+            commandLine 'git', '-C', rootDir.absolutePath, 'rev-parse', '--verify', '--quiet', 'HEAD'
+            ignoreExitValue = true
+        }
+        head.result.get().exitValue == 0 ? head.standardOutput.asText.get().trim() : ''
+    } catch (Exception ignored) {
+        ''
+    }
+})
 
 processResources {
     dependsOn configurations.versionCommonResources
@@ -96,6 +116,7 @@ processResources {
         into 'assets/mclink'
         rename { 'icon.png' }
     }
+    from(licenseFile) { into 'META-INF' }
 
     doFirst { rootProject.ext.requireHelpers() }
 
@@ -115,6 +136,7 @@ processResources {
             path.startsWith('assets/mclink/native/') &&
                 !details.directory &&
                 path != 'assets/mclink/native/checksums.json' &&
+                path != 'assets/mclink/native/build-info.json' &&
                 !path.startsWith(hostNativePrefix)
         }
     }
@@ -131,6 +153,22 @@ if (smokeHostNativeOnly) {
     tasks.matching { it.name in ['jar', 'remapJar', 'reobfJar'] && it instanceof Jar }.configureEach {
         inputs.property 'smokeHostNativeOnly', true
         entryCompression = ZipEntryCompression.STORED
+    }
+}
+
+// Names the build in the manifest of the JAR that the shipped one is made from. These add to
+// the attributes a loader's build script sets, such as Forge's MixinConfigs.
+tasks.named('jar', Jar) {
+    def commit = gitCommit
+    def implementation = [
+            'Implementation-Title'  : 'Meerkat',
+            'Implementation-Version': project.version.toString(),
+    ]
+    inputs.property 'implementationCommit', commit
+    manifest {
+        attributes(implementation)
+        def sha = commit.get()
+        if (sha) attributes('Implementation-Commit': sha)
     }
 }
 
@@ -180,6 +218,8 @@ tasks.register('verifyJar') {
     def loader = project.name
     def modVersion = project.version.toString()
     def metadataPath = loaderMetadata
+    def projectLicense = licenseFile
+    inputs.file licenseFile
     def manifestData = [
             loader            : loader,
             minecraft_version : vp.minecraft_version,
@@ -258,6 +298,21 @@ tasks.register('verifyJar') {
             }
             otherLoaderMetadata.each { expect !names.contains(it), "contains another loader's ${it}" }
 
+            // The license and the third-party notices, and on Forge the manifest entry that
+            // names the mixin config, without which Forge never applies the mixins.
+            expect names.contains(licensePath) && bytes(licensePath).length > 0, "missing or empty ${licensePath}"
+            if (names.contains(licensePath)) {
+                expect Arrays.equals(bytes(licensePath), projectLicense.bytes), "${licensePath} differs from LICENSE"
+            }
+            expect names.contains(noticesPath) && bytes(noticesPath).length > 0, "missing or empty ${noticesPath}"
+            if (loader == 'forge') {
+                def mainAttributes = names.contains('META-INF/MANIFEST.MF')
+                        ? new java.util.jar.Manifest(new ByteArrayInputStream(bytes('META-INF/MANIFEST.MF'))).mainAttributes
+                        : null
+                expect mainAttributes?.getValue('MixinConfigs') == 'mclink.mixins.json',
+                        'META-INF/MANIFEST.MF lacks MixinConfigs: mclink.mixins.json'
+            }
+
             // 4. The core, common and compat classes, the entrypoint, and the resources.
             expectedClasses.get().each {
                 expect names.contains("${it}.class".toString()), "missing class ${it.replace('/', '.')}"
@@ -284,7 +339,18 @@ tasks.register('verifyJar') {
             expect sums.keySet() == (helpers as Set), "checksums.json lists ${sums.keySet()}"
             def nativeFiles = names.findAll { it.startsWith('assets/mclink/native/') && !it.endsWith('/') }
                     .collect { it - 'assets/mclink/native/' } as Set
-            expect nativeFiles == ((helpers + 'checksums.json') as Set), "unexpected native contents: ${nativeFiles}"
+            // build-info.json records how the libraries were built. Nothing at runtime reads
+            // it, and libraries packaged before it existed lack it.
+            expect (nativeFiles - 'build-info.json') == ((helpers + 'checksums.json') as Set), "unexpected native contents: ${nativeFiles}"
+            if (nativeFiles.contains('build-info.json')) {
+                def info = null
+                try {
+                    info = new groovy.json.JsonSlurper().parseText(text('assets/mclink/native/build-info.json'))
+                } catch (Exception ignored) {
+                }
+                expect info instanceof Map && info.tsgo_rev && (info.libraries as Set) == (helpers as Set),
+                        'assets/mclink/native/build-info.json does not describe the six libraries'
+            }
             expect !names.any { it.endsWith('.exe') || it.endsWith('/mclink-helper') }, 'contains a helper executable'
             helpers.each { helper ->
                 def entry = "assets/mclink/native/${helper}".toString()

@@ -30,7 +30,32 @@ const (
 	// world's identity. A helper that was just stopped, by a reset or by leaving the
 	// world, may take a moment to exit; one that is hosting will not let go at all.
 	identityClaimWait = 2 * time.Second
+	// hostStartupBudget bounds everything a host does before its server starts: the relay
+	// map download, measuring the relays, claiming the identity and probing its relay. Each
+	// step has a timeout of its own, and one parent deadline keeps them from adding up past
+	// the time the mod waits for the helper to become ready.
+	hostStartupBudget = 22 * time.Second
 )
+
+// startHostSession is newHostSession with every step bounded together by budget. A host
+// that runs out of it reports derp_unreachable, which is what slow relays and a slow relay
+// map server mean for the player, rather than leaving the mod to time out without a cause.
+func startHostSession(ctx context.Context, budget time.Duration, source identitySource, relays relaySource, probe regionProbe) (*hostSession, string, error) {
+	startup, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	session, code, err := newHostSession(startup, source, relays, probe)
+	if err == nil {
+		return session, "", nil
+	}
+	if stopped := ctx.Err(); stopped != nil {
+		return nil, "", stopped
+	}
+	if startup.Err() != nil && (code == "" || errors.Is(err, context.DeadlineExceeded)) {
+		log.Printf("host startup took longer than %v: %v", budget, err)
+		return nil, "derp_unreachable", errors.New("could not reach the relay network in time")
+	}
+	return nil, code, err
+}
 
 // identitySource says where a host's permanent identity is kept. The zero value is no
 // permanent identity: a session that lasts one run.

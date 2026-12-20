@@ -7,6 +7,7 @@ import (
 	"log"
 	"regexp"
 	"sync"
+	"time"
 
 	"github.com/tailscale/mclink/helper/internal/probe"
 	"github.com/tailscale/tailcat"
@@ -14,6 +15,26 @@ import (
 )
 
 var validProbeKey = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
+
+// probeMapRetryDelay is how long a probe waits before it downloads the relay map a second
+// time. Every world in the batch shares the one result, so a single dropped request would
+// otherwise leave the whole list unknown until the next probe.
+const probeMapRetryDelay = 500 * time.Millisecond
+
+// downloadRelayMapRetrying is downloadRelayMap with one more try after delay when the first
+// fails. It does not retry once ctx is done.
+func downloadRelayMapRetrying(ctx context.Context, url string, timeout, delay time.Duration) (*tailcfg.DERPMap, error) {
+	relays, err := downloadRelayMap(ctx, url, false, timeout)
+	if err == nil || ctx.Err() != nil {
+		return relays, err
+	}
+	select {
+	case <-ctx.Done():
+		return nil, err
+	case <-time.After(delay):
+	}
+	return downloadRelayMap(ctx, url, false, timeout)
+}
 
 func runProbe(ctx context.Context, out *eventWriter, stdin *input, args []string) (string, error) {
 	if len(args) != 0 {
@@ -27,7 +48,7 @@ func runProbe(ctx context.Context, out *eventWriter, stdin *input, args []string
 	// guestAddr decodes before consulting the map. Don't fetch one for an empty
 	// or invalid batch, or mistake a stale fallback map for evidence of absence.
 	load := sync.OnceValues(func() (*tailcfg.DERPMap, error) {
-		return downloadRelayMap(ctx, relayMapURL, false, relayMapTimeout)
+		return downloadRelayMapRetrying(ctx, relayMapURL, relayMapTimeout, probeMapRetryDelay)
 	})
 	source := func(context.Context) (*tailcfg.DERPMap, bool, error) {
 		relays, err := load()

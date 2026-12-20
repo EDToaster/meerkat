@@ -43,9 +43,52 @@ const (
 
 // exitIfOutputStalls bounds the helper's last writes. When the mod has stopped reading, a
 // status event can be stuck in a write and hold the output, and the helper must still exit
-// once it has been told to stop.
-func exitIfOutputStalls() {
-	time.AfterFunc(finalWriteTimeout, func() { os.Exit(1) })
+// once it has been told to stop. outputFinished lifts the bound once the last event has been
+// written, so a JVM that takes a while to exit after reading it is not cut short.
+func exitIfOutputStalls() { lastWrites.arm() }
+
+// outputFinished notes that the helper's last event has been written.
+func outputFinished() { lastWrites.finish() }
+
+// lastWrites is the one bound on the helper's last writes. The first call to arm starts it,
+// whether that comes from a host saying goodbye or from the end of runCommand.
+var lastWrites = &writeDeadline{limit: finalWriteTimeout, exit: os.Exit}
+
+// writeDeadline exits the process when the helper's last writes take longer than limit.
+type writeDeadline struct {
+	limit time.Duration
+	exit  func(code int)
+
+	mu       sync.Mutex
+	timer    *time.Timer
+	finished bool
+}
+
+// arm starts the bound unless it is already running or the last event has been written.
+func (d *writeDeadline) arm() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.finished || d.timer != nil {
+		return
+	}
+	d.timer = time.AfterFunc(d.limit, func() {
+		d.mu.Lock()
+		finished := d.finished
+		d.mu.Unlock()
+		if !finished {
+			d.exit(1)
+		}
+	})
+}
+
+// finish lifts the bound for good: nothing is left to write.
+func (d *writeDeadline) finish() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.finished = true
+	if d.timer != nil {
+		d.timer.Stop()
+	}
 }
 
 // errStatusEnded is returned by sendStatus once endStatus has been called.
@@ -213,24 +256,47 @@ func (h *hostStatus) track(tunnel, backend net.Conn) (onLogin, untrack func()) {
 // once the proxying is over.
 func (h *hostStatus) watch(tunnel, backend net.Conn) (watched net.Conn, done func()) {
 	onLogin, untrack := h.track(tunnel, backend)
-	closing := &hangUp{grace: h.grace, tunnel: tunnel, backend: backend}
-	toGuest := &writeWatch{limit: h.stall, onStall: func() {
-		untrack()
+	return boundStream(tunnel, backend, h.grace, h.stall, onLogin, untrack)
+}
+
+// boundStream prepares a stream between a tunnel connection and a local connection for
+// tailcat.ProxyConns(tunnel, watched). Once either direction ends, the other has grace to
+// end by itself before both connections are closed, and a write to the tunnel that makes no
+// progress for stall closes them after the same grace. onLogin, if not nil, is called when
+// the bytes written to local are a Minecraft login handshake; gone is called whenever the
+// stream stops counting: a direction ended or stalled, or the proxy returned. The tunnel is
+// left unwrapped so that Tailcat can still drain it gracefully when the proxy closes it.
+func boundStream(tunnel, local net.Conn, grace, stall time.Duration, onLogin, gone func()) (watched net.Conn, done func()) {
+	closing := &hangUp{grace: grace, tunnel: tunnel, backend: local}
+	toTunnel := &writeWatch{limit: stall, onStall: func() {
+		gone()
 		closing.stalled()
 	}}
 	return &watchedBackend{
-		Conn:    backend,
+		Conn:    local,
 		onLogin: onLogin,
+		decided: onLogin == nil,
 		onEnd: func(from direction) {
-			untrack()
+			gone()
 			closing.ended(from)
 		},
-		toGuest: toGuest,
+		toGuest: toTunnel,
 	}, func() {
-		untrack()
-		toGuest.stop()
+		gone()
+		toTunnel.stop()
 		closing.stop()
 	}
+}
+
+// proxyGuestStream carries one game stream between the local Minecraft client's connection
+// and the tunnel to the host until both directions have ended, with the same protection the
+// host gives its streams: a host that vanished without closing its end of the tunnel, or
+// that stopped taking the client's bytes, does not keep the stream, and with it one of the
+// joiner's connection slots, for as long as the helper runs.
+func proxyGuestStream(local, tunnel net.Conn, grace, stall time.Duration) {
+	watched, done := boundStream(tunnel, local, grace, stall, nil, func() {})
+	defer done()
+	tailcat.ProxyConns(tunnel, watched)
 }
 
 // proxy carries one game stream between a guest's tunnel connection and the helper's
