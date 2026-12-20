@@ -7,10 +7,12 @@ import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -168,6 +170,66 @@ class HelperSessionsTest {
         assertNull(sessions.current());
         assertFalse(sessions.send(attempt, command), "nothing is sent to an attempt that was stopped");
         assertFalse(alive(pid), "the helper was killed");
+    }
+
+    /**
+     * The render thread stops a session, so stopping waits only briefly for the helper. One
+     * that does not go is ended behind the scenes: no attempt is current from the moment of
+     * the stop, the lock is free meanwhile, and the next helper starts once the old is gone.
+     */
+    @Test void stoppingDoesNotWaitForAHelperThatWillNotGo() throws Exception {
+        Path pid = directory.resolve("pid");
+        Path overlap = directory.resolve("overlap");
+        // Reads nothing and ignores being asked to end, so it has to be killed, which takes seconds.
+        String stubborn = script("stubborn", "trap '' TERM\necho $$ > '" + pid + "'\n" + READY
+                + "while :; do sleep 0.2; done\n");
+        String next = script("next", "kill -0 \"$(cat '" + pid + "')\" 2>/dev/null && touch '" + overlap + "'\n"
+                + READY + "cat >/dev/null\n");
+
+        HelperSessions.Attempt attempt = sessions.start(List.of(stubborn));
+        attempt.ready().get();
+        long start = System.nanoTime();
+        sessions.stop();
+        long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        assertTrue(millis < HelperSessions.STOP_GRACE.toMillis() + 1000, "stopping took " + millis + " ms");
+        assertTrue(alive(pid), "the helper has not gone yet");
+        assertNull(sessions.current(), "no attempt is current once it is stopped");
+        assertFalse(sessions.isCurrent(attempt));
+        assertFalse(sessions.send(attempt, "a command"));
+        assertFalse(sessions.stop(attempt), "it was already stopped");
+
+        CompletableFuture<HelperSessions.Attempt> starting = CompletableFuture.supplyAsync(() -> {
+            try {
+                return sessions.start(List.of(next));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+        Thread.sleep(300);
+        assertFalse(starting.isDone(), "the next helper waits for the one before it");
+        assertTimeoutPreemptively(Duration.ofSeconds(1), () -> assertNull(sessions.current()),
+                "the lock is free while the next helper waits");
+
+        HelperSessions.Attempt successor = starting.get(10, TimeUnit.SECONDS);
+        assertFalse(alive(pid), "the old helper was gone when the next one started");
+        successor.ready().get();
+        assertFalse(Files.exists(overlap), "the two helpers never ran at once");
+        assertTrue(sessions.isCurrent(successor));
+        assertNull(sessions.takeEnded(), "a helper that had to be killed after a stop is not a failure");
+    }
+
+    /** A helper that stops when it is told is gone by the time the stop returns, as whoever counts helpers expects. */
+    @Test void aHelperThatStopsWhenToldIsGoneWhenTheStopReturns() throws Exception {
+        Path pid = directory.resolve("pid");
+        String helper = script("helper", "echo $$ > '" + pid + "'\n" + READY + "cat >/dev/null\nsleep 0.2\n");
+        for (int round = 0; round < 3; round++) {
+            HelperSessions.Attempt attempt = sessions.start(List.of(helper));
+            attempt.ready().get();
+            assertTrue(alive(pid));
+            if (round == 0) sessions.stop();
+            else assertTrue(sessions.stop(attempt));
+            assertFalse(alive(pid), "the helper is gone after stop number " + round);
+        }
     }
 
     /** A helper that never becomes ready is ended by the startup timeout, whatever it was sent. */

@@ -6,6 +6,8 @@ import com.tailscale.mclink.fakevoice.Voicechat;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class VoiceChatDetectorTest {
@@ -20,6 +22,26 @@ class VoiceChatDetectorTest {
         assertFalse(VoiceChatDetector.installed());
         assertEquals(Voice.NOT_INSTALLED, VoiceChatDetector.detect(25565));
         assertEquals(State.NOT_INSTALLED, VoiceChatDetector.detect("no.such.Mod", LOADER, 25565).state());
+    }
+
+    @Test void whetherTheModIsInstalledIsLookedUpOnce() {
+        // A game asks on every tick, and a class that is missing is not remembered by the loader.
+        AtomicInteger lookups = new AtomicInteger();
+        ClassLoader counting = new ClassLoader(LOADER) {
+            @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (name.equals("no.such.Mod") || name.equals(FAKE)) lookups.incrementAndGet();
+                return super.loadClass(name, resolve);
+            }
+        };
+        VoiceChatDetector.Lookup absent = new VoiceChatDetector.Lookup("no.such.Mod", counting);
+        for (int tick = 0; tick < 40; tick++) assertFalse(absent.found());
+        assertEquals(1, lookups.get(), "a mod that is absent is looked for once");
+
+        VoiceChatDetector.Lookup present = new VoiceChatDetector.Lookup(FAKE, counting);
+        for (int tick = 0; tick < 40; tick++) assertTrue(present.found());
+        assertEquals(2, lookups.get(), "and so is one that is there");
+
+        for (int tick = 0; tick < 40; tick++) assertEquals(Voice.NOT_INSTALLED, VoiceChatDetector.detect(25565));
     }
 
     @Test void readsTheLivePortOfARunningVoiceServer() {

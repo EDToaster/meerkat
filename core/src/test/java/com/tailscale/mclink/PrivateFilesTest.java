@@ -15,6 +15,7 @@ import java.nio.file.attribute.AclEntry;
 import java.nio.file.attribute.AclEntryPermission;
 import java.nio.file.attribute.AclEntryType;
 import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.GroupPrincipal;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
 import java.util.EnumSet;
@@ -65,9 +66,13 @@ class PrivateFilesTest {
         assertEquals("rw-r--r--", mode(target));
     }
 
+    /** The account the in-memory file system makes the owner of every new file. */
+    private static final String OWNER = "CORP\\game.player";
+
     private static FileSystem windowsLike(List<AclEntry> inherited) {
         Configuration.Builder configuration = Configuration.windows().toBuilder()
-                .setAttributeViews("basic", "owner", "dos", "acl", "user");
+                .setAttributeViews("basic", "owner", "dos", "acl", "user")
+                .setDefaultAttributeValue("owner:owner", OWNER);
         if (inherited != null) {
             configuration.setDefaultAttributeValue("acl:acl", inherited);
         }
@@ -88,8 +93,14 @@ class PrivateFilesTest {
         assertEquals(1, entries.size(), entries.toString());
         AclEntry entry = entries.get(0);
         assertEquals(AclEntryType.ALLOW, entry.type());
-        assertEquals(principal(file.getFileSystem(), System.getProperty("user.name")), entry.principal());
+        assertEquals(principal(file.getFileSystem(), OWNER), entry.principal());
         assertEquals(EnumSet.allOf(AclEntryPermission.class), entry.permissions());
+    }
+
+    private static List<Path> filesIn(Path folder) throws IOException {
+        try (var files = Files.list(folder)) {
+            return files.toList();
+        }
     }
 
     @Test void newFileOnAnAccessListFileSystemNamesOnlyTheUser() throws Exception {
@@ -98,7 +109,54 @@ class PrivateFilesTest {
             Path file = PrivateFiles.createTemporary(folder, "secret", ".tmp");
             assertOnlyTheUser(file);
             assertEquals(0, Files.size(file));
+            assertEquals(List.of(file), filesIn(folder), "finding out who the user is leaves no file behind");
         }
+    }
+
+    @Test void theUserIsWhoeverOwnsTheGamesFilesAndNotTheNameTheGameWasGiven() throws Exception {
+        // A launcher can set user.name to anything, and a domain account's short name can be
+        // unknown to the system or belong to another account on the same computer.
+        String before = System.getProperty("user.name");
+        try (FileSystem files = windowsLike(null)) {
+            Path folder = Files.createDirectories(files.getPath("C:\\game\\meerkat"));
+            for (String name : new String[] {"somebody-else", ""}) {
+                System.setProperty("user.name", name);
+                assertOnlyTheUser(PrivateFiles.createTemporary(folder, "secret", ".tmp"));
+                Path file = Files.createFile(folder.resolve("open-" + name));
+                Files.getFileAttributeView(file, AclFileAttributeView.class)
+                        .setAcl(List.of(allow(principal(files, OWNER)), allow(principal(files, "Everyone"))));
+                PrivateFiles.tighten(file);
+                assertOnlyTheUser(file);
+            }
+        } finally {
+            System.setProperty("user.name", before);
+        }
+    }
+
+    @Test void aFileThatBelongsToSomebodyElseIsGivenToTheUserAndNotToThem() throws Exception {
+        try (FileSystem files = windowsLike(null)) {
+            Path file = Files.createFile(files.getPath("C:\\restored"));
+            UserPrincipal other = principal(files, "Administrator");
+            Files.setOwner(file, other);
+            Files.getFileAttributeView(file, AclFileAttributeView.class)
+                    .setAcl(List.of(allow(other), allow(principal(files, "Everyone"))));
+            PrivateFiles.tighten(file);
+            assertOnlyTheUser(file);
+        }
+    }
+
+    @Test void anOwningGroupGivesWayToTheNamedAccount() {
+        UserPrincipal user = () -> "CORP\\game.player";
+        UserPrincipal named = () -> "named";
+        GroupPrincipal group = () -> "BUILTIN\\Administrators";
+        assertSame(user, PrivateFiles.user(user, () -> named), "the owner of the game's files is the user");
+        assertSame(user, PrivateFiles.user(user, () -> null));
+        // A game run with administrator rights creates files that the group owns.
+        assertSame(named, PrivateFiles.user(group, () -> named));
+        assertSame(group, PrivateFiles.user(group, () -> null));
+        assertSame(group, PrivateFiles.user(group, () -> group));
+        assertSame(named, PrivateFiles.user(null, () -> named), "a file system that names no owner");
+        assertNull(PrivateFiles.user(null, () -> null));
     }
 
     @Test void newFileDoesNotKeepTheEntriesItStartedWith() throws Exception {
@@ -118,12 +176,12 @@ class PrivateFilesTest {
         try (FileSystem files = windowsLike(null)) {
             Path file = Files.createFile(files.getPath("C:\\file"));
             AclFileAttributeView view = Files.getFileAttributeView(file, AclFileAttributeView.class);
-            view.setAcl(List.of(allow(principal(files, System.getProperty("user.name"))), allow(principal(files, "Everyone"))));
+            view.setAcl(List.of(allow(principal(files, OWNER)), allow(principal(files, "Everyone"))));
             PrivateFiles.tighten(file);
             assertOnlyTheUser(file);
 
             // A list that already names the user alone is left as it is, even a narrower one.
-            List<AclEntry> narrow = List.of(allow(principal(files, System.getProperty("user.name"))));
+            List<AclEntry> narrow = List.of(allow(principal(files, OWNER)));
             view.setAcl(narrow);
             PrivateFiles.tighten(file);
             assertEquals(narrow, view.getAcl());

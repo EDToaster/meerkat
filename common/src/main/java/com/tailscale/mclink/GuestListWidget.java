@@ -26,6 +26,11 @@ import java.util.function.Supplier;
  * or, with the list focused, the arrow keys. A guest whose player is known has a Kick action at
  * the end of its line, which removes that player from the world at once. A click on Kick goes to
  * the guest that action was drawn for ({@link KickTargets}), whoever is on that line by then.
+ *
+ * <p>The list takes the keyboard focus whenever it has guests hidden or a guest to kick. One
+ * line is then chosen and marked: the arrow keys move through the guests, and Enter, Space or
+ * Delete kicks the guest of the chosen line, as a click on its Kick action does. The narrator
+ * reads the chosen guest and says what the key does.
  */
 public final class GuestListWidget extends McWidget {
     private static final int LINE_HEIGHT = 14;
@@ -34,6 +39,8 @@ public final class GuestListWidget extends McWidget {
     private static final int KICK_GAP = 6;
     private static final int KICK_HEIGHT = 12;
     private static final int RELAY = 0xff855215;
+    /** GLFW's code for the Delete key, which {@link McKeys} does not name. */
+    private static final int KEY_DELETE = 261;
 
     /** One guest as drawn. {@code hint} is the tooltip for the line, or null. */
     public record Row(String name, Component quality, Component hint) {}
@@ -60,6 +67,8 @@ public final class GuestListWidget extends McWidget {
     private BiConsumer<String, List<Integer>> kick = GuestListWidget::kickPlayer;
     private final KickTargets kicks = new KickTargets();
     private int scroll;
+    /** The line the keyboard acts on, counted from the first one shown. */
+    private int chosen;
 
     GuestListWidget(Font font, Supplier<ConnectionMonitor.View> view, int x, int y, int width, int height) {
         super(x, y, width, height, Component.translatable("mclink.guests.none"));
@@ -124,6 +133,8 @@ public final class GuestListWidget extends McWidget {
         }
         GuestWindow window = GuestWindow.of(peers.size(), guestLines(), scroll);
         scroll = window.first();
+        // Guests leave, and the chosen line is always one that is shown.
+        chosen = Math.max(0, Math.min(chosen, window.shown() - 1));
         List<Row> rows = new ArrayList<>();
         List<Line> lines = new ArrayList<>();
         for (ConnectionStatus.Peer peer : peers.subList(window.first(), window.first() + window.shown())) {
@@ -164,9 +175,11 @@ public final class GuestListWidget extends McWidget {
         // Every line keeps the Kick column free, so the qualities line up whether or not a guest has a name yet.
         int actions = kickWidth() + KICK_GAP;
         Component kickLabel = Component.translatable("mclink.host.kick");
+        boolean keyboard = isFocused() && takesFocus(shown);
         for (int index = 0; index < shown.lines().size(); index++) {
             Line line = shown.lines().get(index);
             Row row = line.row();
+            boolean chosenLine = keyboard && index == chosen;
             int qualityWidth = Math.min(font.width(row.quality()), width - NAME_OFFSET - COLUMN_GAP - 44 - actions);
             avatar(graphics, getX(), y, row.name());
             FieldGuide.text(graphics, font, Component.literal(row.name()), getX() + NAME_OFFSET, y + 3,
@@ -180,7 +193,9 @@ public final class GuestListWidget extends McWidget {
                 graphics.fill(area.x(), area.y(), area.x() + area.width(), area.y() + area.height(),
                         overKick ? FieldGuide.RED : FieldGuide.INSET);
                 if (!overKick) {
-                    graphics.outline(area.x(), area.y(), area.width(), area.height(), FieldGuide.LINE);
+                    // The action that Enter would take is marked like the line it is on.
+                    graphics.outline(area.x(), area.y(), area.width(), area.height(),
+                            chosenLine ? FieldGuide.GREEN : FieldGuide.LINE);
                 }
                 FieldGuide.text(graphics, font, kickLabel, area.x() + 4, area.y() + 2, area.width() - 4,
                         overKick ? FieldGuide.CARD : FieldGuide.INK);
@@ -191,14 +206,18 @@ public final class GuestListWidget extends McWidget {
                     && mouseY >= y && mouseY < y + LINE_HEIGHT) {
                 graphics.setTooltip(font, row.hint(), mouseX, mouseY);
             }
+            if (chosenLine) {
+                // A bar before the line, in the margin the frame leaves free.
+                graphics.fill(getX() - 2, y, getX() - 1, y + KICK_HEIGHT, FieldGuide.GREEN);
+            }
             y += LINE_HEIGHT;
         }
         if (contents.more() != null) {
             FieldGuide.text(graphics, font, contents.more(), getX() + NAME_OFFSET, y + 3,
                     width - NAME_OFFSET, FieldGuide.MUTED);
         }
-        // A click on Kick focuses the list like any widget; the frame is for a list that the keyboard can scroll.
-        if (isFocused() && contents.more() != null) {
+        // A click on Kick focuses the list like any widget; the frame is for a list that the keyboard can use.
+        if (keyboard) {
             graphics.outline(getX() - 3, getY() - 3, width + 6, height + 5, FieldGuide.GREEN);
         }
     }
@@ -215,12 +234,56 @@ public final class GuestListWidget extends McWidget {
         return scrollBy(scrollY > 0 ? -1 : 1);
     }
 
+    /**
+     * The arrow keys go through the guests: the list scrolls while it can, with the chosen line
+     * staying where it is, and at either end the chosen line moves instead, so that every guest
+     * comes to be on it. A key that moves nothing is not taken, and moves the focus on. Enter,
+     * Space and Delete kick the guest of the chosen line.
+     */
     @Override
     protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == McKeys.DOWN) {
-            return scrollBy(1);
+        switch (keyCode) {
+            case McKeys.DOWN:
+                return scrollBy(1) || choose(chosen + 1);
+            case McKeys.UP:
+                return scrollBy(-1) || choose(chosen - 1);
+            case McKeys.ENTER:
+            case McKeys.KP_ENTER:
+            case McKeys.SPACE:
+            case KEY_DELETE:
+                return kickChosen();
+            default:
+                return false;
         }
-        return keyCode == McKeys.UP && scrollBy(-1);
+    }
+
+    /** Moves the chosen line, if there is a guest on {@code line}. Returns whether it moved. */
+    private boolean choose(int line) {
+        Shown shown = shown();
+        if (shown == null || line < 0 || line >= shown.lines().size() || line == chosen) {
+            return false;
+        }
+        chosen = line;
+        return true;
+    }
+
+    /**
+     * Kicks the guest whose Kick action the last frame drew on the chosen line. Like a click,
+     * this goes by what was drawn, so the guest is the one the host saw marked. Returns false
+     * for a line without the action, whose guest has no player yet.
+     */
+    private boolean kickChosen() {
+        if (!active || !McCompat.isVisible(this)) {
+            return false;
+        }
+        KickArea area = kickAreaOf(chosen);
+        KickTargets.Target target = kicks.at(area.x(), area.y());
+        if (target == null) {
+            return false;
+        }
+        playClickSound();
+        kick.accept(target.name(), target.ports());
+        return true;
     }
 
     /** Moves the first guest shown by {@code lines}. Returns whether the list moved. */
@@ -248,6 +311,8 @@ public final class GuestListWidget extends McWidget {
         if (target == null) {
             return false;
         }
+        // The click focuses the list, and the keyboard carries on from the line that was clicked.
+        chosen = Math.max(0, (target.y() - getY()) / LINE_HEIGHT - 1);
         playClickSound();
         kick.accept(target.name(), target.ports());
         return true;
@@ -261,26 +326,53 @@ public final class GuestListWidget extends McWidget {
                         Boolean.TRUE.equals(kicked) ? "mclink.host.kicked_guest" : "mclink.host.kick_missed", name))));
     }
 
-    /** Keyboard focus is only useful for scrolling, so the list takes it only when guests are hidden. */
+    /** The list takes the keyboard focus when there is something to do with it: guests to scroll to, or one to kick. */
     @Override
     public ComponentPath nextFocusPath(FocusNavigationEvent event) {
-        Contents contents = contents();
-        return contents != null && contents.more() != null ? super.nextFocusPath(event) : null;
+        return takesFocus(shown()) ? super.nextFocusPath(event) : null;
     }
 
+    private static boolean takesFocus(Shown shown) {
+        return shown != null && (shown.contents().more() != null || shown.lines().stream().anyMatch(Line::named));
+    }
+
+    /**
+     * With the keyboard on the list, the narrator reads the heading and the chosen guest, where
+     * that guest is among all of them, and what the keys do. Under the pointer alone it reads
+     * the heading and the guests shown.
+     */
     @Override
     protected void updateWidgetNarration(NarrationElementOutput output) {
-        Contents contents = contents();
-        if (contents == null) {
+        Shown shown = shown();
+        if (shown == null) {
+            return;
+        }
+        Contents contents = shown.contents();
+        if (isFocused() && !shown.lines().isEmpty()) {
+            Line line = shown.lines().get(chosen);
+            ConnectionMonitor.View current = view.get();
+            int guests = current.status() == null ? shown.lines().size() : current.status().peers().size();
+            output.add(NarratedElementType.TITLE, contents.heading(), spoken(line.row()));
+            output.add(NarratedElementType.POSITION,
+                    Component.translatable("narrator.position.list", scroll + chosen + 1, guests));
+            if (line.named()) {
+                output.add(NarratedElementType.USAGE, Component.translatable("mclink.host.kick.usage", line.row().name()),
+                        Component.translatable("narration.selection.usage"));
+            } else {
+                output.add(NarratedElementType.USAGE, Component.translatable("narration.selection.usage"));
+            }
             return;
         }
         Component[] lines = new Component[contents.rows().size() + 1];
         lines[0] = contents.heading();
         for (int i = 0; i < contents.rows().size(); i++) {
-            Row row = contents.rows().get(i);
-            lines[i + 1] = Component.empty().append(row.name()).append(" ").append(row.quality());
+            lines[i + 1] = spoken(contents.rows().get(i));
         }
         output.add(NarratedElementType.TITLE, lines);
+    }
+
+    private static Component spoken(Row row) {
+        return Component.translatable("mclink.guests.narration", row.name(), row.quality());
     }
 
     private int guestLines() {

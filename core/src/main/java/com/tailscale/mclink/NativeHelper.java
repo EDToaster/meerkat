@@ -8,17 +8,48 @@ import java.io.InputStream;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class NativeHelper {
     private NativeHelper() {}
 
     static final String DIRECTORY = "meerkat";
+    /** What the files that a helper is unpacked into are called before they get their name. */
+    private static final String TEMPORARY_PREFIX = "meerkat-";
+    private static final String TEMPORARY_SUFFIX = ".tmp";
+
+    /**
+     * An unpacked helper whose checksum this game has already found to be right.
+     *
+     * @param size     the file's size then
+     * @param modified when the file was last modified then, in milliseconds
+     * @param sha256   the checksum it had, in lower case
+     */
+    private record Verified(long size, long modified, String sha256) {
+        static Verified of(Path file, String sha256) throws IOException {
+            BasicFileAttributes attributes = Files.readAttributes(file, BasicFileAttributes.class);
+            return new Verified(attributes.size(), attributes.lastModifiedTime().toMillis(), sha256.toLowerCase(Locale.ROOT));
+        }
+    }
+
+    /**
+     * The helpers verified since the game started, by path. Every helper start comes through
+     * {@link #extract}, and reading some 20 MB again each time would hold up whoever starts
+     * it. A file is read again as soon as its size or modification time differs. Nothing is
+     * remembered between runs of the game, so each run verifies the helper once.
+     */
+    private static final Map<Path, Verified> VERIFIED = new ConcurrentHashMap<>();
 
     // A presence check can still be extracting when a join starts. JVM file locks
     // throw on overlapping locks in the same process rather than waiting.
@@ -81,8 +112,11 @@ public final class NativeHelper {
         Path lockPath = dir.resolve("extract.lock");
         try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
              FileLock ignored = channel.lock()) {
-            if (Files.isRegularFile(destination) && sha256(destination).equalsIgnoreCase(expected)) return destination;
-            Path temporary = Files.createTempFile(dir, "meerkat-", ".tmp");
+            // Whoever holds the lock is the only one unpacking here, so a temporary file found
+            // now was left by a game that was closed or crashed in the middle of it.
+            deleteStrayTemporaries(dir);
+            if (Files.isRegularFile(destination) && verified(destination, expected)) return destination;
+            Path temporary = Files.createTempFile(dir, TEMPORARY_PREFIX, TEMPORARY_SUFFIX);
             try {
                 try (InputStream in = NativeHelper.class.getResourceAsStream(resource)) {
                     if (in == null) {
@@ -99,10 +133,53 @@ public final class NativeHelper {
                 } catch (AtomicMoveNotSupportedException e) {
                     Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING);
                 }
+                VERIFIED.put(key(destination), Verified.of(destination, expected));
                 return destination;
             } finally {
                 Files.deleteIfExists(temporary);
             }
+        }
+    }
+
+    /**
+     * Whether the unpacked helper has the expected checksum. The file is read only if it is
+     * not the one this game verified before, going by its size and modification time.
+     */
+    private static boolean verified(Path file, String expected) throws IOException {
+        Path key = key(file);
+        Verified before = Verified.of(file, expected);
+        if (before.equals(VERIFIED.get(key))) {
+            return true;
+        }
+        VERIFIED.remove(key);
+        if (!sha256(file).equalsIgnoreCase(expected)) {
+            return false;
+        }
+        // Remembered only if the file stayed as it was while it was read.
+        if (before.equals(Verified.of(file, expected))) {
+            VERIFIED.put(key, before);
+        }
+        return true;
+    }
+
+    private static Path key(Path file) {
+        return file.toAbsolutePath().normalize();
+    }
+
+    /** Deletes what an interrupted unpacking left in {@code dir}. A file that cannot be deleted stays. */
+    private static void deleteStrayTemporaries(Path dir) {
+        try (DirectoryStream<Path> stray = Files.newDirectoryStream(dir, TEMPORARY_PREFIX + "*" + TEMPORARY_SUFFIX)) {
+            for (Path file : stray) {
+                try {
+                    if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                        Files.delete(file);
+                    }
+                } catch (IOException e) {
+                    // Another program may hold it open. The next start tries again.
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            // Unpacking does not depend on this.
         }
     }
 

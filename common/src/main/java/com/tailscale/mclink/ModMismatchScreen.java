@@ -25,9 +25,15 @@ public final class ModMismatchScreen extends McScreen {
     private static final int PAD = 16;
     private static final int ROW = 12;
     private static final int BUTTON_GAP = 6;
+    /** How many differences the narrator is given at a time. The arrow keys bring the others. */
+    static final int SPOKEN = 5;
 
-    /** One line of the list: the tag of a group when {@code detail} is null, or else one difference. */
-    private record Row(Component text, Component detail) {}
+    /**
+     * One line of the list: the tag of a group when {@code detail} is null, or else one
+     * difference. {@code spoken} is the place, in the order the narrator reads them, of the
+     * line's difference, or of the first one under a tag.
+     */
+    private record Row(Component text, Component detail, int spoken) {}
 
     private final Component message = Component.translatable("mclink.preflight.message");
     private final Screen previous;
@@ -36,6 +42,10 @@ public final class ModMismatchScreen extends McScreen {
     private final Runnable cancel;
     private final BooleanSupplier joining;
     private final List<Row> rows = new ArrayList<>();
+    /** The differences in the order of the list, which is the order they are read out in. */
+    private final List<ModPreflight.Difference> listed = new ArrayList<>();
+    /** The first difference the narrator is given. */
+    private int said;
     private final CopyFeedback copied = new CopyFeedback();
     private List<FormattedCharSequence> messageLines = List.of();
     private Button cancelButton;
@@ -71,13 +81,15 @@ public final class ModMismatchScreen extends McScreen {
         if (differences.isEmpty()) {
             return;
         }
-        rows.add(new Row(tag, null));
+        rows.add(new Row(tag, null, listed.size()));
         for (ModPreflight.Difference difference : differences) {
             Component versions = Component.translatable("mclink.preflight.versions", difference.host(), difference.yours());
+            int place = listed.size();
+            listed.add(difference);
             rows.add(switch (kind) {
-                case MINECRAFT -> new Row(versions, Component.empty());
-                case MISSING -> new Row(Component.literal(difference.name()), Component.literal(difference.host()));
-                case DIFFERENT -> new Row(Component.literal(difference.name()), versions);
+                case MINECRAFT -> new Row(versions, Component.empty(), place);
+                case MISSING -> new Row(Component.literal(difference.name()), Component.literal(difference.host()), place);
+                case DIFFERENT -> new Row(Component.literal(difference.name()), versions, place);
             });
         }
     }
@@ -92,6 +104,7 @@ public final class ModMismatchScreen extends McScreen {
         // The list takes the room the window has left, and scrolls when that is too little.
         visible = FieldGuide.clamp((height - 2 * PAD - 16 - aboveList - belowList) / ROW, 1, Math.max(1, rows.size()));
         scroll = FieldGuide.clamp(scroll, 0, lastScroll());
+        said = Math.max(said, firstShown());
         y = (height - aboveList - visible * ROW - belowList) / 2;
         listTop = y + aboveList;
         footerY = listTop + visible * ROW + 10;
@@ -149,11 +162,33 @@ public final class ModMismatchScreen extends McScreen {
         return Component.translatable(copied.showing() ? "mclink.copied" : "mclink.preflight.copy");
     }
 
-    /** Moves the first line shown by {@code lines}. Returns whether the list moved. */
+    /**
+     * Moves the first line shown by {@code lines}. Returns whether the list moved. The narrator
+     * then starts from the first difference that is shown.
+     */
     public boolean scrollBy(int lines) {
         int before = scroll;
         scroll = FieldGuide.clamp(scroll + lines, 0, lastScroll());
+        if (scroll != before) {
+            said = firstShown();
+        }
         return scroll != before;
+    }
+
+    /** The first difference on the lines that are shown. */
+    private int firstShown() {
+        return rows.isEmpty() ? 0 : rows.get(Math.min(scroll, rows.size() - 1)).spoken();
+    }
+
+    /**
+     * Has the narrator start at the difference {@code first} without moving the list, which is
+     * how the differences that a list at its end shows but does not read out are reached.
+     * Returns whether that changed anything.
+     */
+    private boolean sayFrom(int first) {
+        int before = said;
+        said = FieldGuide.clamp(first, firstShown(), Math.max(firstShown(), listed.size() - 1));
+        return said != before;
     }
 
     private int lastScroll() {
@@ -179,23 +214,39 @@ public final class ModMismatchScreen extends McScreen {
 
     @Override
     protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) {
+        // The list moves while it can. Where it cannot, the keys move what is read out alone.
         boolean moved = switch (keyCode) {
-            case McKeys.DOWN -> scrollBy(1);
-            case McKeys.UP -> scrollBy(-1);
-            case McKeys.PAGE_DOWN -> scrollBy(visible);
-            case McKeys.PAGE_UP -> scrollBy(-visible);
+            case McKeys.DOWN -> scrollBy(1) || sayFrom(said + 1);
+            case McKeys.UP -> said > firstShown() ? sayFrom(said - 1) : scrollBy(-1);
+            case McKeys.PAGE_DOWN -> scrollBy(visible) || sayFrom(said + SPOKEN);
+            case McKeys.PAGE_UP -> said > firstShown() ? sayFrom(firstShown()) : scrollBy(-visible);
             default -> false;
         };
         return moved;
     }
 
+    /**
+     * What the narrator says of the screen: how many differences there are of each kind, and
+     * then a few of them, from the first one shown. It is said again when the keys move on, so
+     * a long list is heard a few differences at a time and not all at once.
+     */
     @Override
     public Component getNarrationMessage() {
-        MutableComponent narration = title.copy().append(" ").append(message);
-        for (ModPreflight.Difference difference : report.differences()) {
-            narration.append(" ").append(line(difference));
+        List<Component> parts = new ArrayList<>();
+        parts.add(title);
+        parts.add(message);
+        parts.add(Component.translatable("mclink.preflight.narration.counts", Integer.toString(listed.size()),
+                Integer.toString(report.of(ModPreflight.Kind.MISSING).size()),
+                Integer.toString(report.of(ModPreflight.Kind.DIFFERENT).size())));
+        int from = Math.min(said, listed.size());
+        int to = Math.min(from + SPOKEN, listed.size());
+        for (ModPreflight.Difference difference : listed.subList(from, to)) {
+            parts.add(line(difference));
         }
-        return narration;
+        if (to < listed.size()) {
+            parts.add(Component.translatable("mclink.preflight.narration.more", Integer.toString(listed.size() - to)));
+        }
+        return CommonComponents.joinForNarration(parts.toArray(Component[]::new));
     }
 
     @Override

@@ -466,6 +466,13 @@ public final class HostSettings {
             return unreadable;
         }
         try {
+            // The file names the players a host lets in. One that was copied here, restored from
+            // a backup, or written before files were created privately may be open to others.
+            PrivateFiles.tighten(file);
+        } catch (IOException | RuntimeException e) {
+            LOG.warn("Could not restrict access to the host settings file {}", file);
+        }
+        try {
             String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
             return new Contents(parse(text), false);
         } catch (IOException | RuntimeException e) {
