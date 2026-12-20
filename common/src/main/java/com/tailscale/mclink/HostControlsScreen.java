@@ -40,6 +40,8 @@ public final class HostControlsScreen extends McScreen {
     private List<String> connectedShown = List.of();
     private final IntegratedServer server;
     private final Settings initial;
+    /** Whether the world is a hardcore one, where the guests' game mode cannot be chosen. */
+    private final boolean hardcore;
     private Settings draft;
     private SharePage area;
     private int leftWidth;
@@ -71,7 +73,10 @@ public final class HostControlsScreen extends McScreen {
         this.parent = parent;
         this.server = server;
         this.initial = current;
-        this.draft = current;
+        // A hardcore world gives its guests its own game mode whatever is chosen, as it does
+        // when Minecraft opens it to LAN. A choice kept for it is dropped when the screen is left.
+        this.hardcore = server != null && server.isHardcore();
+        this.draft = hardcore ? current.withGameMode(null) : current;
     }
 
     /** The settings as they will be kept when the screen is left. */
@@ -115,7 +120,8 @@ public final class HostControlsScreen extends McScreen {
         name = new GuideEditBox(font, rightX + 1, top + 25, rightWidth - 46, 18, Component.translatable("mclink.host.allowlist.name"));
         name.setMaxLength(HostSettings.MAX_NAME_LENGTH);
         name.setTextFilter(text -> text.chars().allMatch(c -> c > 32 && c < 127));
-        name.setHint(Component.translatable("mclink.host.allowlist.name").withStyle(style -> style.withColor(FieldGuide.LINE & 0xffffff)));
+        // The colour of the quieter texts, which is dark enough on the field to be read.
+        name.setHint(Component.translatable("mclink.host.allowlist.name").withStyle(style -> style.withColor(FieldGuide.MUTED & 0xffffff)));
         name.setValue(typed);
         name.setResponder(value -> refresh());
         addRenderableWidget(name);
@@ -153,6 +159,9 @@ public final class HostControlsScreen extends McScreen {
 
     /** The mode on the button: the host's choice, or else the one guests get in this world as it is. */
     private GameType shownMode() {
+        if (hardcore) {
+            return server.getDefaultGameType();
+        }
         if (draft.gameMode() != null) {
             return draft.gameMode();
         }
@@ -212,6 +221,8 @@ public final class HostControlsScreen extends McScreen {
     /** Brings every label, and the lines under the allowlist, in line with the settings. */
     private void refresh() {
         gameMode.setMessage(Component.translatable("mclink.host.game_mode", shownMode().getShortDisplayName()));
+        gameMode.active = !hardcore;
+        gameMode.setTooltip(hardcore ? Tooltip.create(Component.translatable("mclink.host.game_mode.hardcore")) : null);
         commands.setMessage(Component.translatable("mclink.host.commands", onOff(draft.allowCommands())));
         autoShare.setMessage(Component.translatable("mclink.host.auto_share", onOff(draft.autoShare())));
         allowlist.setMessage(Component.translatable("mclink.host.allowlist", onOff(draft.allowlistEnabled())));
@@ -275,8 +286,10 @@ public final class HostControlsScreen extends McScreen {
 
     @Override
     public Component getNarrationMessage() {
+        // A button that is off is not reached with the keyboard, so why it is off is said here.
         return CommonComponents.joinForNarration(title, SharePage.worldName(minecraft),
-                Component.translatable("mclink.host.max_players", Integer.toString(draft.maxPlayers())), warning());
+                Component.translatable("mclink.host.max_players", Integer.toString(draft.maxPlayers())),
+                hardcore ? Component.translatable("mclink.host.game_mode.hardcore") : Component.empty(), warning());
     }
 
     /** An allowlist that is on and empty lets nobody in, which is worth saying before the host leaves. */

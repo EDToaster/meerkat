@@ -9,20 +9,32 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.level.GameType;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
  * The host's rules for the world Meerkat is sharing: who may log in, how many players fit, and
  * the game mode and commands guests get. The rules exist only for a host attempt and only for
- * that attempt's server, so a world that is merely open to LAN keeps Minecraft's own behaviour.
+ * that attempt's server, so a world that its host opened to LAN keeps Minecraft's own behaviour.
  * {@link HostSessions} keeps the order in which an attempt takes hold of the world and lets go.
+ *
+ * <p>A world that Meerkat opened to LAN itself, in order to share it, is another matter. Its
+ * host asked for a private invitation and never for LAN, and Minecraft cannot close a world
+ * to LAN again. Once such a world is no longer shared, nobody but its host can log in to it,
+ * until it is shared again. See {@link Opened}.
  */
 public final class HostAccess {
     /** What the server decides about one login. */
-    public enum Decision { ALLOW, NOT_ALLOWED, WORLD_FULL }
+    public enum Decision {
+        ALLOW, NOT_ALLOWED, WORLD_FULL,
+        /** Meerkat opened the world to LAN to share it, and it is not shared now. */
+        NOT_SHARED
+    }
 
     /** @param allowed the allowlist in lower case */
     public record Rules(int maxPlayers, boolean allowlistEnabled, Set<String> allowed) {
@@ -57,7 +69,56 @@ public final class HostAccess {
         }
     });
 
+    /**
+     * The servers that Meerkat opened to LAN itself. A server is held weakly and compared by
+     * identity, so that one that has stopped is not kept, and is forgotten when it stops or
+     * is no longer open. The server thread asks at each login while the client thread adds
+     * and forgets.
+     */
+    static final class Opened<S> {
+        private final Set<S> servers = Collections.newSetFromMap(new WeakHashMap<>());
+
+        synchronized void add(S server) {
+            servers.add(server);
+        }
+
+        /** Whether Meerkat opened a server that {@code which} holds for. */
+        synchronized boolean any(Predicate<S> which) {
+            for (S server : servers) {
+                if (which.test(server)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /** Forgets every server that {@code stillOpen} does not hold for. */
+        synchronized void keep(Predicate<S> stillOpen) {
+            servers.removeIf(stillOpen.negate());
+        }
+
+        synchronized int size() {
+            return servers.size();
+        }
+    }
+
+    private static final Opened<IntegratedServer> OPENED = new Opened<>();
+
     private HostAccess() {}
+
+    /**
+     * Whether a player may log in to a world that is open to LAN, shared or not.
+     *
+     * @param rules           the rules of the session that shares the world, or null when Meerkat does not share it
+     * @param openedByMeerkat whether Meerkat opened the world to LAN, and not its host
+     */
+    public static Decision decide(Rules rules, boolean openedByMeerkat, String name, boolean owner, int playerCount) {
+        if (rules != null) {
+            return decide(rules, name, owner, playerCount);
+        }
+        // Without a session there are no rules, and a world its host opened is Minecraft's to decide about.
+        return openedByMeerkat && !owner ? Decision.NOT_SHARED : Decision.ALLOW;
+    }
 
     /**
      * Whether a player may log in.
@@ -101,9 +162,22 @@ public final class HostAccess {
         SESSIONS.end(session);
     }
 
-    /** Lets go of a session whose server has stopped. Call once per client tick. */
+    /**
+     * Records that Meerkat has just opened the server to LAN, which its host had not done.
+     * From then on only a session lets anybody but the host log in. See {@link Opened}.
+     */
+    static void openedLan(IntegratedServer server) {
+        OPENED.add(server);
+    }
+
+    /**
+     * Lets go of a session whose server has stopped, and of the servers Meerkat opened to LAN
+     * that have stopped or are closed to LAN again. Call once per client tick.
+     */
     static void releaseStopped() {
         SESSIONS.releaseStopped();
+        // Where Minecraft can close a world to LAN, a host who opens it again decides anew.
+        OPENED.keep(server -> server.isRunning() && !server.isStopped() && server.isPublished());
     }
 
     /**
@@ -117,18 +191,23 @@ public final class HostAccess {
 
     /**
      * Called from the login check. The reason to turn the player away, or null to let Minecraft decide.
+     * A world that is not shared turns away everybody but its host if Meerkat opened it to LAN,
+     * and is Minecraft's to decide about if its host did.
      *
      * @param isOwner whether the player is the one whose singleplayer world this is
      */
     public static Component loginDenial(PlayerList players, String playerName, boolean isOwner) {
         HostSessions.Hosted<IntegratedServer> current = SESSIONS.hosted();
-        if (current == null || current.server().getPlayerList() != players) {
-            return null;
-        }
-        return switch (decide(current.rules(), playerName, isOwner, players.getPlayerCount())) {
+        Rules rules = current != null && current.server().getPlayerList() == players ? current.rules() : null;
+        // The rules hold until the server has put the world back, so there is no moment between
+        // a session and what comes after it in which a world that Meerkat opened lets anybody in.
+        boolean opened = rules == null && !isOwner
+                && OPENED.any(server -> server.getPlayerList() == players && server.isPublished());
+        return switch (decide(rules, opened, playerName, isOwner, players.getPlayerCount())) {
             case ALLOW -> null;
             case NOT_ALLOWED -> message("mclink.host.not_allowed");
             case WORLD_FULL -> message("mclink.host.world_full");
+            case NOT_SHARED -> message("mclink.host.lan_closed");
         };
     }
 

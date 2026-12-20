@@ -120,6 +120,22 @@ class UdpStatusTest {
         assertEquals("5000, 5001 +6", UdpStatus.list(List.of(5000, 5001, 5002, 5003, 5004, 5005, 5006, 5007)));
     }
 
+    @Test void theCountOfThePortsLeftOutIsWordedByTheGame() {
+        // The game words it from its language file; this stands in for a translation.
+        UdpStatus.countRestWith((listed, more) -> listed + " y " + more + " más");
+        try {
+            assertEquals("5000, 5001, 5002", UdpStatus.list(List.of(5000, 5001, 5002)), "a list that is whole has nothing to count");
+            assertEquals("5000, 5001 y 2 más", UdpStatus.list(List.of(5000, 5001, 5002, 5003)));
+            UdpSettings extra = new UdpSettings(false, List.of(5000, 5001, 5002, 5003));
+            List<Integer> wanted = UdpStatus.wantedPorts(extra, Voice.NOT_INSTALLED);
+            assertEquals(Message.info("mclink.udp.carried", "5000, 5001 y 2 más"),
+                    UdpStatus.hostMessage(extra, Voice.NOT_INSTALLED, wanted, hostEvent(wanted, List.of())));
+        } finally {
+            UdpStatus.countRestWith(null);
+        }
+        assertEquals("5000, 5001 +2", UdpStatus.list(List.of(5000, 5001, 5002, 5003)));
+    }
+
     @Test void guestWithSimpleVoiceChatIsToldAboutTheVoicePort() {
         assertEquals(Message.info("mclink.voice.guest_carried", "54947"),
                 UdpStatus.guestMessage(guestEvent(List.of(54947), List.of(), 54947), true));

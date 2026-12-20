@@ -521,7 +521,8 @@ final class HostControlsSmoke {
             if (HostAccess.isHosting(server)) return false;
             List<String> answers = logins(server, "Stranger");
             if (answers == null) return false;
-            check(answers.equals(List.of("allowed")), "Minecraft decides about logins by itself again: " + answers);
+            // Meerkat opened this world to LAN, which Minecraft cannot close again, so nobody but the host gets in.
+            check(answers.equals(List.of("mclink.host.lan_closed")), "a world Meerkat opened to LAN lets nobody in once it is not shared: " + answers);
             check(server.getPlayerList().getMaxPlayers() == 8, "and reports its own player limit, got "
                     + server.getPlayerList().getMaxPlayers());
             return true;
@@ -570,7 +571,8 @@ final class HostControlsSmoke {
             check(client.gameMode.getPlayerMode() == GameType.CREATIVE, "the host keeps their own game mode");
             List<String> answers = logins(server, "Stranger");
             if (answers == null) return false;
-            check(answers.equals(List.of("allowed")), "Minecraft decides about logins by itself again: " + answers);
+            // Meerkat opened this world to LAN, which Minecraft cannot close again, so nobody but the host gets in.
+            check(answers.equals(List.of("mclink.host.lan_closed")), "a world Meerkat opened to LAN lets nobody in once it is not shared: " + answers);
             check(server.getPlayerList().getMaxPlayers() == 8, "and reports its own player limit");
             return true;
         });

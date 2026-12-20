@@ -17,6 +17,8 @@ public final class ShareScreen extends McScreen {
     private boolean started;
     /** The host's settings cannot be read, so nothing is shared until the host resets them. */
     private boolean unreadable;
+    /** Sharing failed or ended and nothing is being started, so the screen offers to try again. */
+    private boolean idle;
     private Button copy;
     private GuestListWidget guests;
     private SharePage page;
@@ -36,6 +38,9 @@ public final class ShareScreen extends McScreen {
 
     /** Whether the screen offers Reset Settings because the host's settings cannot be read. */
     public boolean offersReset() { return unreadable; }
+
+    /** Whether the screen offers Retry because the world is neither shared nor being shared. */
+    public boolean offersRetry() { return idle && invite == null; }
 
     @Override
     public Component getNarrationMessage() {
@@ -83,6 +88,12 @@ public final class ShareScreen extends McScreen {
             addRenderableWidget(FieldGuide.button(Component.translatable("mclink.host.settings"),
                     b -> openSettings(), page.right() - 98 - 6 - 64, page.footerY(), 64, 20, FieldGuide.Tone.SECONDARY));
         }
+        if (offersRetry()) {
+            // Above the rule, over Stop Sharing, where the guest list is while the world is shared.
+            // A failure's text ends above it: three lines are 33 high, and the list's place is taller.
+            addRenderableWidget(FieldGuide.button(Component.translatable("mclink.retry"), b -> retry(),
+                    page.right() - 98, page.footerY() - 34, 98, 20, FieldGuide.Tone.PRIMARY));
+        }
         if (!started) {
             started = true;
             // A world that is already shared, or being shared, is shown as it is rather than
@@ -93,13 +104,18 @@ public final class ShareScreen extends McScreen {
                     if (ErrorMessages.HOST_SETTINGS_UNREADABLE.equals(HelperFailure.of(error).code())
                             && !HelperFailure.isCancellation(error)) {
                         unreadable = true;
-                        rebuildWidgets();
                     }
+                    // A start that was cancelled has no message of its own, and is not still starting.
+                    if (HelperFailure.isCancellation(error)) {
+                        status = Component.translatable("mclink.stopped");
+                    }
+                    idle = true;
                 } else {
                     invite = value;
+                    idle = false;
                     status = Component.translatable("mclink.sharing");
-                    rebuildWidgets();
                 }
+                rebuildWidgets();
             }));
         }
     }
@@ -122,6 +138,17 @@ public final class ShareScreen extends McScreen {
         }
     }
 
+    /**
+     * Shares the world again after a failure, or after sharing ended by itself. A world that
+     * has meanwhile been shared again is shown as it is.
+     */
+    private void retry() {
+        idle = false;
+        started = false;
+        status = Component.translatable("mclink.starting");
+        rebuildWidgets();
+    }
+
     /** The host asked to start again from the defaults. The world is then shared under them. */
     private void resetSettings() {
         try {
@@ -132,6 +159,7 @@ public final class ShareScreen extends McScreen {
         }
         unreadable = false;
         if (invite == null) {
+            idle = false;
             started = false;
             status = Component.translatable("mclink.starting");
         }
@@ -142,6 +170,7 @@ public final class ShareScreen extends McScreen {
     public void tick() {
         if (invite != null && !McLinkClient.state().isRunning()) {
             invite = null;
+            idle = true;
             status = Component.translatable("mclink.stopped");
             rebuildWidgets();
         }

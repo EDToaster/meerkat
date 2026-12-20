@@ -20,6 +20,12 @@ public final class VoiceChatDetector {
     static final String MOD_CLASS = "de.maxhenkel.voicechat.Voicechat";
     private static final Logger LOG = LoggerFactory.getLogger("mclink/udp");
     private static boolean warned;
+    /**
+     * Whether the mod is installed. The mods of a game do not change while it runs, and the
+     * answer is asked for on every tick of a session: looked up each time, a game that lacks
+     * the mod would fail to load its class twenty times a second.
+     */
+    private static final Lookup INSTALLED = new Lookup(MOD_CLASS, VoiceChatDetector.class.getClassLoader());
 
     private VoiceChatDetector() {}
 
@@ -39,7 +45,29 @@ public final class VoiceChatDetector {
 
     /** True if Simple Voice Chat is installed in this game. */
     public static boolean installed() {
-        return modClass(MOD_CLASS, VoiceChatDetector.class.getClassLoader()) != null;
+        return INSTALLED.found();
+    }
+
+    /** Looks for a mod's class once and keeps the answer. */
+    static final class Lookup {
+        private final String className;
+        private final ClassLoader loader;
+        private volatile Boolean found;
+
+        Lookup(String className, ClassLoader loader) {
+            this.className = className;
+            this.loader = loader;
+        }
+
+        boolean found() {
+            Boolean known = found;
+            if (known == null) {
+                // Two threads that ask at the same time both look, and find the same.
+                known = modClass(className, loader) != null;
+                found = known;
+            }
+            return known;
+        }
     }
 
     /**
@@ -47,6 +75,9 @@ public final class VoiceChatDetector {
      * open on, used only if the installed version no longer has the members read here.
      */
     public static Voice detect(int lanPort) {
+        if (!installed()) {
+            return Voice.NOT_INSTALLED;
+        }
         return detect(MOD_CLASS, VoiceChatDetector.class.getClassLoader(), lanPort);
     }
 

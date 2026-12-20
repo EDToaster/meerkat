@@ -7,14 +7,19 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.io.StringReader;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -320,6 +325,191 @@ class HelperProcessTest {
                 assertTrue(logged.toString().contains("helper event"), "the kind of problem is logged: " + logged);
                 assertFalse(logged.toString().contains("SENTINEL"), line + " is quoted in the log: " + logged);
             }
+        }
+    }
+
+    /** A helper's output is kept a line at a time, so one that never ends its line is not kept whole. */
+    @Test void aLineOfOutputIsKeptOnlyUpToTheLimit() throws IOException {
+        HelperProcess.Lines lines = new HelperProcess.Lines(new StringReader("ab\r\ncd\n\nabcdefghij\na\rb\nlast\r"), 4);
+        assertEquals("ab", lines.next(), "a carriage return before the line feed is not part of the line");
+        assertFalse(lines.cut());
+        assertEquals("cd", lines.next());
+        assertEquals("", lines.next());
+        assertEquals(0, lines.length());
+        assertEquals("abcd", lines.next());
+        assertTrue(lines.cut(), "the rest of a long line is read and dropped");
+        assertEquals(10, lines.length());
+        assertEquals("a\rb", lines.next(), "the next line is whole again");
+        assertFalse(lines.cut());
+        assertEquals("last", lines.next().trim(), "output that ends without a line feed is a line too");
+        assertNull(lines.next());
+        assertNull(lines.next());
+
+        HelperProcess.Lines exact = new HelperProcess.Lines(new StringReader("abcd\nabcde\n"), 4);
+        assertEquals("abcd", exact.next());
+        assertFalse(exact.cut(), "a line as long as the limit is whole");
+        assertEquals("abcd", exact.next());
+        assertTrue(exact.cut());
+    }
+
+    @Test void aLineTooLongToKeepFailsTheStartAndIsSkippedAfterReady() throws Exception {
+        int length = HelperProcess.MAX_LINE + 1000;
+        String endless = "head -c " + length + " /dev/zero | tr '\\0' 'a'\necho\n";
+        Path before = script(endless + "cat >/dev/null\n");
+        try (HelperProcess process = HelperProcess.start(before, List.of(), event -> {})) {
+            ExecutionException e = assertThrows(ExecutionException.class, () -> process.ready(TIMEOUT).get());
+            assertInstanceOf(IOException.class, e.getCause());
+            assertTrue(e.getCause().getMessage().contains("too long"), e.getCause().getMessage());
+        }
+
+        Path after = script("""
+                echo '{"type":"ready","mode":"join","address":"127.0.0.1:4000"}'
+                %s
+                echo '{"type":"error","code":"host_unreachable","message":"later"}'
+                cat >/dev/null
+                """.formatted(endless));
+        List<HelperEvent> events = new CopyOnWriteArrayList<>();
+        try (LogCapture log = new LogCapture("mclink/helper");
+             HelperProcess process = HelperProcess.start(after, List.of(), events::add)) {
+            process.ready(TIMEOUT).get();
+            awaitAtLeast(events, 2);
+            assertEquals(List.of("ready", "error"), events.stream().map(HelperEvent::type).toList(),
+                    "the long line is dropped and the one after it still arrives");
+            assertTrue(process.isAlive(), "a line that is too long does not end a helper that is working");
+            assertEquals(1, log.lines().size(), log.lines().toString());
+            assertTrue(log.lines().get(0).contains(length + " characters"), "its whole length is noted: " + log.lines());
+            assertTrue(log.lines().get(0).length() < 200, "and none of the line itself");
+        }
+    }
+
+    @Test void whatAHelperWritesToItsErrorOutputIsLoggedOnlyUpToTheLimit() throws Exception {
+        int length = HelperProcess.MAX_LINE + 1000;
+        Path script = script("""
+                head -c %d /dev/zero | tr '\\0' 'e' >&2
+                echo >&2
+                echo 'a short line' >&2
+                echo '{"type":"ready","mode":"join","address":"127.0.0.1:4000"}'
+                cat >/dev/null
+                """.formatted(length));
+        try (LogCapture log = new LogCapture("mclink/helper");
+             HelperProcess process = HelperProcess.start(script, List.of(), event -> {})) {
+            process.ready(TIMEOUT).get();
+            awaitAtLeast(log.lines(), 2);
+            String cut = log.lines().get(0);
+            assertTrue(cut.endsWith("… (" + length + " characters in all)"), cut.substring(cut.length() - 60));
+            assertTrue(cut.length() < HelperProcess.MAX_LINE + 100, "the line was cut to " + cut.length());
+            assertEquals("INFO a short line", log.lines().get(1));
+        }
+    }
+
+    /**
+     * Whoever listens may fail on an event. The output is read all the same: a helper whose
+     * output nobody reads stops at its next line, and then cannot be told anything.
+     */
+    @Test void aListenerThatThrowsDoesNotStopTheOutputFromBeingRead() throws Exception {
+        Path script = script("""
+                echo '{"type":"ready","mode":"host","invite":"mcl1_SENTINEL-INVITATION"}'
+                i=0
+                while [ $i -lt 250 ]; do
+                    echo '{"type":"error","code":"host_unreachable","message":"number '$i'"}'
+                    i=$((i+1))
+                done
+                echo '{"type":"stopped"}'
+                cat >/dev/null
+                """);
+        List<HelperEvent> events = new CopyOnWriteArrayList<>();
+        try (LogCapture log = new LogCapture("mclink/helper");
+             HelperProcess process = HelperProcess.start(script, List.of(), event -> {
+                 events.add(event);
+                 if (!event.type().equals("stopped")) {
+                     throw new IllegalStateException("cannot handle " + event);
+                 }
+             })) {
+            assertEquals("mcl1_SENTINEL-INVITATION", process.ready(TIMEOUT).get().invite(),
+                    "ready is reported before the listener is asked");
+            awaitStopped(events);
+            assertEquals(252, events.size(), "every event reached the listener");
+            assertTrue(process.isAlive());
+            // The first three are noted, then the hundredth and the two hundredth.
+            assertEquals(5, log.lines().size(), "a listener that keeps throwing does not fill the log: " + log.lines());
+            for (String line : log.lines()) {
+                assertTrue(line.startsWith("WARN ") && line.contains("IllegalStateException"), line);
+                assertFalse(line.contains("SENTINEL"), "the event is not copied into the log: " + line);
+            }
+            assertTrue(log.lines().get(0).contains("type ready"), log.lines().get(0));
+        }
+    }
+
+    @Test void theFileThatTlsKeysWouldBeLoggedToIsNotPassedOn() throws Exception {
+        // Windows does not tell upper case from lower in the names of variables.
+        Map<String, String> environment = new HashMap<>(Map.of("SSLKEYLOGFILE", "/tmp/keys", "sslkeylogfile", "/tmp/keys",
+                "SslKeyLogFile", "/tmp/keys", "SSLKEYLOGFILE_NOTE", "kept", "MY_SSLKEYLOGFILE", "kept", "PATH", "/bin"));
+        HelperProcess.removeDebugSwitches(environment);
+        assertEquals(Set.of("SSLKEYLOGFILE_NOTE", "MY_SSLKEYLOGFILE", "PATH"), environment.keySet());
+
+        Map<String, String> passedOn = HelperProcess.builder(script("cat >/dev/null\n"), List.of()).environment();
+        assertTrue(passedOn.keySet().stream().map(name -> name.toUpperCase(Locale.ROOT))
+                .noneMatch(name -> name.equals("SSLKEYLOGFILE") || name.startsWith("TS_DEBUG_")), passedOn.keySet().toString());
+        assertEquals(System.getenv("PATH"), passedOn.get("PATH"), "the rest of the environment is");
+    }
+
+    /**
+     * Whoever closes a helper in the background does not wait for it, and the helper of the
+     * next session still starts only once it is gone: it would not get the world's identity
+     * while the old one holds it.
+     */
+    @Test void aHelperClosedInTheBackgroundIsGoneBeforeTheNextSessionsHelperStarts() throws Exception {
+        Path marker = directory.resolve("exited");
+        // Takes a while to stop after it is told, as a host that is telling its guests does.
+        Path slow = script("""
+                echo '{"type":"ready","mode":"host","invite":"mcl1_x"}'
+                cat >/dev/null
+                sleep 1
+                touch "%s"
+                """.formatted(marker));
+        Path next = script("""
+                [ -e "%s" ] && echo '{"type":"ready","mode":"host","invite":"mcl1_after"}' \\
+                    || echo '{"type":"ready","mode":"host","invite":"mcl1_overlapped"}'
+                cat >/dev/null
+                """.formatted(marker));
+        List<HelperEvent> events = new CopyOnWriteArrayList<>();
+        HelperProcess process = HelperProcess.start(slow, List.of("host"), events::add);
+        process.ready(TIMEOUT).get();
+
+        CompletableFuture<Void> gone = assertTimeout(Duration.ofMillis(500), process::closeInBackground,
+                "closing in the background does not wait for the helper");
+        assertFalse(gone.isDone(), "the helper is still stopping");
+        assertTrue(process.isAlive());
+        assertFalse(process.send("a command"), "a helper that is closing takes no more commands");
+        assertSame(gone, process.closeInBackground(), "closing again is the same close");
+
+        // A check of saved worlds shares nothing with a session and does not wait for it.
+        try (HelperProcess probe = HelperProcess.start(next, List.of("probe"), event -> {})) {
+            assertEquals("mcl1_overlapped", probe.ready(TIMEOUT).get().invite());
+            assertFalse(gone.isDone());
+        }
+        try (HelperProcess successor = HelperProcess.start(next, List.of("host"), event -> {})) {
+            assertTrue(gone.isDone(), "the start waited for the helper before it");
+            assertFalse(process.isAlive());
+            assertEquals("mcl1_after", successor.ready(TIMEOUT).get().invite());
+        }
+        assertEquals(1, events.size(), "a close in the background is not reported as an error: " + events);
+        assertTimeout(Duration.ofMillis(500), process::close, "closing a helper that is gone returns at once");
+    }
+
+    /** A helper that never goes holds the next one up only for as long as it was given. */
+    @Test void theNextHelperWaitsNoLongerThanTheLimitForOneThatIsOnItsWayOut() throws Exception {
+        CompletableFuture<Void> never = new CompletableFuture<>();
+        HelperProcess.exiting(never, Duration.ofMillis(400));
+        long start = System.nanoTime();
+        try (HelperProcess process = HelperProcess.start(script("cat >/dev/null\n"), List.of(), event -> {})) {
+            long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+            assertTrue(millis >= 300 && millis < 3000, "the start waited " + millis + " ms");
+        }
+        long again = System.nanoTime();
+        try (HelperProcess process = HelperProcess.start(script("cat >/dev/null\n"), List.of(), event -> {})) {
+            long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - again);
+            assertTrue(millis < 300, "a wait that ran out is not repeated, but the start took " + millis + " ms");
         }
     }
 

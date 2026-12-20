@@ -2,6 +2,7 @@ package com.tailscale.mclink;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -20,7 +21,31 @@ public final class UdpStatus {
     /** The key of the sentence for a helper that cannot learn which ports the host shares. */
     private static final String UNAVAILABLE = ErrorMessages.forCode(ErrorMessages.UDP_UNAVAILABLE).key();
 
+    /**
+     * Words a list that leaves ports out. This class knows no translations, so the game gives
+     * it one that does; see {@link #countRestWith}.
+     */
+    public interface Rest {
+        /**
+         * @param listed the ports that are named, as text
+         * @param more   how many ports are left out, at least one
+         */
+        String text(String listed, int more);
+    }
+
+    /** Used until the game sets its own, and by the tests of this class. */
+    private static final Rest PLAIN = (listed, more) -> listed + " +" + more;
+    private static volatile Rest rest = PLAIN;
+
     private UdpStatus() {}
+
+    /**
+     * Sets how a list that leaves ports out is worded, which the game does once with the
+     * player's language. Null goes back to the plain wording.
+     */
+    public static void countRestWith(Rest words) {
+        rest = Objects.requireNonNullElse(words, PLAIN);
+    }
 
     /** A translation key and its arguments. {@code warning} marks something the player should act on. */
     public record Message(String key, boolean warning, List<String> arguments) {
@@ -152,6 +177,6 @@ public final class UdpStatus {
         if (ports.size() <= LISTED_PORTS) {
             return join(ports);
         }
-        return join(ports.subList(0, LISTED_PORTS - 1)) + " +" + (ports.size() - LISTED_PORTS + 1);
+        return rest.text(join(ports.subList(0, LISTED_PORTS - 1)), ports.size() - LISTED_PORTS + 1);
     }
 }

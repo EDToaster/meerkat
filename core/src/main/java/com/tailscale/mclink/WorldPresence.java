@@ -16,11 +16,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -29,6 +27,8 @@ import java.util.function.LongSupplier;
 public final class WorldPresence implements AutoCloseable {
     private static final int LIMIT = 6;
     private static final long TTL = Duration.ofSeconds(60).toNanos();
+    /** How long a join's helper waits for a check that was just stopped. A stalled child is killed well within it. */
+    static final Duration HANDOFF = Duration.ofMillis(1500);
     private static final SecretKeySpec SESSION = new SecretKeySpec(new SecureRandom().generateSeed(32), "HmacSHA256");
     private static final AtomicBoolean warned = new AtomicBoolean();
 
@@ -161,21 +161,20 @@ public final class WorldPresence implements AutoCloseable {
         visible = Map.of();
     }
 
-    /** On screen exit or join, let the worker close stdin and reap its child before handing off. */
+    /**
+     * Ends the check on screen exit or join, and returns at once: the render thread calls
+     * this. The worker closes the input of its child and reaps it on its own thread. Nothing
+     * the worker still reports is taken, since its batch is no longer the current one, and a
+     * later {@link #show} starts its worker only after this one has finished. The helper of a
+     * join that starts right away waits for the child to be gone, for at most {@link #HANDOFF}.
+     */
     public void stop() {
         CompletableFuture<Void> exiting;
         synchronized (this) {
             cancel();
             exiting = finished;
         }
-        // The worker's callbacks also take this monitor. Never wait under the lock.
-        try {
-            exiting.get(1500, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (ExecutionException | TimeoutException ignored) {
-            // Don't block the render thread indefinitely on a broken development helper.
-        }
+        HelperProcess.exiting(exiting, HANDOFF);
     }
 
     public synchronized void overrideForTest(Worker replacement) {

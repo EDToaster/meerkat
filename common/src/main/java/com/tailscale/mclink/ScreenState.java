@@ -20,7 +20,12 @@ import java.util.concurrent.CompletableFuture;
  * class remembers what the current attempt is for. Call it on the render thread only.
  */
 public final class ScreenState implements AutoCloseable {
-    private static final Duration STARTUP_TIMEOUT = Duration.ofSeconds(20);
+    /**
+     * How long a helper may take to become ready. The first start on a computer unpacks the
+     * helper, which security software may scan before it lets it run, and then finds a relay;
+     * on a slow connection that has taken more than twenty seconds.
+     */
+    static final Duration STARTUP_TIMEOUT = Duration.ofSeconds(30);
 
     private final LoaderPlatform platform;
     private final HelperSessions sessions;
@@ -109,6 +114,9 @@ public final class ScreenState implements AutoCloseable {
                 return CompletableFuture.failedFuture(
                         new HelperFailure(ErrorMessages.PUBLISH_FAILED, "Minecraft could not publish this world"));
             }
+            // The host asked for a private invitation and not for LAN, which Minecraft cannot
+            // close again. From here on nobody but the host logs in unless the world is shared.
+            HostAccess.openedLan(server);
         }
         HostAccess.apply(session.id());
         HelperSessions.Attempt attempt;

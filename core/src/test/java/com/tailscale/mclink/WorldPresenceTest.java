@@ -15,6 +15,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
@@ -134,11 +135,56 @@ class WorldPresenceTest {
             awaitResult(presence);
             assertEquals(new WorldPresence.State(ONLINE, null), presence.state(idFor(ONE)));
             ProcessHandle child = ProcessHandle.of(Long.parseLong(Files.readString(pid).trim())).orElseThrow();
-            presence.stop();
-            assertFalse(child.isAlive());
+            // The render thread stops the check, so stopping does not wait for the child.
+            assertTimeout(Duration.ofMillis(300), presence::stop);
+            assertEquals(new WorldPresence.State(ONLINE, null), presence.state(idFor(ONE)), "what was found is kept");
+            // The helper of a join that starts right away is the one that waits for it.
+            Path join = dir.resolve("join");
+            Files.writeString(join, "#!/bin/sh\ncat >/dev/null\n");
+            assertTrue(join.toFile().setExecutable(true));
+            try (HelperProcess joining = HelperProcess.start(join, List.of("join"), event -> {})) {
+                assertFalse(child.isAlive(), "the child of the check was reaped before the join's helper started");
+            }
         } finally {
             if (previous == null) System.clearProperty(NativeHelper.OVERRIDE);
             else System.setProperty(NativeHelper.OVERRIDE, previous);
+        }
+    }
+
+    /**
+     * Stopping returns at once even when the worker takes its time to end, nothing that
+     * worker still reports is taken, and the next check does not run alongside it.
+     */
+    @Test void stopDoesNotWaitAndTheNextCheckNeverOverlapsTheOneBefore() throws Exception {
+        AtomicInteger running = new AtomicInteger();
+        AtomicInteger most = new AtomicInteger();
+        CompletableFuture<Void> release = new CompletableFuture<>();
+        try (WorldPresence presence = new WorldPresence(now::get, (requests, report, stop) -> {
+            most.accumulateAndGet(running.incrementAndGet(), Math::max);
+            batches.add(new Batch(requests, report, stop));
+            stop.join();
+            // Ends only when it is let go, long after it was told to stop.
+            if (requests.containsKey(idFor(ONE))) release.join();
+            running.decrementAndGet();
+        })) {
+            presence.show(List.of(ONE));
+            Batch first = next();
+            assertTimeout(Duration.ofMillis(300), presence::stop, "stopping does not wait for the worker");
+            assertTrue(first.stop.isDone(), "the worker was told to stop");
+            assertEquals(UNKNOWN, presence.state(idFor(ONE)).status());
+
+            presence.show(List.of(ONE, TWO));
+            assertEquals(CHECKING, presence.state(idFor(TWO)).status());
+            first.report.accept(new ProbeEvent(idFor(ONE), ONLINE, 5));
+            assertEquals(CHECKING, presence.state(idFor(ONE)).status(), "a stopped check reports nothing");
+            assertNull(batches.poll(300, TimeUnit.MILLISECONDS), "the next check waits for the worker before it");
+
+            release.complete(null);
+            Batch second = next();
+            assertEquals(Map.of(idFor(ONE), ONE.invite(), idFor(TWO), TWO.invite()), second.requests);
+            second.report.accept(new ProbeEvent(idFor(TWO), OFFLINE, null));
+            assertEquals(OFFLINE, presence.state(idFor(TWO)).status());
+            assertEquals(1, most.get(), "two checks never ran at once");
         }
     }
 

@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
 import java.util.Set;
 
@@ -66,6 +67,69 @@ class NativeHelperTest {
         try (var files = Files.list(helper.getParent())) {
             assertEquals(Set.of("libmeerkat.so", "extract.lock"),
                     Set.copyOf(files.map(p -> p.getFileName().toString()).toList()), "no temporary files left behind");
+        }
+    }
+
+    /**
+     * Every helper start comes through here, so a helper that this game has verified is not
+     * read again while its size and modification time are what they were.
+     */
+    @Test void aVerifiedHelperIsReadAgainOnlyWhenItsSizeOrTimeChanges() throws IOException {
+        Platform platform = new Platform("linux", "amd64");
+        FakeLoader loader = FakeLoader.production(gameDirectory);
+        Path helper = NativeHelper.extract(loader, platform, null);
+        String expected = NativeHelper.sha256(helper);
+        FileTime verifiedAt = Files.getLastModifiedTime(helper);
+
+        // Stands in for the 20 MB that are not read: other bytes, with the size and the time kept.
+        byte[] other = new byte[(int) Files.size(helper)];
+        Files.write(helper, other);
+        Files.setLastModifiedTime(helper, verifiedAt);
+        assertEquals(helper, NativeHelper.extract(loader, platform, null));
+        assertArrayEquals(other, Files.readAllBytes(helper), "the file was taken as verified without being read");
+
+        // A change of the time alone is enough for it to be read, and so repaired.
+        Files.setLastModifiedTime(helper, FileTime.fromMillis(verifiedAt.toMillis() + 2000));
+        assertEquals(helper, NativeHelper.extract(loader, platform, null));
+        assertEquals(expected, NativeHelper.sha256(helper));
+
+        // So is a change of the size, and the repaired file is the one remembered from then on.
+        Files.writeString(helper, "tampered");
+        assertEquals(helper, NativeHelper.extract(loader, platform, null));
+        assertEquals(expected, NativeHelper.sha256(helper));
+        Object key = Files.readAttributes(helper, "*").get("fileKey");
+        assertEquals(helper, NativeHelper.extract(loader, platform, null));
+        if (key != null) assertEquals(key, Files.readAttributes(helper, "*").get("fileKey"), "an intact helper is not rewritten");
+    }
+
+    /** A helper found intact by a game that has not verified it is read, and remembered only if it is right. */
+    @Test void aDamagedHelperIsNeverRememberedAsVerified() throws IOException {
+        Platform platform = new Platform("darwin", "amd64");
+        FakeLoader loader = new FakeLoader(false, gameDirectory, "3.0.0");
+        Path helper = gameDirectory.resolve("meerkat/3.0.0/darwin-amd64/libmeerkat.dylib");
+        Files.createDirectories(helper.getParent());
+        Files.writeString(helper, "not the helper");
+        assertEquals(helper, NativeHelper.extract(loader, platform, null));
+        String expected = NativeHelper.checksums().get("darwin-amd64/libmeerkat.dylib").getAsString();
+        assertEquals(expected, NativeHelper.sha256(helper), "it was replaced");
+    }
+
+    @Test void temporaryFilesOfAnInterruptedUnpackingAreDeleted() throws IOException {
+        Platform platform = new Platform("linux", "arm64");
+        FakeLoader loader = FakeLoader.production(gameDirectory);
+        Path helper = NativeHelper.extract(loader, platform, null);
+        Path directory = helper.getParent();
+        Files.writeString(directory.resolve("meerkat-1234567890.tmp"), "half a helper");
+        Files.writeString(directory.resolve("meerkat-.tmp"), "");
+        // What is not a temporary file of the unpacking stays.
+        Files.writeString(directory.resolve("notes.tmp"), "kept");
+        Files.writeString(directory.resolve("meerkat-notes.txt"), "kept");
+        Files.createDirectory(directory.resolve("meerkat-directory.tmp"));
+
+        assertEquals(helper, NativeHelper.extract(loader, platform, null), "also when the helper itself is intact");
+        try (var files = Files.list(directory)) {
+            assertEquals(Set.of("libmeerkat.so", "extract.lock", "notes.tmp", "meerkat-notes.txt", "meerkat-directory.tmp"),
+                    Set.copyOf(files.map(p -> p.getFileName().toString()).toList()));
         }
     }
 

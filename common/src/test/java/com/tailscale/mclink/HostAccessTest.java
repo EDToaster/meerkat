@@ -73,6 +73,91 @@ class HostAccessTest {
         assertEquals(Decision.ALLOW, HostAccess.decide(strict, "Host", true, 20));
     }
 
+    /**
+     * Minecraft cannot close a world to LAN again. A world that Meerkat opened for a private
+     * invitation therefore stays open after Stop Sharing, with no session and so no rules:
+     * nobody but its host gets in until it is shared again.
+     */
+    @Test
+    void aWorldMeerkatOpenedLetsNobodyButItsHostInOnceItIsNoLongerShared() {
+        assertEquals(Decision.NOT_SHARED, HostAccess.decide(null, true, "Stranger", false, 1));
+        assertEquals(Decision.NOT_SHARED, HostAccess.decide(null, true, "Alex", false, 0),
+                "whoever was on the allowlist of the session that ended is turned away too");
+        assertEquals(Decision.NOT_SHARED, HostAccess.decide(null, true, null, false, 1));
+        assertEquals(Decision.ALLOW, HostAccess.decide(null, true, "Host", true, 1), "the host still enters their own world");
+    }
+
+    @Test
+    void aWorldItsHostOpenedToLanStaysMinecraftsOnceItIsNoLongerShared() {
+        assertEquals(Decision.ALLOW, HostAccess.decide(null, false, "Stranger", false, 1));
+        assertEquals(Decision.ALLOW, HostAccess.decide(null, false, "Stranger", false, 30), "Minecraft counts the players itself");
+        assertEquals(Decision.ALLOW, HostAccess.decide(null, false, null, false, 1));
+        assertEquals(Decision.ALLOW, HostAccess.decide(null, false, "Host", true, 1));
+    }
+
+    @Test
+    void sharingAWorldMeerkatOpenedAgainPutsTheRulesBackInCharge() {
+        Rules listed = rules(2, true, "Alex");
+        assertEquals(Decision.ALLOW, HostAccess.decide(listed, true, "Alex", false, 1));
+        assertEquals(Decision.NOT_ALLOWED, HostAccess.decide(listed, true, "Stranger", false, 1));
+        assertEquals(Decision.WORLD_FULL, HostAccess.decide(listed, true, "Alex", false, 2));
+        assertEquals(Decision.ALLOW, HostAccess.decide(listed, true, "Host", true, 2));
+        Rules open = rules(8, false);
+        for (boolean opened : new boolean[] {true, false}) {
+            assertEquals(Decision.ALLOW, HostAccess.decide(open, opened, "Stranger", false, 1),
+                    "while a world is shared, who opened it to LAN makes no difference");
+        }
+        // The share is stopped a second time, and the world is closed again.
+        assertEquals(Decision.NOT_SHARED, HostAccess.decide(null, true, "Alex", false, 1));
+    }
+
+    /** What stands in for an integrated server: whether it runs, and whether it is open to LAN. */
+    private static final class World {
+        boolean running = true;
+        boolean published = true;
+    }
+
+    @Test
+    void theWorldsMeerkatOpenedAreKnownOneByOneUntilTheyStopOrClose() {
+        HostAccess.Opened<World> opened = new HostAccess.Opened<>();
+        World mine = new World();
+        World vanilla = new World();
+        assertFalse(opened.any(world -> world == mine), "nothing is opened before Meerkat opens it");
+
+        opened.add(mine);
+        opened.add(mine);
+        assertEquals(1, opened.size());
+        assertTrue(opened.any(world -> world == mine && world.published));
+        assertFalse(opened.any(world -> world == vanilla), "a world its host opened is not one of them");
+
+        opened.keep(world -> world.running && world.published);
+        assertTrue(opened.any(world -> world == mine), "a world that is still open is still known");
+
+        // Newer versions of Minecraft can close a world to LAN, and its host may then open it themselves.
+        mine.published = false;
+        assertFalse(opened.any(world -> world == mine && world.published), "a closed world turns nobody away by itself");
+        opened.keep(world -> world.running && world.published);
+        mine.published = true;
+        assertFalse(opened.any(world -> world == mine), "and once it was closed, opening it again is its host's doing");
+
+        World next = new World();
+        opened.add(next);
+        next.running = false;
+        opened.keep(world -> world.running && world.published);
+        assertEquals(0, opened.size(), "a world that has stopped is forgotten");
+    }
+
+    @Test
+    void aWorldThatIsGoneIsNotKeptInMemory() throws InterruptedException {
+        HostAccess.Opened<Object> opened = new HostAccess.Opened<>();
+        opened.add(new Object());
+        for (int i = 0; i < 50 && opened.size() > 0; i++) {
+            System.gc();
+            Thread.sleep(20);
+        }
+        assertEquals(0, opened.size(), "the servers are held weakly");
+    }
+
     @Test
     void rulesFollowTheSettings() {
         Rules rules = Rules.of(new Settings(null, true, 99, true, true, List.of("Alex", "ALEX", "Steve")));

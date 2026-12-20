@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -379,6 +380,33 @@ class HostSettingsTest {
         try (Stream<Path> files = Files.list(elsewhere)) {
             assertEquals(0, files.count(), "nothing is written where the link leads");
         }
+    }
+
+    /**
+     * The file names the players a host lets in. One that was copied into the game folder or
+     * restored from a backup may be readable by everybody, and is made private when it is read.
+     */
+    @Test
+    void anExistingFileIsMadePrivateWhenItIsRead() throws IOException {
+        World world = world("Shared", 1);
+        settings().save(world, chosen());
+        if (!Files.getFileStore(file()).supportsFileAttributeView("posix")) {
+            Assumptions.abort("this file system has no owner-only permissions to check");
+        }
+        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file())));
+        Files.setPosixFilePermissions(file(), PosixFilePermissions.fromString("rw-r--r--"));
+
+        assertEquals(Optional.of(chosen()), settings().find(world), "the settings are read all the same");
+        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file())));
+
+        // A file that cannot be read is not opened up either, and looking for one that is absent makes none.
+        Files.writeString(file(), "not the settings", StandardCharsets.UTF_8);
+        Files.setPosixFilePermissions(file(), PosixFilePermissions.fromString("rw-rw-r--"));
+        assertThrows(HostSettings.UnreadableException.class, () -> settings().find(world));
+        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file())));
+        Files.delete(file());
+        assertEquals(Optional.empty(), settings().find(world));
+        assertFalse(Files.exists(file()));
     }
 
     @Test
