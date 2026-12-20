@@ -48,14 +48,20 @@ event doesn't mean a player has joined the world. See the
 | **1.21.11** | `1.21.11` | Fabric (`>=0.18.4` + Fabric API), NeoForge (`>=21.11`) | Java 21 (`65`) | Obfuscated (Intermediary / Mojang, mixin refmap) | [Fabric](https://github.com/EDToaster/meerkat/releases/download/nightly/meerkat-fabric-1.21.11.jar) · [NeoForge](https://github.com/EDToaster/meerkat/releases/download/nightly/meerkat-neoforge-1.21.11.jar) |
 | **26.4.1** | `26.4`, `26.4.1` | Fabric (`>=0.20.1` + Fabric API), NeoForge (`>=26.4`) | Java 25 (`69`) | Unobfuscated (official names, no refmap; Vulkan / RenderPearl) | [Fabric](https://github.com/EDToaster/meerkat/releases/download/nightly/meerkat-fabric-26.4.1.jar) · [NeoForge](https://github.com/EDToaster/meerkat/releases/download/nightly/meerkat-neoforge-26.4.1.jar) |
 
-Notes for players and developers:
+Hosts and guests can use different loaders from the same row. Everyone needs
+the same Minecraft version: the 26.4.1 JAR also loads on 26.4, but the two
+versions use different network protocols. [Mod preflight](#mod-preflight)
+ignores loader and API IDs. Optional mods that run on both client and server
+can still trigger a warning.
 
-- **Cross-loader play:** Hosts and guests on different loaders for the same Minecraft version connect directly without extra setup (Fabric ↔ Forge on 1.20.1; Fabric ↔ NeoForge on 1.21.1, 1.21.11 and 26.4.1). Mod preflight ignores loader and API IDs so cross-loader joins never trigger false warnings.
-- **Shared wire format and native helpers:** Every version uses the exact same Go networking helper, invitation code format (`2...` and legacy `mcl1_...`), permanent world identities, and `saved-worlds.json` schema. Each shipped JAR bundles checksummed native libraries for 64-bit Windows, macOS and Linux (x86-64 and ARM64).
-- **Nightly JARs:** The links above always point at the latest commit on `main` that passed CI (the [`nightly` prerelease](https://github.com/EDToaster/meerkat/releases/tag/nightly)). They are untested beyond CI; on `main` that means unit tests and the quick in-game smoke test only.
-- **CI and release verification:** Pull requests and pushes to `main` run the fast `uihost` headless in-game smoke role on both loaders of 1.21.1; `v*` releases run all four smoke roles on every version and loader (32 smoke runs, one job per version). `verifyJar` also enforces each version's maximum class-file major version so newer JDK bytecode cannot leak into older Minecraft JARs.
-- **Building one or all versions:** Gradle runs on JDK 25 and uses Java toolchains (17, 21, 25) per target version. Pass `-PmcVersion=1.20.1` (or `1.21.1`, `1.21.11`, `26.4.1`) to build a single version, `-PmcVersion=all` to build every version under `versions/`, or `-PmcVersion=none` to run pure-Java `:core:test` without touching Minecraft artifacts.
-- **Adding another version:** Each target lives in its own `versions/<ver>/` directory (`version.properties`, explicit `com.tailscale.mclink.compat` adapter classes, and loader subprojects — no source preprocessor). Both `settings.gradle` and `scripts/ci-matrix.py` auto-discover every `versions/*/version.properties` directory.
+Each JAR bundles checksummed native libraries for 64-bit Windows 10 or 11,
+macOS 13 or later, and Linux with glibc 2.28 or later (x64 and ARM64 on all
+three). All versions share the same Go helper, invitation formats (`2...` and
+legacy `mcl1_...`), permanent world identities and `saved-worlds.json` schema.
+
+The links above point to the [nightly prerelease](https://github.com/EDToaster/meerkat/releases/tag/nightly).
+These builds get the quick in-game smoke test on 1.21.1. Releases run all
+four smoke roles on every version and loader. See [Test](#test) for details.
 
 ## Build
 
@@ -89,6 +95,7 @@ download the same revision's `macos-libraries` artifact into `helper/bin/`,
 run the `other` command, then `scripts/build-natives.sh package` and
 `./gradlew build`. The `package` step copies the six libraries from
 `helper/bin/<os>-<arch>/` and regenerates their checksums.
+To compare your build with a release, see [Verifying the native libraries](docs/VERIFYING.md).
 
 The native libraries are build outputs and are not committed. Rebuild when
 `helper/` changes; Gradle stops with a reminder if they are missing. The first
@@ -96,15 +103,16 @@ run takes a few minutes. Set `MCLINK_BUILD_JOBS` to compile more packages at
 once on a machine with memory to spare (the default is 1). To run the helper's
 own tests with the same toolchain, use `scripts/tsgo.sh test ./...`.
 
-That writes one JAR (plus a `.manifest.json` release sidecar) per Minecraft version and mod loader under
+`./gradlew build` writes one JAR (plus a `.manifest.json` release sidecar) per Minecraft version and mod loader under
 `versions/<mc>/<loader>/build/libs/meerkat-<loader>-<mc>-<version>.jar`. Each JAR contains checksummed
 shared libraries for Windows, macOS and Linux (x86-64 and ARM64), not standalone helper executables.
-Build a single version with `-PmcVersion=<mc>` (default `1.21.1`), or every version with `-PmcVersion=all`:
+Build a single version with `-PmcVersion=<mc>`, or every version with `-PmcVersion=all` (the default):
 
 ```sh
 ./gradlew -PmcVersion=1.20.1 build
 ./gradlew -PmcVersion=26.4.1 build
 ./gradlew -PmcVersion=all build
+./gradlew -PmcVersion=none :core:test  # game-independent tests only
 ```
 
 For Java-only development, `scripts/tsgo.sh build -o /tmp/mclink-helper ./cmd/mclink-helper`
@@ -127,13 +135,15 @@ through `LoaderPlatform`, and each entrypoint forwards its loader's screen, tick
 events to `McLinkClient`.
 
 The mod ID is `meerkat` on every loader and Minecraft version.
+Both `settings.gradle` and `scripts/ci-matrix.py` find new targets by looking
+for `versions/*/version.properties`.
 
 ## Test
 
-`./gradlew build` runs the unit tests in `common` and `verifyJar` for each
-loader, which checks that the built JAR has its loader metadata, the shared
-classes, the mixin configuration, and all six helpers matching
-`checksums.json`.
+`./gradlew build` runs the unit tests in `:core` and each selected version's
+`common` project. For each loader, `verifyJar` checks the loader metadata,
+shared classes, mixin configuration, license, notices and class-file version
+limit. It also compares all six native libraries with `checksums.json`.
 
 `runSmoke` starts a real client with the built JAR installed in its `mods`
 folder and drives the mod's UI. It checks that both buttons appear without
@@ -266,25 +276,8 @@ smoke job: `uihost` on each loader of 1.21.1. Releases and a manual run with
 mod JAR is attached to each [Build run](https://github.com/EDToaster/meerkat/actions/workflows/build.yml)
 as an artifact, next to `manifests-<version>` with each JAR's `.manifest.json`.
 
-Publishing a GitHub release for a `v*` tag runs the
-[Release workflow](https://github.com/EDToaster/meerkat/actions/workflows/release.yml):
-the same build with every smoke role, attaches every verified JAR to the GitHub
-release, and uploads them to Modrinth (with the `MODRINTH_TOKEN` secret; set
-`MODRINTH_PROJECT_ID` to the 8-character ID while in draft, otherwise it
-defaults to `meerkat`) and CurseForge (with `CURSEFORGE_TOKEN` and
-`CURSEFORGE_PROJECT_ID`) using the GitHub release notes as the changelog. A
-store whose secrets are missing is skipped. The tag must match `mod_version` in
-`gradle.properties`. Run the workflow by hand with the tag to retry, optionally
-for one Minecraft version.
-
-Every push to `main` also runs the
-[Modrinth Project workflow](https://github.com/EDToaster/meerkat/actions/workflows/modrinth-project.yml)
-(`scripts/sync-modrinth-project.py`), which pushes the project title, summary,
-Markdown description, links and `branding/logo.png` from
-[`docs/store-page.md`](docs/store-page.md) to Modrinth when `MODRINTH_TOKEN`
-has `PROJECT_WRITE` scope. CurseForge has no official API for project-page
-descriptions, so `docs/store-page.md` is kept in plain Markdown that can be
-pasted directly into CurseForge's editor when needed.
+See the [release checklist](#release-checklist) for publishing to GitHub,
+Modrinth and CurseForge.
 
 ## Use
 
@@ -313,16 +306,20 @@ screenshot or a stream of either screen is not enough to join. The narrator is
 told how many characters the field holds, not what they are. The clipboard
 still holds the whole code.
 
-Possession of the unguessable invitation authorizes access whenever the world
-is being shared, until the host resets the code. The host's helper accepts two virtual TCP ports inside the
-tunnel and nothing else. Port 25565 is forwarded to the Minecraft server on
-loopback. Port 25566 is the helper's own service inside the tunnel for
-measuring latency, exchanging voice-chat port lists, and answering mod-preflight
-queries before Minecraft connects: it is
-answered by the helper itself, is never forwarded to Minecraft or to anything
-else, and is not a port the operating system listens on, so it cannot be
-reached from outside the tunnel. The helper binds join listeners only to
-`127.0.0.1` and caps concurrent streams on both ports.
+Anyone with the invitation can reach the tunnel while the world is shared,
+until the host resets the code. The [host controls](#host-controls) still apply
+when a player joins. The host's helper accepts these virtual ports inside the
+tunnel:
+
+| Port | What the host does |
+| --- | --- |
+| TCP `25565` | Forwards Minecraft connections to the world's LAN port on loopback. |
+| TCP `25566` | Answers status, latency and mod preflight queries. |
+| TCP `25567` | Tells guests which UDP ports are active and when the list changes. |
+| UDP `1024` to `65535` | Forwards only the active [voice chat](#voice-chat) and extra UDP ports to host loopback, at most eight in total. |
+
+The helper handles both control services itself and limits concurrent TCP
+streams. Guests' local listeners bind only to `127.0.0.1`.
 
 ### Invitation codes
 
@@ -421,13 +418,17 @@ guest does not have, or both sides have a mod in different versions, Meerkat
 pauses on **Before you join** and lists the differences, with **Copy List** to
 share them and **Join Anyway** to proceed.
 
-Preflight is a warning, not a gate:
+The warning lets you try to connect even if the list shows differences.
+Minecraft and the installed mods still decide whether the login succeeds.
 
 - Mods installed only on the guest are not flagged, since client-only mods
   rarely block joining.
-- Mod loaders and their API libraries (such as Fabric API and NeoForge) are
-  excluded so Fabric and NeoForge clients play together without false warnings,
-  and Meerkat itself is excluded.
+- Meerkat skips itself, the loaders and their API libraries. Fabric, Forge
+  and NeoForge hosts leave out mods bundled inside other mods. Fabric and
+  Forge also use loader metadata to skip client-only mods. NeoForge can
+  still list client-only mods the host installed directly.
+- Optional mods that run on both sides can appear even when the guest
+  doesn't need them.
 - If a host runs an older Meerkat that does not answer preflight queries, or if
   either loader cannot report its mod list, joining continues normally without
   the warning.
@@ -476,9 +477,15 @@ so the invitation can be found again and sharing can be restarted after it stops
 | Meerkat could not start its helper program. Check that antivirus or security software is not blocking it, then try again. | `start_failed` | The operating system refused to run the helper. |
 | Minecraft could not open this world to other players. Try again. | `publish_failed` | Minecraft's own "Open to LAN" step failed. |
 | Meerkat could not read your host settings, so this world is not shared. Use Reset Settings under Share with Meerkat to start again from the defaults. | `host_settings_unreadable` | `meerkat/host-settings.json` is damaged, unreadable or not a plain file; Meerkat fails closed instead of sharing without its allowlist. |
-| Meerkat ran into a problem. Try again, and check the game log if it keeps happening. | `helper_failed`, `usage` | An internal error. A code that this version does not know is shown the same way, with the code in brackets. |
+| Meerkat ran into a problem. Try again, and check the game log if it keeps happening. | `helper_failed`, `usage` | An internal error. Unknown codes appear in parentheses, as in "Meerkat ran into a problem (unknown_code)." |
 
 ### Troubleshooting
+
+If the helper won't start, check Microsoft Defender's Protection history
+or your antivirus quarantine for a Meerkat library. Keep protection enabled.
+Download a fresh JAR from the [releases page](https://github.com/EDToaster/meerkat/releases)
+and [verify the files](docs/VERIFYING.md). If a verified copy is still flagged,
+report the detection name, mod version and platform in a GitHub issue.
 
 The game log (`logs/latest.log`) holds the helper's own messages, such as a
 failure to reach the Minecraft server or the host. By default it holds nothing
@@ -709,7 +716,9 @@ file with its defaults the first time a world is shared:
 
 ```properties
 voice_chat=true
-extra_udp_ports=24454,5000
+
+# Example: extra_udp_ports=24454,5000
+extra_udp_ports=
 ```
 
 Only the port Simple Voice Chat itself uses is described as voice chat. The
@@ -786,13 +795,64 @@ Other glyphs fall back to Minecraft's font.
 
 ## Release checklist
 
-The build is unsigned by default. Public release artifacts must Authenticode-
-sign both Windows DLLs, sign/notarize the two macOS libraries, replace
-the packaged files, regenerate `checksums.json`, generate complete third-party
-notices, and then build the final JAR. Test separate machines and direct/DERP
-paths as listed in the project brief.
+### Store setup
 
-Generate the dependency notices from the locked Go module graph (for example,
-with `go-licenses report ./...`). Tailcat and Tailscale are BSD-3-Clause
-licensed; Fabric Loader/API and NeoForge are runtime dependencies rather than
-embedded mod contents, and Minecraft remains subject to Mojang's terms.
+- [ ] Enable Issues in the GitHub fork's settings and check the issue tracker
+  link in [`docs/store-page.md`](docs/store-page.md).
+- [ ] On Modrinth, select "Contains Derivative Content" and "AI-generated code".
+  Set Client to Required and Server to Unsupported.
+- [ ] Set the `MODRINTH_TOKEN` repository secret with `VERSION_CREATE` for
+  release uploads and `PROJECT_WRITE` for project-page sync. Set
+  `MODRINTH_PROJECT_ID` to the eight-character project ID while the project
+  is in draft. The default slug is `meerkat`.
+- [ ] On CurseForge, use the title Meerkat, upload [`branding/logo-400.png`](branding/logo-400.png)
+  and paste the Markdown below the front matter in `docs/store-page.md`.
+  Set the `CURSEFORGE_TOKEN` secret and numeric `CURSEFORGE_PROJECT_ID`.
+- [ ] Include this network note for CurseForge review: Meerkat fetches
+  [`https://tailcat.dev/derpmap.json`](https://tailcat.dev/derpmap.json)
+  to locate relays for hosting, joining and checking saved worlds. If the
+  request fails or times out, it uses an embedded copy. The JAR includes
+  all native code. The download contains only relay data.
+
+The [Modrinth Project workflow](https://github.com/EDToaster/meerkat/actions/workflows/modrinth-project.yml)
+syncs the title, summary, description, links and `branding/logo.png` when the
+store files change on `main`. Update the CurseForge description by hand.
+
+Both stores are enabled by default. Missing credentials for an enabled
+store stop the release before the build. To skip a store on published
+releases, set its repository variable `RELEASE_PUBLISH_MODRINTH` or
+`RELEASE_PUBLISH_CURSEFORGE` to `false`.
+
+### Native library signing
+
+The v0.1.0 native libraries ship unsigned. CI has no publisher signing
+credentials. Setting `REQUIRE_SIGNED_NATIVES=true` blocks a release until
+signing is set up. See [Troubleshooting](#troubleshooting) if antivirus
+software blocks a library.
+
+For a signed release, use Authenticode on both Windows DLLs and sign both
+macOS libraries with a Developer ID Application certificate. Submit the
+macOS build for notarization with `notarytool`. Do this in
+`helper/bin/` before `scripts/build-natives.sh package` so `checksums.json`
+covers the signed files.
+
+### Publishing a release
+
+1. Check `mod_version` in `gradle.properties`. Run
+   `scripts/generate-third-party-notices.sh --check`; if dependencies changed,
+   regenerate the notices with `scripts/generate-third-party-notices.sh` and
+   commit the updated `META-INF/THIRD_PARTY_NOTICES.txt` under
+   `common/src/main/resources/`. Test direct and relayed joins on separate machines.
+2. Publish a GitHub release with the matching tag (for example, `v0.1.0`).
+   The [Release workflow](https://github.com/EDToaster/meerkat/actions/workflows/release.yml)
+   starts when the release is published. Pushing the tag alone won't start it.
+3. Check the release assets and both store listings. The workflow builds
+   fresh native libraries, runs the full smoke suite, attaches the verified
+   JARs and `SHA256SUMS.txt` to GitHub, and uploads the JARs to the configured
+   stores with the GitHub release notes as the changelog.
+
+To retry, run the workflow manually with the same tag and choose the
+Minecraft version and stores. Keep the original JARs and
+`curseforge-uploads.json` on the release. Retries reuse the published files
+and check the ledger to avoid duplicate CurseForge uploads. Modrinth skips
+files with matching SHA-512 hashes and stops on a mismatch.

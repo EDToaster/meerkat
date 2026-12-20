@@ -1,5 +1,5 @@
 ---
-title: Meerkat - Tailcat for Minecraft
+title: Meerkat
 summary: Share a single-player Minecraft world with friends over WireGuard without port forwarding or a Tailscale account.
 icon: branding/logo.png
 source_url: https://github.com/EDToaster/meerkat
@@ -15,17 +15,16 @@ Meerkat is a client mod for Fabric, NeoForge, and Forge that lets you open a sin
 
 Pause your single-player world, open "Share with Meerkat", and copy the invitation code. Your friend opens Multiplayer, clicks "Connect with Meerkat", and pastes the code to join. Both sides need Meerkat installed (and [Fabric API](https://modrinth.com/mod/fabric-api) on Fabric).
 
-Connections start over a public [Tailcat DERP relay](https://tailcat.dev/derpmap.json) and switch to direct UDP when both networks allow it. All traffic between host and guest is WireGuard encrypted using keys derived from the invitation code.
+Connections start over a public [Tailcat DERP relay](https://tailcat.dev/derpmap.json) and switch to direct UDP when both networks allow it. WireGuard encrypts the traffic either way. The invitation code contains the host's public key and a session secret. Both sides use that secret to derive the WireGuard pre-shared key.
 
-## What is included
+## What changed from tailcat-for-minecraft
 
-- Hosts and guests do not need the same mod loader as long as they are on the same Minecraft version (Fabric and Forge on 1.20.1; Fabric and NeoForge on 1.21.1, 1.21.11, and 26.4.1).
-- Each world keeps the same invitation code across restarts until you hit Reset Code, which kicks everyone and invalidates the old code.
-- Guests can bookmark worlds in the Saved Worlds screen, check whether a host is online with relay ping, and swap in a new code later without losing the saved entry.
-- The host screen includes game mode, commands, max players, auto-share, an allowlist, inline kick buttons, and a pre-join check for mismatched mods.
-- Full invitation codes stay masked on both screens so screenshots and streams do not give them away.
+Meerkat supports Fabric on all the versions below, Forge on 1.20.1, and NeoForge on 1.21.1, 1.21.11, 26.4, and 26.4.1. Friends on different loaders can play together. The new Field Guide screens for sharing and joining hide the full invitation code so it stays out of screenshots and streams.
+
+- Each world keeps the same invitation code across restarts. Reset Code disconnects everyone and invalidates the old code.
+- Guests can bookmark worlds in Saved Worlds, check whether a host is online, and replace a code without losing the saved entry. Before joining, they can review mismatched mods.
+- Hosts can set the game mode and player limit, enable commands and auto-share, keep an allowlist, and kick individual players.
 - If the host runs [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat), Meerkat forwards its UDP voice port through the tunnel automatically. Extra UDP ports for other voice mods can be listed in `config/meerkat-voice.properties`.
-- Native networking libraries for 64-bit Windows, macOS, and Linux (x86-64 and ARM64) are bundled in the JAR, so nothing is downloaded at runtime.
 
 ## Supported versions
 
@@ -36,10 +35,14 @@ Connections start over a public [Tailcat DERP relay](https://tailcat.dev/derpmap
 | 1.21.11 | Fabric (`>=0.18.4` + Fabric API), NeoForge (`>=21.11`) | 21 |
 | 26.4, 26.4.1 | Fabric (`>=0.20.1` + Fabric API), NeoForge (`>=26.4`) | 25 |
 
+Everyone needs the same Minecraft version. The 26.4.1 JAR loads on both 26.4 and 26.4.1, but those versions use different network protocols and cannot join each other.
+
+Each JAR includes the networking libraries for 64-bit Windows 10 or 11, macOS 13 or later, and Linux with glibc 2.28 or later. All three support x64 and ARM64.
+
 ## Keys and relays
 
-World keys and saved invitation codes are kept in your game directory, not inside `saves/<world>`, so handing someone a world backup does not hand over its code.
+Meerkat keeps world keys and saved invitation codes outside the `saves/<world>` folder in your game directory. You can give someone a world backup without handing over its code.
 
-Opening the join or saved worlds screen checks online status through the Tailcat DERP map. When direct UDP cannot get through, encrypted traffic stays on those relays.
+Meerkat fetches the list of relays from [tailcat.dev](https://tailcat.dev/derpmap.json) and uses a built-in copy if the download fails. Opening the join or Saved Worlds screen checks online status through the relays.
 
 Source code, full documentation, and the issue tracker are on [GitHub](https://github.com/EDToaster/meerkat) under the [BSD-3-Clause license](https://github.com/EDToaster/meerkat/blob/main/LICENSE).

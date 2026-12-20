@@ -1,9 +1,11 @@
 # Working on Meerkat
 
-Meerkat is a Minecraft mod (Fabric and NeoForge; Minecraft 1.21.1, with each version under `versions/`) that shares a single-player world
-over [Tailcat](https://github.com/tailscale/tailcat). The Java mod owns the UI and the
-process lifecycle. A bundled Go helper owns all networking. `README.md` has the user-facing
-detail; this file is the short version for people and agents changing the code.
+Meerkat shares a single-player Minecraft world over [Tailcat](https://github.com/tailscale/tailcat).
+The four targets under `versions/` use Fabric and Forge for 1.20.1, and Fabric and
+NeoForge for 1.21.1, 1.21.11 and 26.4.1. The 26.4.1 JARs also load on 26.4.
+The Java mod owns the UI and process lifecycle. A bundled Go helper owns all networking.
+`README.md` has the user-facing detail; this file is the short version for people and
+agents changing the code.
 
 ## Layout
 
@@ -22,7 +24,7 @@ detail; this file is the short version for people and agents changing the code.
 | `gradle/loader.gradle` | Build logic shared by every loader project: compiling `core`, `common` and the version's adapters into one JAR, `verifyJar` (and the JAR's `.manifest.json`), `installSmokeMod`, `runSmoke`. |
 | `helper/` | The Go helper (`cmd/mclink-helper`, `internal/...`). |
 | `scripts/` | `build-natives.sh` and the `tsgo.sh` toolchain wrapper; `fetch-voice-mods.sh` and `netns-run.sh` for voice chat tests, and `netns-run-test.sh`, which tests the latter; `ci-matrix.py`, the CI job matrices. |
-| `.github/workflows/` | `build.yml` (every push and pull request, and called by `release.yml`), `release.yml` (`v*` tags) and `nightly.yml` (after each successful Build of `main`). See CI below. |
+| `.github/workflows/` | `build.yml` (pull requests, pushes to `main` and release builds), `release.yml` (published GitHub releases for `v*` tags), `nightly.yml` (after a successful Build of `main`) and `modrinth-project.yml` (store metadata). See CI below. |
 
 ## Build and test
 
@@ -86,14 +88,13 @@ uploads them on pushes to `main`), moves the `nightly` tag to it and replaces th
 README's version table links to. It is a workflow of its own because it needs
 `contents: write` and `release.yml` calls `build.yml` with `contents: read`.
 
-`release.yml` (`v*` tags, or by hand with `tag`, `mc_version`, `publish_modrinth`,
-`publish_curseforge`) calls `build.yml` with `full_smoke`, checks that each
-`.manifest.json` has the tag's `mod_version`, then publishes: the GitHub release (the only job
-with `contents: write`), Modrinth with `MODRINTH_TOKEN` (`MODRINTH_PROJECT_ID`, secret or
-variable, defaults to `meerkat`) and CurseForge with `CURSEFORGE_TOKEN` and
-`CURSEFORGE_PROJECT_ID`. Loader, game versions and mod version come from each JAR's
-manifest. A store without its secrets is skipped with a notice; Modrinth skips JARs it
-already has, so a rerun is safe there.
+`release.yml` runs when a GitHub release is published (`release` with `types: [published]`)
+for a `v*` tag. Pushing the tag alone does nothing. The workflow checks `mod_version`
+and the credentials of each enabled store before calling `build.yml` with `full_smoke`
+and `fresh_natives`. It checks the JAR manifests against the tag, attaches the JARs and
+`SHA256SUMS.txt` to the GitHub release and uploads to the enabled stores. Retry by hand
+with `tag`, `mc_version`, `publish_modrinth` and `publish_curseforge`. See the
+[release checklist](README.md#release-checklist) for credentials and retry behavior.
 
 ### In-game tests
 
