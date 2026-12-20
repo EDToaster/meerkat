@@ -4,12 +4,13 @@ name: Release
 # `nightly`), or by hand for an existing v* tag. Order:
 #
 #   preflight  seconds: checks the tag (v<major>.<minor>.<patch>[-pre]), resolves it to one
-#              commit SHA that every later job builds, checks mod_version in gradle.properties
-#              at that commit, lists the JARs to expect, and fails at once when an enabled
-#              store lacks its secrets.
-#   build      build.yml at that SHA with every smoke test, fresh_natives (so the release
-#              never ships worker libraries restored from an ordinary branch build's cache), and
-#              sign_windows (Authenticode-signing both Windows DLLs via Azure Artifact Signing).
+#              commit SHA that every later job builds, derives mod_version from the tag,
+#              lists the JARs to expect, and fails at once when an enabled store lacks its
+#              secrets.
+#   build      build.yml at that SHA with mod_version from the tag, every smoke test,
+#              fresh_natives (so the release never ships worker libraries restored from an
+#              ordinary branch build's cache), and sign_windows (Authenticode-signing both
+#              Windows DLLs via Azure Artifact Signing).
 #   github     attaches the JARs and SHA256SUMS.txt to the GitHub release and checks every
 #              digest GitHub reports. A release created by this workflow stays a draft until
 #              everything is attached and checked.
@@ -185,20 +186,12 @@ jobs:
             versions
             scripts
 
-      - name: Check mod_version and list the JARs to expect
+      - name: List the JARs to expect
         id: expected
         env:
-          VERSION: ${{ steps.tag.outputs.version }}
-          TAG: ${{ steps.tag.outputs.tag }}
           MC_VERSION: ${{ inputs.mc_version }}
         run: |
           set -euo pipefail
-          mod_version=$(sed -n 's/^mod_version[[:space:]]*=[[:space:]]*//p' gradle.properties | tr -d '[:space:]')
-          [[ -n $mod_version ]] || { echo "::error::gradle.properties at $TAG has no mod_version"; exit 1; }
-          if [[ $mod_version != "$VERSION" ]]; then
-            echo "::error file=gradle.properties::mod_version is $mod_version at $TAG; set it to $VERSION or retag"
-            exit 1
-          fi
           pairs='[.build_matrix.include[] | .mc as $mc | .loaders | split(",")[] | {mc: $mc, loader: .}] | sort_by(.mc, .loader)'
           all=$(GITHUB_OUTPUT='' MC_VERSIONS='' scripts/ci-matrix.py | jq -ce "$pairs")
           selected=$(GITHUB_OUTPUT='' MC_VERSIONS="$MC_VERSION" scripts/ci-matrix.py | jq -ce "$pairs")
@@ -291,6 +284,7 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       ref: ${{ needs.preflight.outputs.sha }}
+      mod_version: ${{ needs.preflight.outputs.version }}
       full_smoke: true
       mc_versions: ${{ inputs.mc_version }}
       release_bundle: true

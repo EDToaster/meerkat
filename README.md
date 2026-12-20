@@ -869,14 +869,16 @@ antivirus software blocks an unsigned library.
 
 ### Publishing a release
 
-1. Check `mod_version` in `gradle.properties`. Run
-   `scripts/generate-third-party-notices.sh --check`; if dependencies changed,
-   regenerate the notices with `scripts/generate-third-party-notices.sh` and
-   commit the updated `META-INF/THIRD_PARTY_NOTICES.txt` under
+1. Run `scripts/generate-third-party-notices.sh --check`; if dependencies
+   changed, regenerate the notices with `scripts/generate-third-party-notices.sh`
+   and commit the updated `META-INF/THIRD_PARTY_NOTICES.txt` under
    `common/src/main/resources/`. Test direct and relayed joins on separate machines.
-2. Publish a GitHub release with the matching tag (for example, `v0.1.0`).
+2. Publish a GitHub release with a `v<major>.<minor>.<patch>` tag (for example,
+   `v0.1.0`; prerelease suffixes like `v0.1.0-beta.1` are also supported).
    The [Release workflow](https://github.com/EDToaster/meerkat/actions/workflows/release.yml)
-   starts when the release is published. Pushing the tag alone won't start it.
+   starts when the release is published and passes the tag's version to Gradle
+   via `-Pmod_version`, so `gradle.properties` does not need a version-bump
+   commit before tagging. Pushing the tag alone won't start it.
 3. Check the release assets and both store listings. The workflow builds
    fresh native libraries, runs the full smoke suite, attaches the verified
    JARs and `SHA256SUMS.txt` to GitHub, and uploads the JARs to the configured
