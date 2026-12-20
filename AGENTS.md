@@ -90,11 +90,13 @@ README's version table links to. It is a workflow of its own because it needs
 
 `release.yml` runs when a GitHub release is published (`release` with `types: [published]`)
 for a `v*` tag. Pushing the tag alone does nothing. The workflow checks `mod_version`
-and the credentials of each enabled store before calling `build.yml` with `full_smoke`
-and `fresh_natives`. It checks the JAR manifests against the tag, attaches the JARs and
+and the credentials of each enabled store before calling `build.yml` with `full_smoke`,
+`fresh_natives` and `sign_windows` (which Authenticode-signs both Windows DLLs via Azure
+Artifact Signing in the `release` environment before packaging; never enabled on PRs or
+nightly builds). It checks the JAR manifests against the tag, attaches the JARs and
 `SHA256SUMS.txt` to the GitHub release and uploads to the enabled stores. Retry by hand
-with `tag`, `mc_version`, `publish_modrinth` and `publish_curseforge`. See the
-[release checklist](README.md#release-checklist) for credentials and retry behavior.
+with `tag`, `mc_version`, `publish_modrinth`, `publish_curseforge` and `sign_windows`. See
+the [release checklist](README.md#release-checklist) for credentials and retry behavior.
 
 ### In-game tests
 
