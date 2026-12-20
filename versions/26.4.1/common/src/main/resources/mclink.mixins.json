@@ -1,5 +1,6 @@
 {
   "required": true,
+  "minVersion": "0.8",
   "package": "com.tailscale.mclink.mixin",
   "compatibilityLevel": "${mixin_compat_level}",
   "client": [

@@ -1,6 +1,7 @@
 modLoader = "javafml"
 loaderVersion = "[4,)"
 license = "BSD-3-Clause"
+issueTrackerURL = "https://github.com/EDToaster/meerkat/issues"
 
 [[mods]]
 modId = "meerkat"
@@ -10,7 +11,7 @@ logoFile = "assets/mclink/icon.png"
 authors = "EDToaster"
 credits = "Murad Akhundov (Tailscale), author of the original tailcat-for-minecraft"
 displayURL = "https://github.com/EDToaster/meerkat"
-description = '''Share Minecraft worlds through Tailcat's userspace WireGuard transport.'''
+description = '''Share a single-player world with friends over an encrypted peer-to-peer connection, with no port forwarding and no server to run.'''
 
 [[mixins]]
 config = "mclink.mixins.json"
@@ -26,5 +27,14 @@ side = "CLIENT"
 modId = "minecraft"
 type = "required"
 versionRange = "${minecraft_neoforge_range}"
+ordering = "NONE"
+side = "CLIENT"
+
+# The original Tailcat for Minecraft, which this mod forked: both bundle the same helper and
+# take over the same screens, so only one of them can be installed.
+[[dependencies.meerkat]]
+modId = "tailcat_for_minecraft"
+type = "incompatible"
+reason = "Meerkat replaces Tailcat for Minecraft; remove one of them."
 ordering = "NONE"
 side = "CLIENT"

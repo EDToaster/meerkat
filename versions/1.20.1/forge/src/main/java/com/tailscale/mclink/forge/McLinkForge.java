@@ -10,13 +10,17 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.GameShuttingDownEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.fml.IExtensionPoint;
 import net.minecraftforge.fml.ModContainer;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.fml.loading.FMLPaths;
+import net.minecraftforge.forgespi.language.IModFileInfo;
 import net.minecraftforge.forgespi.language.IModInfo;
+import net.minecraftforge.forgespi.locating.IDependencyLocator;
+import net.minecraftforge.forgespi.locating.IModFile;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -25,7 +29,6 @@ import java.util.Set;
 
 @Mod(McLinkForge.MOD_ID)
 public final class McLinkForge {
-    /** Forge mod IDs cannot contain hyphens, so this differs from the Fabric ID. */
     public static final String MOD_ID = "meerkat";
 
     public McLinkForge() {
@@ -87,13 +90,60 @@ public final class McLinkForge {
 
         @Override
         public List<ModInfo> installedMods() {
+            return mods(false);
+        }
+
+        @Override
+        public List<ModInfo> serverSideMods() {
+            return mods(true);
+        }
+
+        /**
+         * The mods the loader lists, without the game and the loader. A host's list also leaves
+         * out what a guest need not have, except Meerkat itself: a mod that another one bundles
+         * (the guest gets it with that mod, which is compared itself), a mod file marked
+         * {@code clientSideOnly}, and a mod whose display test says the other side need not
+         * have it ({@code IGNORE_SERVER_VERSION} or {@code IGNORE_ALL_VERSION}, Forge's marker
+         * for mods a remote game may lack).
+         */
+        private static List<ModInfo> mods(boolean serverSideOnly) {
             List<ModInfo> mods = new ArrayList<>();
             for (IModInfo mod : ModList.get().getMods()) {
-                if (!NOT_MODS.contains(mod.getModId())) {
-                    mods.add(new ModInfo(mod.getModId(), mod.getDisplayName(), mod.getVersion().toString()));
+                String id = mod.getModId();
+                if (NOT_MODS.contains(id)
+                        || (serverSideOnly && !id.equals(MOD_ID) && (bundled(mod) || clientSideOnly(mod) || optionalForGuests(id)))) {
+                    continue;
                 }
+                mods.add(new ModInfo(id, mod.getDisplayName(), mod.getVersion().toString()));
             }
             return mods;
+        }
+
+        /** Whether the mod came out of another mod's JAR (jar-in-jar) rather than the mods folder. */
+        private static boolean bundled(IModInfo mod) {
+            IModFileInfo info = mod.getOwningFile();
+            IModFile file = info == null ? null : info.getFile();
+            return file != null && file.getProvider() instanceof IDependencyLocator;
+        }
+
+        /** Whether the mod's file sets {@code clientSideOnly = true} in its mods.toml. */
+        private static boolean clientSideOnly(IModInfo mod) {
+            IModFileInfo info = mod.getOwningFile();
+            return info != null && info.getConfig().<Object>getConfigElement("clientSideOnly")
+                    .map(Boolean.TRUE::equals).orElse(false);
+        }
+
+        /** Whether the mod's display test lets a game without it connect, from mods.toml or set in code. */
+        private static boolean optionalForGuests(String id) {
+            try {
+                return ModList.get().getModContainerById(id)
+                        .flatMap(container -> container.getCustomExtension(IExtensionPoint.DisplayTest.class))
+                        .map(test -> IExtensionPoint.DisplayTest.IGNORESERVERONLY.equals(test.suppliedVersion().get()))
+                        .orElse(false);
+            } catch (RuntimeException e) {
+                // Another mod's display test failed; compare that mod rather than lose the list.
+                return false;
+            }
         }
 
         @Override
