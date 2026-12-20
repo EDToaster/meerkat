@@ -86,9 +86,16 @@ def hostNativePrefix = {
     return "assets/mclink/native/${osName}-${archName}/"
 }()
 
+def modIcon = rootProject.file('branding/logo.png')
+def iconPath = 'assets/mclink/icon.png'
+
 processResources {
     dependsOn configurations.versionCommonResources
     from configurations.versionCommonResources
+    from(modIcon) {
+        into 'assets/mclink'
+        rename { 'icon.png' }
+    }
 
     doFirst { rootProject.ext.requireHelpers() }
 
@@ -164,6 +171,7 @@ tasks.register('verifyJar') {
     group = 'verification'
     description = 'Checks that the shipped JAR is complete and holds nothing it should not, and writes its manifest.'
     inputs.files shipped
+    inputs.file modIcon
     def maxMajor = vp.max_class_major as int
     def refmap = usesMixinRefmap
     def refmapMembers = expectedRefmapMembers.collect { it.toString() }
@@ -240,6 +248,10 @@ tasks.register('verifyJar') {
                 def metadata = text(metadataPath)
                 expect !metadata.contains('${'), "${metadataPath} has an unexpanded placeholder"
                 expect metadata.contains(modVersion), "${metadataPath} lacks version ${modVersion}"
+                def hasIcon = loader == 'fabric'
+                        ? new groovy.json.JsonSlurper().parseText(metadata).icon == iconPath
+                        : metadata.readLines().any { it.trim() == "logoFile = \"${iconPath}\"" }
+                expect hasIcon, "${metadataPath} does not reference ${iconPath}"
                 if (metadataRange != null) {
                     expect metadata.contains(metadataRange), "${metadataPath} lacks the Minecraft range ${metadataRange}"
                 }
@@ -257,6 +269,10 @@ tasks.register('verifyJar') {
                     "missing the ${loader} entrypoint"
             expect !names.any { it.startsWith('com/tailscale/mclink/smoke/') }, 'contains smoke test classes'
             expect names.contains('assets/mclink/lang/en_us.json'), 'missing the language file'
+            expect names.contains(iconPath), "missing ${iconPath}"
+            if (names.contains(iconPath)) {
+                expect Arrays.equals(bytes(iconPath), modIcon.bytes), "${iconPath} differs from branding/logo.png"
+            }
             ['font/field_guide.json', 'font/field_guide.ttf', 'font/ofl.txt', 'textures/gui/postcards.png'].each { asset ->
                 expect names.contains("assets/mclink/${asset}".toString()), "missing Field Guide resource: ${asset}"
             }

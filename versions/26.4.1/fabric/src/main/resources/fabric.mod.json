@@ -3,6 +3,7 @@
   "id": "meerkat",
   "version": "${version}",
   "name": "Meerkat",
+  "icon": "assets/mclink/icon.png",
   "description": "Share Minecraft worlds through Tailcat's userspace WireGuard transport.",
   "authors": ["EDToaster"],
   "contributors": ["Murad Akhundov (Tailscale), author of the original tailcat-for-minecraft"],

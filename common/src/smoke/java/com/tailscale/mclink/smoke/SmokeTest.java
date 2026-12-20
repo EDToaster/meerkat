@@ -24,6 +24,7 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.imageio.ImageIO;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -144,6 +145,16 @@ public final class SmokeTest {
 
     private void plan(Minecraft client) {
         step("client finishes loading", () -> !McCompat.hasOverlay(client) && McCompat.currentScreen(client) != null);
+        step("the packaged Meerkat icon decodes as a square image", () -> {
+            try (var stream = McLinkClient.class.getResourceAsStream("/assets/mclink/icon.png")) {
+                check(stream != null, "the loader can find the mod icon");
+                var icon = ImageIO.read(stream);
+                check(icon != null && icon.getWidth() == icon.getHeight(), "the mod icon is square");
+            } catch (IOException e) {
+                throw new AssertionError("could not read the mod icon", e);
+            }
+            return true;
+        });
         step("title screen opens", () -> {
             McCompat.setScreen(client, new TitleScreen());
             return true;
