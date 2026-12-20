@@ -1,23 +1,59 @@
 name: Release
 
 # Runs when a GitHub release for a v* tag is published (ignoring non-v* releases such as
-# `nightly`). Builds every Minecraft version and loader at that tag through build.yml (with
-# every smoke test), attaches the verified JARs to the GitHub release, and uploads them to
-# Modrinth and CurseForge using the GitHub release notes as the changelog.
+# `nightly`), or by hand for an existing v* tag. Order:
+#
+#   preflight  seconds: checks the tag (v<major>.<minor>.<patch>[-pre]), resolves it to one
+#              commit SHA that every later job builds, checks mod_version in gradle.properties
+#              at that commit, lists the JARs to expect, and fails at once when an enabled
+#              store lacks its secrets.
+#   build      build.yml at that SHA with every smoke test and fresh_natives, so the release
+#              never ships worker libraries restored from an ordinary branch build's cache.
+#   github     attaches the JARs and SHA256SUMS.txt to the GitHub release and checks every
+#              digest GitHub reports. A release created by this workflow stays a draft until
+#              everything is attached and checked.
+#   modrinth / curseforge
+#              upload the exact bytes on the GitHub release, with the release notes as the
+#              changelog.
 #
 # Each JAR's .manifest.json, written by verifyJar, says which loader, Minecraft versions and
 # mod version it is for.
 #
 # Secrets / variables:
-#   MODRINTH_TOKEN         Personal Access Token with VERSION_WRITE scope (secret).
+#   MODRINTH_TOKEN         Personal Access Token with VERSION_CREATE scope (secret).
 #   MODRINTH_PROJECT_ID    8-character Modrinth project ID (secret or variable; defaults to
 #                          `meerkat`, though draft projects require the 8-char ID).
 #   CURSEFORGE_TOKEN       CurseForge Author API token (secret).
 #   CURSEFORGE_PROJECT_ID  Numeric CurseForge project ID (secret or variable).
-# A store without its secrets is skipped with a notice.
+#   RELEASE_PUBLISH_MODRINTH, RELEASE_PUBLISH_CURSEFORGE
+#                          Repository variables. Set to `false` to leave a store out of
+#                          releases published from the GitHub UI. A manual run uses its
+#                          publish_modrinth / publish_curseforge inputs instead.
+#   REQUIRE_SIGNED_NATIVES Optional repository variable, unset by default. Unsigned releases
+#                          are allowed; set it to `true` only once signing exists (see "Code
+#                          signing" below).
+# An enabled store without its secrets fails the release in preflight, before the build.
 #
-# To retry, run this workflow by hand with the same tag. GitHub assets are replaced and JARs
-# Modrinth already has are skipped; mc_version limits the run to one Minecraft version.
+# Code signing: deferred past v0.1.0. The six worker libraries are built unsigned (README.md,
+# Release checklist) and releases go ahead with an informational notice. Signing slot, when
+# it is added: in build.yml, Authenticode-sign the two Windows DLLs at the end of the `other`
+# job and Developer ID-sign and notarize the two macOS dylibs at the end of the `macos` job,
+# before the `natives` job packages them and writes checksums.json. Then verify the
+# signatures in preflight's "Code signing" step (or in the github job) and set
+# REQUIRE_SIGNED_NATIVES=true so an unsigned build can no longer be released.
+#
+# Retrying: run this workflow by hand with the same tag. Every step is safe to repeat:
+#   - GitHub: a JAR already on the release with the same SHA-256 is kept. When a rebuilt JAR
+#     differs (the build is not byte-for-byte reproducible), a draft gets the new one, while a
+#     published release keeps the JAR it already has and the stores are sent that one.
+#   - Modrinth: a JAR whose SHA-512 is already on the project is skipped. A version with the
+#     same version number or file name but other bytes fails the run.
+#   - CurseForge: its Upload API can upload and edit files but cannot list a project's files,
+#     so this workflow keeps a ledger, curseforge-uploads.json, on the GitHub release: JAR
+#     name, SHA-256 and CurseForge file ID, written after every upload. JARs in it are
+#     skipped; a ledger entry with another SHA-256 fails the run. Files uploaded to CurseForge
+#     by hand are not in it. To upload a JAR again on purpose, remove its entry first.
+# mc_version limits a run to one Minecraft version, for instance to retry one.
 
 on:
   release:
@@ -48,136 +84,430 @@ concurrency:
   group: release-${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  tag:
-    name: Check the tag
+  preflight:
+    name: Preflight
     if: ${{ github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       version: ${{ steps.tag.outputs.version }}
+      sha: ${{ steps.tag.outputs.sha }}
       prerelease: ${{ steps.tag.outputs.prerelease }}
+      version_type: ${{ steps.tag.outputs.version_type }}
+      expected: ${{ steps.expected.outputs.expected }}
+      expected_all: ${{ steps.expected.outputs.expected_all }}
+      partial: ${{ steps.expected.outputs.partial }}
+      publish_modrinth: ${{ steps.stores.outputs.modrinth }}
+      publish_curseforge: ${{ steps.stores.outputs.curseforge }}
     steps:
-      - id: tag
+      - name: Check the tag and resolve its commit
+        id: tag
         env:
           TAG: ${{ inputs.tag || github.event.release.tag_name }}
           EVENT_PRERELEASE: ${{ github.event_name == 'release' && github.event.release.prerelease && 'true' || 'false' }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          [[ $TAG =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]] || { echo "::error::$TAG is not a v<major>.<minor>.<patch> tag"; exit 1; }
-          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent || { echo "::error::no tag $TAG"; exit 1; }
+          set -euo pipefail
+          [[ $TAG =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]] || { echo "::error::'$TAG' is not a v<major>.<minor>.<patch>[-prerelease] tag"; exit 1; }
+          version=${BASH_REMATCH[1]}
+          suffix=${BASH_REMATCH[2]}
+          api="${GITHUB_API_URL:-https://api.github.com}"
+          status() {
+            curl -sS -o "$2" -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
+              -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' "$api/$1"
+          }
+
+          # Peel annotated tags down to the commit, once. Every later job uses this SHA, so
+          # moving the tag mid-run cannot change what is built or published.
+          code=$(status "repos/$GH_REPO/git/ref/tags/$TAG" ref.json)
+          case $code in
+            200) ;;
+            404) echo "::error::there is no tag $TAG"; exit 1 ;;
+            *) echo "::error::HTTP $code reading tag $TAG: $(cat ref.json)"; exit 1 ;;
+          esac
+          type=$(jq -er .object.type ref.json)
+          sha=$(jq -er .object.sha ref.json)
+          for _ in 1 2 3 4 5; do
+            [[ $type == tag ]] || break
+            code=$(status "repos/$GH_REPO/git/tags/$sha" tagobj.json)
+            [[ $code == 200 ]] || { echo "::error::HTTP $code reading tag object $sha: $(cat tagobj.json)"; exit 1; }
+            type=$(jq -er .object.type tagobj.json)
+            sha=$(jq -er .object.sha tagobj.json)
+          done
+          [[ $type == commit && $sha =~ ^[0-9a-f]{40}$ ]] || { echo "::error::tag $TAG does not point at a commit ($type $sha)"; exit 1; }
+
           prerelease=false
-          if [[ -n ${BASH_REMATCH[2]} || $EVENT_PRERELEASE == true ]]; then
+          if [[ -n $suffix || $EVENT_PRERELEASE == true ]]; then
             prerelease=true
-          elif [[ $(gh release view "$TAG" --json isPrerelease --jq '.isPrerelease' 2>/dev/null || echo false) == true ]]; then
-            prerelease=true
+          else
+            # Drafts are not visible to this read-only token; the github job looks again.
+            code=$(status "repos/$GH_REPO/releases/tags/$TAG" release.json)
+            case $code in
+              200) [[ $(jq -er .prerelease release.json) == true ]] && prerelease=true ;;
+              404) ;;
+              *) echo "::error::HTTP $code reading the release for $TAG: $(cat release.json)"; exit 1 ;;
+            esac
           fi
+          echo "$TAG is commit $sha (mod version $version, prerelease $prerelease)"
           {
             echo "tag=$TAG"
-            echo "version=${BASH_REMATCH[1]}"
+            echo "version=$version"
+            echo "sha=$sha"
             echo "prerelease=$prerelease"
+            echo "version_type=$([[ $prerelease == true ]] && echo beta || echo release)"
           } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.tag.outputs.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            versions
+            scripts
+
+      - name: Check mod_version and list the JARs to expect
+        id: expected
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          MC_VERSION: ${{ inputs.mc_version }}
+        run: |
+          set -euo pipefail
+          mod_version=$(sed -n 's/^mod_version[[:space:]]*=[[:space:]]*//p' gradle.properties | tr -d '[:space:]')
+          [[ -n $mod_version ]] || { echo "::error::gradle.properties at $TAG has no mod_version"; exit 1; }
+          if [[ $mod_version != "$VERSION" ]]; then
+            echo "::error file=gradle.properties::mod_version is $mod_version at $TAG; set it to $VERSION or retag"
+            exit 1
+          fi
+          pairs='[.build_matrix.include[] | .mc as $mc | .loaders | split(",")[] | {mc: $mc, loader: .}] | sort_by(.mc, .loader)'
+          all=$(GITHUB_OUTPUT='' MC_VERSIONS='' scripts/ci-matrix.py | jq -ce "$pairs")
+          selected=$(GITHUB_OUTPUT='' MC_VERSIONS="$MC_VERSION" scripts/ci-matrix.py | jq -ce "$pairs")
+          (( $(jq length <<<"$selected") > 0 )) || { echo "::error::no JARs to build"; exit 1; }
+          echo "Expecting: $(jq -r 'map("\(.mc) \(.loader)") | join(", ")' <<<"$selected")"
+          {
+            echo "expected=$selected"
+            echo "expected_all=$all"
+            echo "partial=$([[ $selected == "$all" ]] && echo false || echo true)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check the stores' secrets
+        id: stores
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_MODRINTH: ${{ inputs.publish_modrinth }}
+          INPUT_CURSEFORGE: ${{ inputs.publish_curseforge }}
+          VAR_MODRINTH: ${{ vars.RELEASE_PUBLISH_MODRINTH }}
+          VAR_CURSEFORGE: ${{ vars.RELEASE_PUBLISH_CURSEFORGE }}
+          HAS_MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN != '' }}
+          HAS_CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN != '' }}
+          CURSEFORGE_PROJECT_ID: ${{ secrets.CURSEFORGE_PROJECT_ID || vars.CURSEFORGE_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          if [[ $EVENT == workflow_dispatch ]]; then
+            modrinth=$INPUT_MODRINTH
+            curseforge=$INPUT_CURSEFORGE
+          else
+            modrinth=$([[ $VAR_MODRINTH == false ]] && echo false || echo true)
+            curseforge=$([[ $VAR_CURSEFORGE == false ]] && echo false || echo true)
+          fi
+          failed=0
+          if [[ $modrinth == true ]]; then
+            [[ $HAS_MODRINTH_TOKEN == true ]] || { echo "::error::Modrinth publishing is on but the MODRINTH_TOKEN secret is not set (opt out with publish_modrinth=false, or RELEASE_PUBLISH_MODRINTH=false for UI releases)"; failed=1; }
+          else
+            echo "::notice::Not publishing to Modrinth (turned off for this run)"
+          fi
+          if [[ $curseforge == true ]]; then
+            [[ $HAS_CURSEFORGE_TOKEN == true ]] || { echo "::error::CurseForge publishing is on but the CURSEFORGE_TOKEN secret is not set (opt out with publish_curseforge=false, or RELEASE_PUBLISH_CURSEFORGE=false for UI releases)"; failed=1; }
+            [[ $CURSEFORGE_PROJECT_ID =~ ^[0-9]+$ ]] || { echo "::error::CurseForge publishing is on but CURSEFORGE_PROJECT_ID is not a numeric project ID ('$CURSEFORGE_PROJECT_ID')"; failed=1; }
+          else
+            echo "::notice::Not publishing to CurseForge (turned off for this run)"
+          fi
+          (( failed == 0 )) || exit 1
+          {
+            echo "modrinth=$modrinth"
+            echo "curseforge=$curseforge"
+          } >> "$GITHUB_OUTPUT"
+
+      # Code signing gate. Unsigned releases are allowed by default (signing is deferred).
+      - name: Code signing
+        env:
+          REQUIRE_SIGNED_NATIVES: ${{ vars.REQUIRE_SIGNED_NATIVES }}
+        run: |
+          set -euo pipefail
+          # Signing hook: once build.yml Authenticode-signs the Windows DLLs and Developer
+          # ID-signs and notarizes the macOS dylibs, check the signatures of the packaged
+          # libraries here (or in the github job) and fail when they are missing. Until then
+          # REQUIRE_SIGNED_NATIVES=true only stops a release from shipping unsigned by mistake.
+          if [[ $REQUIRE_SIGNED_NATIVES == true ]]; then
+            echo "::error::REQUIRE_SIGNED_NATIVES is true, but build.yml has no signing step yet; unset it to release unsigned libraries"
+            exit 1
+          fi
+          echo "::notice::The six worker libraries in this release are unsigned; code signing is not set up yet"
+          echo "Worker libraries: unsigned; code signing is not set up yet (see README.md, Release checklist)" >> "$GITHUB_STEP_SUMMARY"
 
   build:
     name: Build
-    needs: tag
+    needs: preflight
     uses: ./.github/workflows/build.yml
     with:
-      ref: refs/tags/${{ needs.tag.outputs.tag }}
+      ref: ${{ needs.preflight.outputs.sha }}
       full_smoke: true
       mc_versions: ${{ inputs.mc_version }}
       release_bundle: true
+      fresh_natives: true
 
   github:
     name: GitHub release
-    needs: [tag, build]
+    needs: [preflight, build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.preflight.outputs.tag }}
+      SHA: ${{ needs.preflight.outputs.sha }}
+      VERSION: ${{ needs.preflight.outputs.version }}
+      PRERELEASE: ${{ needs.preflight.outputs.prerelease }}
+      PARTIAL: ${{ needs.preflight.outputs.partial }}
     steps:
       - uses: actions/download-artifact@v8
         with:
           pattern: release-*
           merge-multiple: true
           path: dist/
+
       - name: Check the JARs against the tag
         env:
-          VERSION: ${{ needs.tag.outputs.version }}
-          EXPECTED: ${{ needs.build.outputs.versions }}
+          EXPECTED: ${{ needs.preflight.outputs.expected }}
+          EXPECTED_VERSIONS: ${{ needs.build.outputs.versions }}
         run: |
+          set -euo pipefail
           shopt -s nullglob
           manifests=(dist/*.manifest.json)
           (( ${#manifests[@]} > 0 )) || { echo "::error::no JARs were built"; exit 1; }
           for manifest in "${manifests[@]}"; do
-            jar=dist/$(jq -r .jar "$manifest")
+            jar=dist/$(jq -er .jar "$manifest")
             [[ -f $jar ]] || { echo "::error::$manifest names a missing JAR"; exit 1; }
-            [[ $(jq -r .mod_version "$manifest") == "$VERSION" ]] || { echo "::error::$jar is not mod version $VERSION; update mod_version in gradle.properties"; exit 1; }
-            echo "$(basename "$jar"): $(jq -c '{loader, minecraft_version, supported_versions}' "$manifest")"
+            [[ $(basename "$jar") == meerkat-*.jar ]] || { echo "::error::$jar is not named meerkat-*.jar"; exit 1; }
+            [[ $(jq -r .mod_version "$manifest") == "$VERSION" ]] || { echo "::error::$jar is not mod version $VERSION"; exit 1; }
+            echo "$(basename "$jar"): $(jq -c '{loader, minecraft_version, supported_versions, java_version}' "$manifest")"
           done
-          built=$(jq -sc '[.[].minecraft_version] | unique' "${manifests[@]}")
-          [[ $(jq -c 'sort' <<<"$EXPECTED") == "$built" ]] || { echo "::error::built $built, expected $EXPECTED"; exit 1; }
-      - name: Attach the JARs to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.tag.outputs.tag }}
-          VERSION: ${{ needs.tag.outputs.version }}
-          PRERELEASE: ${{ needs.tag.outputs.prerelease }}
+          built=$(jq -sc 'map({mc: .minecraft_version, loader}) | sort_by(.mc, .loader)' "${manifests[@]}")
+          want=$(jq -c 'sort_by(.mc, .loader)' <<<"$EXPECTED")
+          [[ $built == "$want" ]] || { echo "::error::built $built, expected exactly $want"; exit 1; }
+          versions=$(jq -sc 'map(.minecraft_version) | unique' "${manifests[@]}")
+          [[ $(jq -c 'sort' <<<"$EXPECTED_VERSIONS") == "$versions" ]] || { echo "::error::built $versions, build.yml reported $EXPECTED_VERSIONS"; exit 1; }
+
+      - name: Attach the JARs and SHA256SUMS.txt to the release
+        id: attach
         run: |
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            flags=()
-            [[ $PRERELEASE == true ]] && flags+=(--prerelease)
-            gh release create "$TAG" --verify-tag --title "Meerkat $VERSION" --generate-notes "${flags[@]}"
+          set -euo pipefail
+          shopt -s nullglob
+          api="${GITHUB_API_URL:-https://api.github.com}"
+          status() {
+            curl -sS -o "$2" -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
+              -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' "$api/$1"
+          }
+          # Lists the release's assets as id<TAB>name<TAB>sha256 (empty when GitHub has no digest).
+          list_assets() {
+            gh api --paginate "repos/$GH_REPO/releases/$release_id/assets?per_page=100" \
+              --jq '.[] | [.id, .name, ((.digest // "") | sub("^sha256:"; ""))] | @tsv' > assets.tsv
+          }
+          asset_field() { awk -F'\t' -v n="$1" -v f="$2" '$2 == n { print $f }' assets.tsv; }
+          # The SHA-256 of an asset, downloading it when GitHub reports no digest.
+          asset_sha256() {
+            local id digest
+            id=$(asset_field "$1" 1)
+            digest=$(asset_field "$1" 3)
+            if [[ -n $digest ]]; then echo "$digest"; return; fi
+            gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$id" > asset.bin
+            sha256sum asset.bin | cut -d' ' -f1
+          }
+
+          # The tag must still be where preflight found it.
+          now=$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)
+          [[ $now == "$SHA" ]] || { echo "::error::tag $TAG moved from $SHA to $now during the run"; exit 1; }
+
+          # Find the release for the tag, drafts included (they have no /releases/tags/ URL).
+          # Errors fail the run; only "no such release" may create one.
+          # (TAG passed the strict v* pattern in preflight, so it is safe inside the jq string.)
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"$TAG\") | [.id, .draft] | @tsv" > releases.tsv
+          count=$(wc -l < releases.tsv)
+          if (( count > 1 )); then
+            echo "::error::$count releases use tag $TAG; delete the extra ones and retry"; cat releases.tsv; exit 1
+          elif (( count == 1 )); then
+            IFS=$'\t' read -r release_id draft < releases.tsv
+            echo "Using release $release_id for $TAG (draft: $draft)"
+          elif [[ $GITHUB_EVENT_NAME == release ]]; then
+            # The release that started this run is gone; do not quietly make a new one.
+            echo "::error::the release for $TAG no longer exists; publish it again or run this workflow by hand"; exit 1
+          else
+            code=$(status "repos/$GH_REPO/releases/tags/$TAG" check.json)
+            [[ $code == 404 ]] || { echo "::error::HTTP $code while checking that $TAG has no release: $(cat check.json)"; exit 1; }
+            release_id=$(gh api -X POST "repos/$GH_REPO/releases" -f tag_name="$TAG" -f name="Meerkat $VERSION" \
+              -F draft=true -F prerelease="$PRERELEASE" -F generate_release_notes=true --jq .id)
+            draft=true
+            echo "Created draft release $release_id for $TAG"
           fi
-          gh release upload "$TAG" dist/*.jar --clobber
+          [[ $release_id =~ ^[0-9]+$ ]] || { echo "::error::bad release id '$release_id'"; exit 1; }
+
+          list_assets
+          for manifest in dist/*.manifest.json; do
+            jar=dist/$(jq -er .jar "$manifest")
+            name=$(basename "$jar")
+            local_sha=$(sha256sum "$jar" | cut -d' ' -f1)
+            if [[ -z $(asset_field "$name" 1) ]]; then
+              echo "Uploading $name ($local_sha)"
+              gh release upload "$TAG" "$jar"
+              continue
+            fi
+            remote_sha=$(asset_sha256 "$name")
+            if [[ $remote_sha == "$local_sha" ]]; then
+              echo "$name is already attached ($local_sha)"
+            elif [[ $draft == true ]]; then
+              echo "::notice::$name on the draft differs ($remote_sha); replacing it with this build ($local_sha)"
+              gh api -X DELETE "repos/$GH_REPO/releases/assets/$(asset_field "$name" 1)"
+              gh release upload "$TAG" "$jar"
+            else
+              # Published: people and stores may already have this file. Keep it and send the
+              # stores the same bytes. The manifest is the same: it comes from the tag's sources.
+              echo "::warning::$name on the published release differs from this rebuild ($remote_sha vs $local_sha); keeping the published JAR"
+              gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$(asset_field "$name" 1)" > "$jar"
+              [[ $(sha256sum "$jar" | cut -d' ' -f1) == "$remote_sha" ]] || { echo "::error::downloaded $name does not match its digest"; exit 1; }
+            fi
+          done
+
+          # Check what GitHub stored, then write SHA256SUMS.txt over every JAR on the release
+          # (including other Minecraft versions' JARs from earlier runs).
+          list_assets
+          failed=0
+          for manifest in dist/*.manifest.json; do
+            jar=dist/$(jq -er .jar "$manifest")
+            name=$(basename "$jar")
+            [[ -n $(asset_field "$name" 1) ]] || { echo "::error::$name is missing from the release"; failed=1; continue; }
+            got=$(asset_sha256 "$name")
+            want=$(sha256sum "$jar" | cut -d' ' -f1)
+            [[ $got == "$want" ]] || { echo "::error::$name on the release has sha256 $got, expected $want"; failed=1; }
+          done
+          (( failed == 0 )) || exit 1
+          : > SHA256SUMS.txt
+          while IFS=$'\t' read -r _ name _; do
+            [[ $name == *.jar ]] || continue
+            echo "$(asset_sha256 "$name")  $name" >> SHA256SUMS.txt
+          done < <(sort -t$'\t' -k2,2 assets.tsv)
+          cat SHA256SUMS.txt
+          if [[ -z $(asset_field SHA256SUMS.txt 1) || $(asset_sha256 SHA256SUMS.txt) != $(sha256sum SHA256SUMS.txt | cut -d' ' -f1) ]]; then
+            gh release upload "$TAG" SHA256SUMS.txt --clobber
+            list_assets
+            [[ $(asset_sha256 SHA256SUMS.txt) == $(sha256sum SHA256SUMS.txt | cut -d' ' -f1) ]] || { echo "::error::SHA256SUMS.txt on the release does not match"; exit 1; }
+          fi
+
+          if [[ $draft == true ]]; then
+            if [[ $PARTIAL == true ]]; then
+              echo "::error::release $TAG is still a draft; run again without mc_version to attach every JAR and publish it"
+              exit 1
+            fi
+            # Publishing with GITHUB_TOKEN does not start another run of this workflow.
+            gh api -X PATCH "repos/$GH_REPO/releases/$release_id" -F draft=false >/dev/null
+            echo "Published release $TAG"
+          fi
+          cp SHA256SUMS.txt dist/
+
+      # The stores upload exactly what is on the GitHub release.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: publish-dist
+          path: |
+            dist/*.jar
+            dist/*.manifest.json
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
 
   modrinth:
     name: Modrinth
-    needs: [tag, build, github]
-    if: ${{ needs.github.result == 'success' && (github.event_name == 'release' || inputs.publish_modrinth) }}
+    needs: [preflight, github]
+    if: ${{ needs.github.result == 'success' && needs.preflight.outputs.publish_modrinth == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-      MODRINTH_PROJECT_ID: ${{ secrets.MODRINTH_PROJECT_ID || vars.MODRINTH_PROJECT_ID || 'meerkat' }}
     steps:
-      - name: Skip without MODRINTH_TOKEN
-        if: env.MODRINTH_TOKEN == ''
-        run: echo "::notice::MODRINTH_TOKEN is not set; not publishing to Modrinth"
       - uses: actions/download-artifact@v8
-        if: env.MODRINTH_TOKEN != ''
         with:
-          pattern: release-*
-          merge-multiple: true
+          name: publish-dist
           path: dist/
       - name: Upload the JARs
-        if: env.MODRINTH_TOKEN != ''
         env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          MODRINTH_PROJECT_ID: ${{ secrets.MODRINTH_PROJECT_ID || vars.MODRINTH_PROJECT_ID || 'meerkat' }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.tag.outputs.tag }}
-          PRERELEASE: ${{ needs.tag.outputs.prerelease }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+          VERSION_TYPE: ${{ needs.preflight.outputs.version_type }}
         run: |
+          set -euo pipefail
+          [[ -n $MODRINTH_TOKEN ]] || { echo "::error::MODRINTH_TOKEN is not set"; exit 1; }
           api=https://api.modrinth.com/v2
-          call() { curl -sS --fail-with-body -A "$GITHUB_REPOSITORY release workflow" -H "Authorization: $MODRINTH_TOKEN" "$@"; }
+          # Calls the API, writing the body to $1 and printing the HTTP status. Never fails on
+          # an HTTP error: every caller checks the status and the JSON itself.
+          call() {
+            local out=$1; shift
+            curl -sS -o "$out" -w '%{http_code}' -A "$GITHUB_REPOSITORY release workflow" \
+              -H "Authorization: $MODRINTH_TOKEN" "$@"
+          }
+          fail() { echo "::error::$1"; [[ -f ${2:-} ]] && head -c 2000 "$2" && echo; exit 1; }
+
           # The API wants the project's ID; MODRINTH_PROJECT_ID may be its slug (or 8-char ID for drafts).
-          project=$(call "$api/project/$MODRINTH_PROJECT_ID" | jq -r .id)
-          published=$(call "$api/project/$project/version" | jq -c '[.[].files[].filename]')
-          changelog=$(gh release view "$TAG" --json body --jq '.body // ""')
+          code=$(call project.json "$api/project/$MODRINTH_PROJECT_ID")
+          [[ $code == 200 ]] || fail "HTTP $code reading Modrinth project $MODRINTH_PROJECT_ID" project.json
+          project=$(jq -er '.id | select(type == "string" and length > 0)' project.json) || fail "Modrinth returned no project ID" project.json
+          code=$(call versions.json "$api/project/$project/version?include_changelog=false")
+          [[ $code == 200 ]] || fail "HTTP $code listing Modrinth versions" versions.json
+          jq -e 'type == "array"' versions.json >/dev/null || fail "Modrinth version list is not an array" versions.json
+
+          changelog=$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.body // ""')
           if [[ -z "${changelog//[[:space:]]/}" ]]; then
             changelog="See the [GitHub release](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG)."
           fi
+          featured=$([[ $VERSION_TYPE == release ]] && echo true || echo false)
+
           for manifest in dist/*.manifest.json; do
-            jar=dist/$(jq -r .jar "$manifest")
-            if jq -e --arg name "$(basename "$jar")" 'any(.[]; . == $name)' <<<"$published" >/dev/null; then
-              echo "$(basename "$jar") is already on Modrinth"
-              continue
+            jar=dist/$(jq -er .jar "$manifest")
+            name=$(basename "$jar")
+            sha512=$(sha512sum "$jar" | cut -d' ' -f1)
+            version_number=$(jq -er '"\(.mod_version)+\(.minecraft_version)-\(.loader)"' "$manifest")
+
+            # Already uploaded? Look the exact bytes up by hash first.
+            code=$(call existing.json "$api/version_file/$sha512?algorithm=sha512")
+            case $code in
+              200)
+                owner=$(jq -er .project_id existing.json) || fail "Modrinth returned a version without project_id" existing.json
+                [[ $owner == "$project" ]] || fail "$name (sha512 $sha512) is already on another Modrinth project ($owner)"
+                echo "$name is already on Modrinth with the same SHA-512 (version $(jq -r .id existing.json)); skipping"
+                continue ;;
+              404) ;;
+              *) fail "HTTP $code looking up $name by hash" existing.json ;;
+            esac
+            # Not there by hash: the same version number or file name with other bytes is a conflict.
+            clash=$(jq -c --arg vn "$version_number" --arg name "$name" \
+              '[.[] | select(.version_number == $vn or any(.files[]; .filename == $name))
+                | {id, version_number, files: [.files[] | {filename, sha512: .hashes.sha512}]}]' versions.json)
+            if [[ $clash != '[]' ]]; then
+              fail "Modrinth already has $version_number / $name with different bytes (local sha512 $sha512): $clash. Delete that version on Modrinth or bump the version."
             fi
+
             data=$(jq -c --arg project "$project" --arg changelog "$changelog" \
-                --arg type "$([[ $PRERELEASE == true ]] && echo beta || echo release)" '{
+                --arg type "$VERSION_TYPE" --argjson featured "$featured" '{
                   project_id: $project,
                   name: "Meerkat \(.mod_version) for \(.loader) \(.minecraft_version)",
                   version_number: "\(.mod_version)+\(.minecraft_version)-\(.loader)",
@@ -185,74 +515,181 @@ jobs:
                   game_versions: (.supported_versions // .minecraft_versions_supported // [.minecraft_version]),
                   loaders: [.loader],
                   version_type: $type,
-                  featured: true,
+                  featured: $featured,
                   status: "listed",
                   dependencies: (if .loader == "fabric" then [{project_id: "P7dR8mSH", dependency_type: "required"}] else [] end),
                   file_parts: ["file"],
                   primary_file: "file"
                 }' "$manifest")
-            echo "Uploading $(basename "$jar"): $data"
-            call -X POST "$api/version" --form-string "data=$data" -F "file=@$jar;type=application/java-archive" | jq -r '"https://modrinth.com/mod/\(.project_id)/version/\(.id)"'
+            echo "Uploading $name: $(jq -c 'del(.changelog)' <<<"$data")"
+            code=$(call created.json -X POST "$api/version" --form-string "data=$data" -F "file=@$jar;type=application/java-archive")
+            [[ $code == 200 ]] || fail "HTTP $code uploading $name to Modrinth" created.json
+            jq -e --arg project "$project" --arg sha "$sha512" --arg name "$name" '
+                (.id | type == "string" and length > 0)
+                and .project_id == $project
+                and (.files | length == 1)
+                and .files[0].filename == $name
+                and .files[0].hashes.sha512 == $sha' created.json >/dev/null \
+              || fail "Modrinth's response for $name does not show the uploaded file" created.json
+            jq -r '"https://modrinth.com/mod/\(.project_id)/version/\(.id)"' created.json
           done
 
   curseforge:
     name: CurseForge
-    needs: [tag, build, github]
-    if: ${{ needs.github.result == 'success' && (github.event_name == 'release' || inputs.publish_curseforge) }}
+    needs: [preflight, github]
+    if: ${{ needs.github.result == 'success' && needs.preflight.outputs.publish_curseforge == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      # The upload ledger lives on the GitHub release.
+      contents: write
     env:
       CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
       CURSEFORGE_PROJECT_ID: ${{ secrets.CURSEFORGE_PROJECT_ID || vars.CURSEFORGE_PROJECT_ID }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.preflight.outputs.tag }}
+      VERSION_TYPE: ${{ needs.preflight.outputs.version_type }}
     steps:
-      - name: Skip without CURSEFORGE_TOKEN and CURSEFORGE_PROJECT_ID
-        if: env.CURSEFORGE_TOKEN == '' || env.CURSEFORGE_PROJECT_ID == ''
-        run: echo "::notice::CURSEFORGE_TOKEN or CURSEFORGE_PROJECT_ID is not set; not publishing to CurseForge"
       - uses: actions/download-artifact@v8
-        if: env.CURSEFORGE_TOKEN != '' && env.CURSEFORGE_PROJECT_ID != ''
         with:
-          pattern: release-*
-          merge-multiple: true
+          name: publish-dist
           path: dist/
-      - name: Upload the JARs
-        if: env.CURSEFORGE_TOKEN != '' && env.CURSEFORGE_PROJECT_ID != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.tag.outputs.tag }}
-          PRERELEASE: ${{ needs.tag.outputs.prerelease }}
+
+      # Every JAR's game version, loader, Client and Java tags must exist on CurseForge, by
+      # exact name and tag type, before the first upload, so a run never stops halfway.
+      - name: Check every JAR's CurseForge tags
         run: |
+          set -euo pipefail
+          [[ -n $CURSEFORGE_TOKEN ]] || { echo "::error::CURSEFORGE_TOKEN is not set"; exit 1; }
+          [[ $CURSEFORGE_PROJECT_ID =~ ^[0-9]+$ ]] || { echo "::error::CURSEFORGE_PROJECT_ID is not numeric"; exit 1; }
           api=https://minecraft.curseforge.com/api
-          call() { curl -sS --fail-with-body -H "X-Api-Token: $CURSEFORGE_TOKEN" "$@"; }
-          types=$(call "$api/game/version-types")
-          versions=$(call "$api/game/versions")
-          changelog=$(gh release view "$TAG" --json body --jq '.body // ""')
+          call() { curl -sS -o "$1" -w '%{http_code}' -H "X-Api-Token: $CURSEFORGE_TOKEN" "$2"; }
+          code=$(call types.json "$api/game/version-types")
+          [[ $code == 200 ]] || { echo "::error::HTTP $code from CurseForge game/version-types"; head -c 2000 types.json; exit 1; }
+          code=$(call versions.json "$api/game/versions")
+          [[ $code == 200 ]] || { echo "::error::HTTP $code from CurseForge game/versions"; head -c 2000 versions.json; exit 1; }
+          jq -e 'type == "array" and length > 0' types.json >/dev/null || { echo "::error::bad game/version-types response"; exit 1; }
+          jq -e 'type == "array" and length > 0' versions.json >/dev/null || { echo "::error::bad game/versions response"; exit 1; }
+
+          mkdir cf
+          failed=0
+          for manifest in dist/*.manifest.json; do
+            jar=$(jq -er .jar "$manifest")
+            # Each required tag: the tag type it must belong to and its exact name.
+            jq -c '
+              (.supported_versions // .minecraft_versions_supported // [.minecraft_version]) as $mc
+              | ({fabric: "Fabric", forge: "Forge", neoforge: "NeoForge"}[.loader] // .loader) as $loader
+              | [($mc[] | {kind: "Minecraft", name: .}),
+                 {kind: "modloader", name: $loader},
+                 {kind: "environment", name: "Client"},
+                 {kind: "java", name: "Java \(.java_version)"}]' "$manifest" > "cf/$jar.wanted.json"
+            jq -c --slurpfile types types.json --slurpfile versions versions.json '
+              ($types[0]) as $t | ($versions[0]) as $v
+              | map(. as $w
+                  | ([$t[] | select(if $w.kind == "Minecraft" then (.slug | startswith("minecraft-")) else .slug == $w.kind end) | .id]) as $typeIds
+                  | $w + {ids: [$v[] | select((.gameVersionTypeID | IN($typeIds[])) and .name == $w.name) | .id] | unique})' \
+              "cf/$jar.wanted.json" > "cf/$jar.tags.json"
+            missing=$(jq -r 'map(select(.ids | length == 0) | "\(.kind) \(.name)") | join(", ")' "cf/$jar.tags.json")
+            if [[ -n $missing ]]; then
+              echo "::error::$jar: CurseForge has no tag for $missing"
+              failed=1
+              continue
+            fi
+            jq -r --arg jar "$jar" '.[] | select(.ids | length > 1) | "::warning::\($jar): several CurseForge tags named \(.kind) \(.name): \(.ids)"' "cf/$jar.tags.json"
+            jq -c --slurpfile tags "cf/$jar.tags.json" --arg type "$VERSION_TYPE" '
+                ({fabric: "Fabric", forge: "Forge", neoforge: "NeoForge"}[.loader] // .loader) as $loader
+                | {
+                    changelogType: "markdown",
+                    displayName: "Meerkat \(.mod_version) for \($loader) \(.minecraft_version)",
+                    gameVersions: ([$tags[0][].ids[]] | unique),
+                    releaseType: $type,
+                    relations: {projects: (if .loader == "fabric" then [{slug: "fabric-api", type: "requiredDependency"}] else [] end)}
+                  }' "$manifest" > "cf/$jar.metadata.json"
+            echo "$jar: $(jq -c 'map("\(.kind) \(.name)=\(.ids)")' "cf/$jar.tags.json")"
+          done
+          (( failed == 0 )) || { echo "::error::fix the CurseForge tags above before releasing; nothing was uploaded"; exit 1; }
+
+      - name: Upload the JARs
+        run: |
+          set -euo pipefail
+          api=https://minecraft.curseforge.com/api
+          ledger_name=curseforge-uploads.json
+          release_id=$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq .id)
+          [[ $release_id =~ ^[0-9]+$ ]] || { echo "::error::no published release for $TAG"; exit 1; }
+          changelog=$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.body // ""')
           if [[ -z "${changelog//[[:space:]]/}" ]]; then
             changelog="See the [GitHub release](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG)."
           fi
+
+          # The ledger: {"<jar>": {"sha256", "file_id", "uploaded_at"}}. It is written under a
+          # fresh name, checked, and only then are older copies removed and it is renamed, so
+          # a failure part way never loses an entry. Every copy found is merged.
+          list_ledgers() {
+            gh api --paginate "repos/$GH_REPO/releases/$release_id/assets?per_page=100" \
+              --jq '.[] | select(.name | test("^curseforge-uploads(-[0-9a-z-]+)?\\.json$")) | [.id, .name] | @tsv'
+          }
+          echo '{}' > ledger.json
+          # Read into a file first: a failed listing must fail the run, not look like "no ledger".
+          list_ledgers > ledgers.tsv
+          while IFS=$'\t' read -r id name; do
+            [[ -n $id ]] || continue
+            gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$id" > part.json
+            jq -e 'type == "object" and all(.[]; (.sha256 | type == "string") and (.file_id | type == "number"))' part.json >/dev/null \
+              || { echo "::error::$name on the release is not a valid ledger"; exit 1; }
+            jq -e -s '.[0] as $l | .[1] as $p | all($l | to_entries[]; ($p[.key] // null) as $o | $o == null or $o.sha256 == .value.sha256)' \
+              ledger.json part.json >/dev/null \
+              || { echo "::error::ledger copies disagree on a JAR's SHA-256; fix $name by hand"; exit 1; }
+            jq -s '.[0] * .[1]' ledger.json part.json > merged.json
+            mv merged.json ledger.json
+          done < ledgers.tsv
+          echo "Ledger: $(jq -c . ledger.json)"
+
+          # Called as `save_ledger n || ...`, where set -e does not apply, so every step
+          # returns on failure explicitly.
+          save_ledger() {
+            local tmp="curseforge-uploads-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$1.json" new_id id name
+            cp ledger.json "$tmp" || return 1
+            gh release upload "$TAG" "$tmp" || return 1
+            new_id=$(gh api --paginate "repos/$GH_REPO/releases/$release_id/assets?per_page=100" \
+              --jq ".[] | select(.name == \"$tmp\") | .id") || return 1
+            [[ $new_id =~ ^[0-9]+$ ]] || return 1
+            gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$new_id" > check.json || return 1
+            cmp -s check.json "$tmp" || return 1
+            list_ledgers > ledgers.tsv || return 1
+            while IFS=$'\t' read -r id name; do
+              if [[ -n $id && $id != "$new_id" ]]; then
+                gh api -X DELETE "repos/$GH_REPO/releases/assets/$id" || return 1
+              fi
+            done < ledgers.tsv
+            gh api -X PATCH "repos/$GH_REPO/releases/assets/$new_id" -f name="$ledger_name" >/dev/null || return 1
+          }
+
+          n=0
           for manifest in dist/*.manifest.json; do
-            jar=dist/$(jq -r .jar "$manifest")
-            # CurseForge takes numeric IDs for game versions, the loader, the Java and the side.
-            metadata=$(jq -c --argjson types "$types" --argjson versions "$versions" --arg changelog "$changelog" \
-                --arg type "$([[ $PRERELEASE == true ]] && echo beta || echo release)" '
-                  (.supported_versions // .minecraft_versions_supported // [.minecraft_version]) as $mc
-                  | ({fabric: "Fabric", forge: "Forge", neoforge: "NeoForge"}[.loader] // .loader) as $loader
-                  | "Java \(.java_version)" as $java
-                  | def ids(pred; names): [$types[] | select(.slug | pred) | .id] as $t
-                      | [$versions[] | select((.gameVersionTypeID | IN($t[])) and (.name | IN(names))) | .id];
-                  (ids(startswith("minecraft-"); $mc[])) as $mcIds
-                  | (ids(. == "modloader"; $loader)) as $loaderIds
-                  | (ids(. == "environment"; "Client")) as $envIds
-                  | if ($mcIds | length) < ($mc | length) or ($loaderIds | length) == 0 or ($envIds | length) == 0
-                    then error("CurseForge does not know Minecraft \($mc), loader \($loader), or Client environment") else . end
-                  | {
-                      changelog: $changelog,
-                      changelogType: "markdown",
-                      displayName: "Meerkat \(.mod_version) for \($loader) \(.minecraft_version)",
-                      gameVersions: ($mcIds + $loaderIds + ids(. == "java"; $java) + $envIds | unique),
-                      releaseType: $type,
-                      relations: {projects: (if .loader == "fabric" then [{slug: "fabric-api", type: "requiredDependency"}] else [] end)}
-                    }' "$manifest")
-            echo "Uploading $(basename "$jar"): $metadata"
-            call -X POST "$api/projects/$CURSEFORGE_PROJECT_ID/upload-file" --form-string "metadata=$metadata" -F "file=@$jar" | jq -c .
+            jar=dist/$(jq -er .jar "$manifest")
+            name=$(basename "$jar")
+            sha256=$(sha256sum "$jar" | cut -d' ' -f1)
+            recorded=$(jq -r --arg n "$name" '.[$n].sha256 // ""' ledger.json)
+            if [[ $recorded == "$sha256" ]]; then
+              echo "$name is already on CurseForge (file $(jq -r --arg n "$name" '.[$n].file_id' ledger.json)); skipping"
+              continue
+            elif [[ -n $recorded ]]; then
+              echo "::error::$name was uploaded to CurseForge with sha256 $recorded, but this JAR is $sha256; remove its $ledger_name entry to upload it again"
+              exit 1
+            fi
+            metadata=$(jq -c --arg changelog "$changelog" '. + {changelog: $changelog}' "cf/$name.metadata.json")
+            echo "Uploading $name: $(jq -c 'del(.changelog)' <<<"$metadata")"
+            code=$(curl -sS -o upload.json -w '%{http_code}' -H "X-Api-Token: $CURSEFORGE_TOKEN" \
+              -X POST "$api/projects/$CURSEFORGE_PROJECT_ID/upload-file" --form-string "metadata=$metadata" -F "file=@$jar")
+            if [[ $code != 200 ]] || ! file_id=$(jq -er '.id | select(type == "number")' upload.json 2>/dev/null); then
+              echo "::error::HTTP $code uploading $name to CurseForge"; head -c 2000 upload.json; echo; exit 1
+            fi
+            echo "Uploaded $name as CurseForge file $file_id"
+            jq --arg n "$name" --arg sha "$sha256" --argjson id "$file_id" --arg at "$(date -u +%FT%TZ)" \
+              '.[$n] = {sha256: $sha, file_id: $id, uploaded_at: $at}' ledger.json > merged.json
+            mv merged.json ledger.json
+            n=$((n + 1))
+            save_ledger "$n" || { echo "::error::$name is CurseForge file $file_id, but recording it in $ledger_name failed; add it by hand before retrying"; exit 1; }
           done
+          echo "Ledger: $(jq -c . ledger.json)"
