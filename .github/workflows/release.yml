@@ -544,6 +544,7 @@ jobs:
                   changelog: $changelog,
                   game_versions: (.supported_versions // .minecraft_versions_supported // [.minecraft_version]),
                   loaders: [.loader],
+                  environment: "client_only",
                   version_type: $type,
                   featured: $featured,
                   status: "listed",
@@ -557,10 +558,11 @@ jobs:
             jq -e --arg project "$project" --arg sha "$sha512" --arg name "$name" '
                 (.id | type == "string" and length > 0)
                 and .project_id == $project
+                and .environment == "client_only"
                 and (.files | length == 1)
                 and .files[0].filename == $name
                 and .files[0].hashes.sha512 == $sha' created.json >/dev/null \
-              || fail "Modrinth's response for $name does not show the uploaded file" created.json
+              || fail "Modrinth's response for $name does not show the uploaded file with client_only environment" created.json
             jq -r '"https://modrinth.com/mod/\(.project_id)/version/\(.id)"' created.json
           done
 
