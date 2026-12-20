@@ -22,7 +22,8 @@ name: Release
 # mod version it is for.
 #
 # Secrets / variables:
-#   MODRINTH_TOKEN         Personal Access Token with VERSION_CREATE scope (secret).
+#   MODRINTH_TOKEN         Personal Access Token with PROJECT_READ, VERSION_READ and
+#                          VERSION_CREATE scopes (secret; plus PROJECT_WRITE for store sync).
 #   MODRINTH_PROJECT_ID    8-character Modrinth project ID (secret or variable; defaults to
 #                          `meerkat`, though draft projects require the 8-char ID).
 #   CURSEFORGE_TOKEN       CurseForge Author API token (secret).
@@ -632,9 +633,8 @@ jobs:
                     changelogType: "markdown",
                     displayName: "Meerkat \(.mod_version) for \($loader) \(.minecraft_version)",
                     gameVersions: ([$tags[0][].ids[]] | unique),
-                    releaseType: $type,
-                    relations: {projects: (if .loader == "fabric" then [{slug: "fabric-api", type: "requiredDependency"}] else [] end)}
-                  }' "$manifest" > "cf/$jar.metadata.json"
+                    releaseType: $type
+                  } + (if .loader == "fabric" then {relations: {projects: [{slug: "fabric-api", type: "requiredDependency"}]}} else {} end)' "$manifest" > "cf/$jar.metadata.json"
             echo "$jar: $(jq -c 'map("\(.kind) \(.name)=\(.ids)")' "cf/$jar.tags.json")"
           done
           (( failed == 0 )) || { echo "::error::fix the CurseForge tags above before releasing; nothing was uploaded"; exit 1; }

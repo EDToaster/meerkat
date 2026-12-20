@@ -821,8 +821,9 @@ Other glyphs fall back to Minecraft's font.
   link in [`docs/store-page.md`](docs/store-page.md).
 - [ ] On Modrinth, select "Contains Derivative Content" and "AI-generated code".
   Set Client to Required and Server to Unsupported.
-- [ ] Set the `MODRINTH_TOKEN` repository secret with `VERSION_CREATE` for
-  release uploads and `PROJECT_WRITE` for project-page sync. Set
+- [ ] Set the `MODRINTH_TOKEN` repository secret with `PROJECT_READ`,
+  `VERSION_READ` and `VERSION_CREATE` for release uploads (required for draft
+  projects) and `PROJECT_WRITE` for project-page sync. Set
   `MODRINTH_PROJECT_ID` to the eight-character project ID while the project
   is in draft. The default slug is `meerkat`.
 - [ ] On CurseForge, use the title Meerkat, upload [`branding/logo-400.png`](branding/logo-400.png)
