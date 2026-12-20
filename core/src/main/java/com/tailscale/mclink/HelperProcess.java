@@ -198,9 +198,7 @@ public final class HelperProcess implements AutoCloseable {
                     skipped(lines.length());
                     continue;
                 }
-                if (event.type().equals("ready")) {
-                    ready.complete(event);
-                } else if (event.type().equals("error")) {
+                if (event.type().equals("error")) {
                     reportedError = true;
                     ready.completeExceptionally(new HelperFailure(event.code(), event.code() + ": " + event.message()));
                 }
@@ -210,6 +208,11 @@ public final class HelperProcess implements AutoCloseable {
                     // Whatever went wrong with this event, the next ones are still read: a
                     // helper whose output nobody reads stops at its next line and hangs.
                     refused(event, e);
+                }
+                if (event.type().equals("ready")) {
+                    // Complete ready after the listener has seen the event, so anyone waking on
+                    // ready() already sees the connection role and state derived from it.
+                    ready.complete(event);
                 }
             }
         } catch (Exception e) {

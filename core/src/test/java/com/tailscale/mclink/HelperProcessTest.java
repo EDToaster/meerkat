@@ -44,7 +44,6 @@ class HelperProcessTest {
             HelperEvent ready = process.ready(TIMEOUT).get();
             assertEquals("mcl1_host_--target_127.0.0.1:25565", ready.invite());
             assertTrue(process.isAlive());
-            awaitAtLeast(events, 1); // the listener is called just after ready() completes
             assertEquals(List.of(ready), events);
         }
     }
@@ -426,7 +425,7 @@ class HelperProcessTest {
                  }
              })) {
             assertEquals("mcl1_SENTINEL-INVITATION", process.ready(TIMEOUT).get().invite(),
-                    "ready is reported before the listener is asked");
+                    "a listener that throws on ready does not stop ready from completing");
             awaitStopped(events);
             assertEquals(252, events.size(), "every event reached the listener");
             assertTrue(process.isAlive());
