@@ -240,7 +240,7 @@ def validate_store_page(
     return payload, icon_path
 
 
-def _send_get(url: str, token: str, user_agent: str) -> dict[str, object]:
+def _send_get(url: str, token: str, user_agent: str) -> dict[str, object] | None:
     req = urllib.request.Request(
         url,
         method="GET",
@@ -252,6 +252,8 @@ def _send_get(url: str, token: str, user_agent: str) -> dict[str, object]:
                 raise RuntimeError(f"unexpected HTTP {resp.status} from GET {url}")
             raw = resp.read()
     except urllib.error.HTTPError as exc:
+        if exc.code in (403, 404):
+            return None
         detail = exc.read().decode("utf-8", errors="replace").strip()
         raise RuntimeError(f"HTTP {exc.code} from GET {url}: {detail}") from exc
     try:
@@ -312,8 +314,17 @@ def sync_to_modrinth(
 
     # Compare against the live project first so an unchanged store page does not PATCH (and
     # does not bump the project's `updated` timestamp or trigger moderation for nothing).
+    # Draft projects return 404 on GET when the token has PROJECT_WRITE without PROJECT_READ,
+    # even though PATCH succeeds; fall back to patching the full payload in that case.
     current = _send_get(project_url, token, user_agent)
-    changes = changed_fields(payload, current)
+    if current is None:
+        print(
+            f"Could not read Modrinth project '{project_id}' via GET (draft or missing PROJECT_READ); "
+            "patching full payload"
+        )
+        changes = payload
+    else:
+        changes = changed_fields(payload, current)
     if not changes:
         print(f"Modrinth project '{project_id}' metadata is already up to date; not patching")
     else:
@@ -445,9 +456,15 @@ def run_self_test() -> None:
             "license": {"id": "MIT", "name": "MIT License", "url": None},
         }
 
+        get_status = [200]
+
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:  # noqa: N802
                 recorded.append({"method": "GET", "path": self.path, "auth": self.headers.get("Authorization")})
+                if get_status[0] != 200:
+                    self.send_response(get_status[0])
+                    self.end_headers()
+                    return
                 raw = json.dumps(live_project).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
@@ -532,6 +549,20 @@ def run_self_test() -> None:
             )
             assert [r["method"] for r in recorded] == ["GET", "PATCH"], recorded
             assert json.loads(recorded[1]["body"].decode("utf-8")) == {"title": utf8_meta["title"]}
+
+            # 4. Draft project where GET returns 404 (token lacks PROJECT_READ): falls back to full PATCH.
+            recorded.clear()
+            get_status[0] = 404
+            sync_to_modrinth(
+                project_id="AbCdEfGh",
+                token="mrp_test_token",
+                payload=payload,
+                icon_path=None,
+                api_base=api_base,
+                user_agent="test-agent",
+            )
+            assert [r["method"] for r in recorded] == ["GET", "PATCH"], recorded
+            assert json.loads(recorded[1]["body"].decode("utf-8")) == payload
         finally:
             server.shutdown()
             server.server_close()
