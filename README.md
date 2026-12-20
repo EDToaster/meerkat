@@ -1,4 +1,21 @@
-# Meerkat
+<div align="center">
+  <img src="branding/logo.png" alt="Meerkat logo" width="96" />
+  <h1>Meerkat</h1>
+  <p>Share a single-player Minecraft world with friends over WireGuard without port forwarding or a Tailscale account.</p>
+  <p>
+    <a href="https://modrinth.com/mod/meerkat">
+      <img src="https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/available/modrinth_vector.svg" alt="Available on Modrinth" height="48" />
+    </a>
+    &nbsp;
+    <a href="https://www.curseforge.com/minecraft/mc-mods/meerkat">
+      <img src="https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/available/curseforge_vector.svg" alt="Available on CurseForge" height="48" />
+    </a>
+    &nbsp;
+    <a href="https://github.com/EDToaster/meerkat/releases">
+      <img src="https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/available/github_vector.svg" alt="Available on GitHub" height="48" />
+    </a>
+  </p>
+</div>
 
 > [!NOTE]
 > Meerkat is not an officially supported Tailscale product. It is a fork of
@@ -59,7 +76,10 @@ macOS 13 or later, and Linux with glibc 2.28 or later (x64 and ARM64 on all
 three). All versions share the same Go helper, invitation formats (`2...` and
 legacy `mcl1_...`), permanent world identities and `saved-worlds.json` schema.
 
-The links above point to the [nightly prerelease](https://github.com/EDToaster/meerkat/releases/tag/nightly).
+Stable releases are published on [Modrinth](https://modrinth.com/mod/meerkat),
+[CurseForge](https://www.curseforge.com/minecraft/mc-mods/meerkat) and
+[GitHub Releases](https://github.com/EDToaster/meerkat/releases). The links
+above point to the [nightly prerelease](https://github.com/EDToaster/meerkat/releases/tag/nightly).
 These builds get the quick in-game smoke test on 1.21.1. Releases run all
 four smoke roles on every version and loader. See [Test](#test) for details.
 
