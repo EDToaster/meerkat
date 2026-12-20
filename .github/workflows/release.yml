@@ -29,15 +29,18 @@ name: Release
 #                          Repository variables. Set to `false` to leave a store out of
 #                          releases published from the GitHub UI. A manual run uses its
 #                          publish_modrinth / publish_curseforge inputs instead.
-#   REQUIRE_SIGNED_NATIVES Repository variable. `true` makes the release fail until a signing
-#                          step exists (see "Code signing" below).
+#   REQUIRE_SIGNED_NATIVES Optional repository variable, unset by default. Unsigned releases
+#                          are allowed; set it to `true` only once signing exists (see "Code
+#                          signing" below).
 # An enabled store without its secrets fails the release in preflight, before the build.
 #
-# Code signing: the six worker libraries are built unsigned (README.md, Release checklist).
-# Signing belongs in build.yml between the macos/other jobs and the natives job, which
-# packages the libraries and their checksums.json; when it is added, set
-# REQUIRE_SIGNED_NATIVES=true and drop the guard in preflight. Until then every release
-# carries a warning that its libraries are unsigned.
+# Code signing: deferred past v0.1.0. The six worker libraries are built unsigned (README.md,
+# Release checklist) and releases go ahead with an informational notice. Signing slot, when
+# it is added: in build.yml, Authenticode-sign the two Windows DLLs at the end of the `other`
+# job and Developer ID-sign and notarize the two macOS dylibs at the end of the `macos` job,
+# before the `natives` job packages them and writes checksums.json. Then verify the
+# signatures in preflight's "Code signing" step (or in the github job) and set
+# REQUIRE_SIGNED_NATIVES=true so an unsigned build can no longer be released.
 #
 # Retrying: run this workflow by hand with the same tag. Every step is safe to repeat:
 #   - GitHub: a JAR already on the release with the same SHA-256 is kept. When a rebuilt JAR
@@ -232,19 +235,22 @@ jobs:
             echo "curseforge=$curseforge"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Check the code-signing policy
+      # Code signing gate. Unsigned releases are allowed by default (signing is deferred).
+      - name: Code signing
         env:
           REQUIRE_SIGNED_NATIVES: ${{ vars.REQUIRE_SIGNED_NATIVES }}
         run: |
           set -euo pipefail
-          # Hook: when build.yml signs the Windows DLLs and signs and notarizes the macOS
-          # libraries, verify the signatures here or in the github job and remove this guard.
+          # Signing hook: once build.yml Authenticode-signs the Windows DLLs and Developer
+          # ID-signs and notarizes the macOS dylibs, check the signatures of the packaged
+          # libraries here (or in the github job) and fail when they are missing. Until then
+          # REQUIRE_SIGNED_NATIVES=true only stops a release from shipping unsigned by mistake.
           if [[ $REQUIRE_SIGNED_NATIVES == true ]]; then
-            echo "::error::REQUIRE_SIGNED_NATIVES is true, but build.yml has no signing step yet; the worker libraries would ship unsigned"
+            echo "::error::REQUIRE_SIGNED_NATIVES is true, but build.yml has no signing step yet; unset it to release unsigned libraries"
             exit 1
           fi
-          echo "::warning::The six worker libraries in this release are unsigned (set REQUIRE_SIGNED_NATIVES=true to refuse unsigned releases once signing exists)"
-          echo "Worker libraries: unsigned (see README.md, Release checklist)" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::The six worker libraries in this release are unsigned; code signing is not set up yet"
+          echo "Worker libraries: unsigned; code signing is not set up yet (see README.md, Release checklist)" >> "$GITHUB_STEP_SUMMARY"
 
   build:
     name: Build
