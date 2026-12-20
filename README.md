@@ -266,14 +266,25 @@ smoke job: `uihost` on each loader of 1.21.1. Releases and a manual run with
 mod JAR is attached to each [Build run](https://github.com/EDToaster/meerkat/actions/workflows/build.yml)
 as an artifact, next to `manifests-<version>` with each JAR's `.manifest.json`.
 
-Pushing a `v*` tag runs the
+Publishing a GitHub release for a `v*` tag runs the
 [Release workflow](https://github.com/EDToaster/meerkat/actions/workflows/release.yml):
-the same build with every smoke role, then a GitHub release with every JAR, and
-uploads to Modrinth (with the `MODRINTH_TOKEN` secret; `MODRINTH_PROJECT_ID`
+the same build with every smoke role, attaches every verified JAR to the GitHub
+release, and uploads them to Modrinth (with the `MODRINTH_TOKEN` secret; set
+`MODRINTH_PROJECT_ID` to the 8-character ID while in draft, otherwise it
 defaults to `meerkat`) and CurseForge (with `CURSEFORGE_TOKEN` and
-`CURSEFORGE_PROJECT_ID`). A store whose secrets are missing is skipped. The tag
-must match `mod_version` in `gradle.properties`. Run the workflow by hand with
-the tag to retry, optionally for one Minecraft version.
+`CURSEFORGE_PROJECT_ID`) using the GitHub release notes as the changelog. A
+store whose secrets are missing is skipped. The tag must match `mod_version` in
+`gradle.properties`. Run the workflow by hand with the tag to retry, optionally
+for one Minecraft version.
+
+Every push to `main` also runs the
+[Modrinth Project workflow](https://github.com/EDToaster/meerkat/actions/workflows/modrinth-project.yml)
+(`scripts/sync-modrinth-project.py`), which pushes the project title, summary,
+Markdown description, links and `branding/logo.png` from
+[`docs/store-page.md`](docs/store-page.md) to Modrinth when `MODRINTH_TOKEN`
+has `PROJECT_WRITE` scope. CurseForge has no official API for project-page
+descriptions, so `docs/store-page.md` is kept in plain Markdown that can be
+pasted directly into CurseForge's editor when needed.
 
 ## Use
 

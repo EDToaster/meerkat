@@ -1,0 +1,69 @@
+name: Modrinth Project
+
+# Syncs docs/store-page.md (title, summary, Markdown description, project links) and
+# branding/logo.png to Modrinth on every push to main. Pull requests that touch store
+# metadata run validation and script tests without calling Modrinth.
+#
+# Secrets / variables:
+#   MODRINTH_TOKEN       Personal Access Token with PROJECT_WRITE scope (secret).
+#   MODRINTH_PROJECT_ID  8-character Modrinth project ID (secret or variable; defaults to
+#                        `meerkat`, though draft projects require the 8-char ID because
+#                        slugs only resolve after approval).
+#
+# When MODRINTH_TOKEN is unset, the sync step is skipped with a notice.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - docs/store-page.md
+      - branding/**
+      - scripts/sync-modrinth-project.py
+      - .github/workflows/modrinth-project.yml
+  workflow_dispatch:
+    inputs:
+      skip_icon:
+        description: Skip uploading branding/logo.png to Modrinth
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: modrinth-project-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    name: Sync Modrinth project page
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+      MODRINTH_PROJECT_ID: ${{ secrets.MODRINTH_PROJECT_ID || vars.MODRINTH_PROJECT_ID || 'meerkat' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Validate store page and sync script
+        run: |
+          scripts/sync-modrinth-project.py --self-test
+          scripts/sync-modrinth-project.py --validate
+
+      - name: Skip Modrinth sync on pull requests
+        if: github.event_name == 'pull_request'
+        run: echo "Pull request validated; Modrinth sync runs on main and workflow_dispatch."
+
+      - name: Skip without MODRINTH_TOKEN
+        if: github.event_name != 'pull_request' && env.MODRINTH_TOKEN == ''
+        run: echo "::notice::MODRINTH_TOKEN is not set; skipping Modrinth project sync"
+
+      - name: Push metadata and icon to Modrinth
+        if: github.event_name != 'pull_request' && env.MODRINTH_TOKEN != ''
+        env:
+          SKIP_ICON: ${{ inputs.skip_icon == true && 'true' || 'false' }}
+        run: |
+          args=()
+          [[ $SKIP_ICON == true ]] && args+=(--skip-icon)
+          scripts/sync-modrinth-project.py "${args[@]}"
