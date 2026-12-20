@@ -3,6 +3,12 @@ name: Nightly
 # After every successful Build of a push to main, puts that commit's JARs on the `nightly`
 # prerelease under names without the mod version (meerkat-<loader>-<mc>.jar), so the README
 # can link to them: https://github.com/<repo>/releases/download/nightly/meerkat-fabric-1.21.1.jar
+# A SHA256SUMS.txt next to them lists every JAR's SHA-256.
+#
+# Nothing is touched unless the run built exactly one JAR for every (Minecraft version,
+# loader) pair under versions/ at that commit. After the upload every JAR's digest is checked
+# against GitHub's, and only then are managed meerkat-*.jar assets that are no longer built
+# removed. Other assets on the release are left alone.
 #
 # It lives apart from build.yml because it needs contents: write, and release.yml calls
 # build.yml with contents: read. It never runs for pull requests or v* tags.
@@ -19,6 +25,10 @@ permissions:
 concurrency:
   group: nightly
   cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   publish:
@@ -39,12 +49,24 @@ jobs:
       - name: Check the commit is still the head of main
         id: head
         run: |
+          set -euo pipefail
           head=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          [[ $head =~ ^[0-9a-f]{40}$ ]] || { echo "::error::could not read the head of main: $head"; exit 1; }
           if [[ $head == "$SHA" ]]; then
             echo "current=true" >> "$GITHUB_OUTPUT"
           else
             echo "::notice::main is at $head now; not publishing $SHA"
           fi
+
+      # versions/ at that commit says which (Minecraft version, loader) JARs to expect.
+      - uses: actions/checkout@v7
+        if: steps.head.outputs.current == 'true'
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+          sparse-checkout: |
+            versions
+            scripts
 
       - uses: actions/download-artifact@v8
         if: steps.head.outputs.current == 'true'
@@ -55,39 +77,95 @@ jobs:
           run-id: ${{ env.RUN_ID }}
           github-token: ${{ github.token }}
 
-      - name: Name the JARs without the mod version
+      - name: Check every JAR is there and name them without the mod version
         if: steps.head.outputs.current == 'true'
         run: |
+          set -euo pipefail
           shopt -s nullglob
+          expected=$(GITHUB_OUTPUT='' MC_VERSIONS='' scripts/ci-matrix.py \
+            | jq -ce '[.build_matrix.include[] | .mc as $mc | .loaders | split(",")[] | "\($mc) \(.)"] | sort')
           manifests=(dist/*.manifest.json)
           (( ${#manifests[@]} > 0 )) || { echo "::error::run $RUN_ID has no release-* artifacts"; exit 1; }
+          built=$(jq -sce '[.[] | "\(.minecraft_version) \(.loader)"] | sort' "${manifests[@]}")
+          if [[ $built != "$expected" ]]; then
+            echo "::error::run $RUN_ID built $built, expected exactly $expected; not touching the nightly release"
+            exit 1
+          fi
           mkdir nightly
           for manifest in "${manifests[@]}"; do
-            jar=dist/$(jq -r .jar "$manifest")
+            jar=dist/$(jq -er .jar "$manifest")
             [[ -f $jar ]] || { echo "::error::$manifest names a missing JAR"; exit 1; }
-            name=$(jq -r '"meerkat-\(.loader)-\(.minecraft_version).jar"' "$manifest")
+            name=$(jq -er '"meerkat-\(.loader)-\(.minecraft_version).jar"' "$manifest")
+            [[ ! -e nightly/$name ]] || { echo "::error::two JARs would be named $name"; exit 1; }
             cp "$jar" "nightly/$name"
             echo "$(basename "$jar") -> $name"
           done
+          (cd nightly && sha256sum -- meerkat-*.jar > SHA256SUMS.txt)
+          cat nightly/SHA256SUMS.txt
 
       - name: Move the nightly tag and upload the JARs
         if: steps.head.outputs.current == 'true'
         run: |
+          set -euo pipefail
+          api="${GITHUB_API_URL:-https://api.github.com}"
+          # GET a GitHub API path into a file and print the HTTP status, so a 404 can be told
+          # apart from any other failure.
+          status() {
+            curl -sS -o "$2" -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
+              -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' "$api/$1"
+          }
           short=${SHA:0:7}
-          notes="Built from [\`$short\`](https://github.com/$GH_REPO/commit/$SHA) on main ([Build run](https://github.com/$GH_REPO/actions/runs/$RUN_ID)). It passed CI, which on main runs only the quick smoke test; releases run them all."
-          if gh api "repos/$GH_REPO/git/ref/tags/nightly" >/dev/null 2>&1; then
-            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/nightly" -f sha="$SHA" -F force=true >/dev/null
-          else
-            gh api -X POST "repos/$GH_REPO/git/refs" -f ref=refs/tags/nightly -f sha="$SHA" >/dev/null
-          fi
-          if gh release view nightly >/dev/null 2>&1; then
-            gh release edit nightly --prerelease --latest=false --title "Nightly ($short)" --notes "$notes"
-          else
-            gh release create nightly --verify-tag --prerelease --latest=false --title "Nightly ($short)" --notes "$notes"
-          fi
-          gh release upload nightly nightly/*.jar --clobber
-          # Drop JARs of versions or loaders that are gone.
-          for asset in $(gh release view nightly --json assets --jq '.assets[].name'); do
-            [[ -f nightly/$asset ]] || gh release delete-asset nightly "$asset" --yes
+          notes="Built from [\`$short\`](https://github.com/$GH_REPO/commit/$SHA) on main ([Build run](https://github.com/$GH_REPO/actions/runs/$RUN_ID)). It passed CI, which on main runs only the quick smoke test; releases run them all. SHA256SUMS.txt lists each JAR's SHA-256."
+
+          code=$(status "repos/$GH_REPO/git/ref/tags/nightly" tag.json)
+          case $code in
+            200) gh api -X PATCH "repos/$GH_REPO/git/refs/tags/nightly" -f sha="$SHA" -F force=true >/dev/null ;;
+            404) gh api -X POST "repos/$GH_REPO/git/refs" -f ref=refs/tags/nightly -f sha="$SHA" >/dev/null ;;
+            *) echo "::error::HTTP $code reading the nightly tag: $(cat tag.json)"; exit 1 ;;
+          esac
+
+          code=$(status "repos/$GH_REPO/releases/tags/nightly" release.json)
+          case $code in
+            200) gh release edit nightly --prerelease --latest=false --title "Nightly ($short)" --notes "$notes" ;;
+            404) gh release create nightly --verify-tag --prerelease --latest=false --title "Nightly ($short)" --notes "$notes" ;;
+            *) echo "::error::HTTP $code reading the nightly release: $(cat release.json)"; exit 1 ;;
+          esac
+          release_id=$(gh api "repos/$GH_REPO/releases/tags/nightly" --jq .id)
+          [[ $release_id =~ ^[0-9]+$ ]] || { echo "::error::no nightly release id: $release_id"; exit 1; }
+
+          # The nightly assets are replaced on every run by design.
+          gh release upload nightly nightly/*.jar nightly/SHA256SUMS.txt --clobber
+
+          # Check what GitHub stored against what was built before removing anything.
+          gh api --paginate "repos/$GH_REPO/releases/$release_id/assets?per_page=100" \
+            --jq '.[] | [.id, .name, (.digest // "")] | @tsv' > assets.tsv
+          failed=0
+          for file in nightly/*; do
+            name=$(basename "$file")
+            want=$(sha256sum -- "$file" | cut -d' ' -f1)
+            row=$(awk -F'\t' -v n="$name" '$2 == n' assets.tsv)
+            [[ -n $row ]] || { echo "::error::$name is not on the nightly release after upload"; failed=1; continue; }
+            id=$(cut -f1 <<<"$row")
+            digest=$(cut -f3 <<<"$row")
+            if [[ -n $digest ]]; then
+              got=${digest#sha256:}
+            else
+              gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$id" > downloaded.bin
+              got=$(sha256sum downloaded.bin | cut -d' ' -f1)
+            fi
+            if [[ $got == "$want" ]]; then
+              echo "$name: sha256 $got"
+            else
+              echo "::error::$name on the nightly release has sha256 $got, built $want"; failed=1
+            fi
           done
+          (( failed == 0 )) || exit 1
+
+          # Drop managed JARs of versions or loaders that are gone; leave every other asset.
+          while IFS=$'\t' read -r id name _; do
+            if [[ $name == meerkat-*.jar && ! -f nightly/$name ]]; then
+              echo "Removing $name, which this commit no longer builds"
+              gh api -X DELETE "repos/$GH_REPO/releases/assets/$id"
+            fi
+          done < assets.tsv
           ls -l nightly

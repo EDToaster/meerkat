@@ -1,11 +1,16 @@
 name: Modrinth Project
 
 # Syncs docs/store-page.md (title, summary, Markdown description, project links) and
-# branding/logo.png to Modrinth on every push to main. Pull requests that touch store
-# metadata run validation and script tests without calling Modrinth.
+# branding/logo.png to Modrinth when a push to main changes them (or this workflow or its
+# script). Pull requests that touch store metadata run validation and script tests without
+# calling Modrinth. workflow_dispatch syncs on demand.
+#
+# Before patching, the script fetches the live project and sends only the fields that differ,
+# so an unchanged store page makes no metadata PATCH.
 #
 # Secrets / variables:
-#   MODRINTH_TOKEN       Personal Access Token with PROJECT_WRITE scope (secret).
+#   MODRINTH_TOKEN       Personal Access Token with PROJECT_WRITE scope (secret). Only the
+#                        sync step sees it.
 #   MODRINTH_PROJECT_ID  8-character Modrinth project ID (secret or variable; defaults to
 #                        `meerkat`, though draft projects require the 8-char ID because
 #                        slugs only resolve after approval).
@@ -15,6 +20,11 @@ name: Modrinth Project
 on:
   push:
     branches: [main]
+    paths:
+      - docs/store-page.md
+      - branding/logo.png
+      - scripts/sync-modrinth-project.py
+      - .github/workflows/modrinth-project.yml
   pull_request:
     paths:
       - docs/store-page.md
@@ -31,9 +41,16 @@ on:
 permissions:
   contents: read
 
+# Live writes are never cancelled: a cancelled run could stop between the metadata PATCH and
+# the icon PATCH. Runs queue instead, and the last one leaves Modrinth matching main. Pull
+# request validation runs in its own group per PR ref and may still be cancelled.
 concurrency:
-  group: modrinth-project-${{ github.ref }}
-  cancel-in-progress: true
+  group: modrinth-project-${{ github.event_name == 'pull_request' && github.ref || 'live' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   sync:
@@ -41,29 +58,35 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-      MODRINTH_PROJECT_ID: ${{ secrets.MODRINTH_PROJECT_ID || vars.MODRINTH_PROJECT_ID || 'meerkat' }}
+      SKIP_ICON: ${{ inputs.skip_icon == true && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Validate store page and sync script
         run: |
+          set -euo pipefail
+          args=()
+          [[ $SKIP_ICON == true ]] && args+=(--skip-icon)
           scripts/sync-modrinth-project.py --self-test
-          scripts/sync-modrinth-project.py --validate
+          scripts/sync-modrinth-project.py --validate "${args[@]}"
 
       - name: Skip Modrinth sync on pull requests
         if: github.event_name == 'pull_request'
         run: echo "Pull request validated; Modrinth sync runs on main and workflow_dispatch."
 
-      - name: Skip without MODRINTH_TOKEN
-        if: github.event_name != 'pull_request' && env.MODRINTH_TOKEN == ''
-        run: echo "::notice::MODRINTH_TOKEN is not set; skipping Modrinth project sync"
-
       - name: Push metadata and icon to Modrinth
-        if: github.event_name != 'pull_request' && env.MODRINTH_TOKEN != ''
+        if: github.event_name != 'pull_request'
         env:
-          SKIP_ICON: ${{ inputs.skip_icon == true && 'true' || 'false' }}
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          MODRINTH_PROJECT_ID: ${{ secrets.MODRINTH_PROJECT_ID || vars.MODRINTH_PROJECT_ID || 'meerkat' }}
         run: |
+          set -euo pipefail
+          if [[ -z $MODRINTH_TOKEN ]]; then
+            echo "::notice::MODRINTH_TOKEN is not set; skipping Modrinth project sync"
+            exit 0
+          fi
           args=()
           [[ $SKIP_ICON == true ]] && args+=(--skip-icon)
           scripts/sync-modrinth-project.py "${args[@]}"

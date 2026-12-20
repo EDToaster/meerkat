@@ -11,7 +11,8 @@ name: Build
 # of PRIMARY_SMOKE_VERSION). Releases and runs with full_smoke run one job per Minecraft
 # version that goes through every role on each of its loaders.
 #
-# release.yml calls this workflow to build what it publishes.
+# release.yml calls this workflow to build what it publishes, with fresh_natives so a release
+# never ships worker libraries restored from the cache of an ordinary branch build.
 
 on:
   push:
@@ -27,6 +28,10 @@ on:
         description: Only these Minecraft versions, comma-separated (empty for all)
         type: string
         default: ''
+      fresh_natives:
+        description: Compile the six worker libraries from scratch instead of restoring them from the cache
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       ref:
@@ -43,6 +48,10 @@ on:
         description: Also upload release-<mc>, every JAR and manifest of a version in one artifact (pushes to main always do)
         type: boolean
         default: false
+      fresh_natives:
+        description: Compile the six worker libraries from scratch instead of restoring them from the cache (release.yml sets it)
+        type: boolean
+        default: false
     outputs:
       versions:
         description: JSON list of the Minecraft versions built
@@ -55,6 +64,18 @@ env:
   # The Minecraft version of the quick smoke job. The first version under versions/ stands
   # in when this one is absent.
   PRIMARY_SMOKE_VERSION: '1.21.1'
+  # The C cross-compiler of the Windows and Linux libraries. Part of the helpers cache key.
+  ZIG_VERSION: '0.14.1'
+  # The newest glibc symbol version the Linux libraries may need (zig cc -target *-linux-gnu.2.28
+  # in scripts/build-natives.sh).
+  MAX_GLIBC: '2.28'
+  # The newest macOS the macOS libraries may require (-mmacosx-version-min in
+  # scripts/build-natives.sh). Libraries built for an older minimum also pass.
+  MAX_MACOS_MINOS: '13.0'
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   go-test:
@@ -88,11 +109,22 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
+      # The key covers the helper sources, both build scripts (scripts/tsgo.sh pins the Go
+      # toolchain), the Zig version and the runner labels of the macos and other jobs, so a
+      # toolchain or runner bump rebuilds the libraries. Keep the labels in sync with runs-on.
       - name: Compute helper cache key
         id: key
-        run: echo "value=packaged-helpers-v1-${{ hashFiles('helper/**', '!helper/bin/**', '!helper/**/*_test.go', 'scripts/build-natives.sh', 'scripts/tsgo.sh') }}" >> "$GITHUB_OUTPUT"
+        env:
+          SOURCES_HASH: ${{ hashFiles('helper/**', '!helper/bin/**', '!helper/**/*_test.go', 'scripts/build-natives.sh', 'scripts/tsgo.sh') }}
+        run: |
+          set -euo pipefail
+          echo "value=packaged-helpers-v2-zig${ZIG_VERSION}-macos-latest-ubuntu-latest-${SOURCES_HASH}" >> "$GITHUB_OUTPUT"
+      - name: Skip the cache for fresh worker libraries
+        if: inputs.fresh_natives
+        run: echo "::notice::fresh_natives is set; compiling all six worker libraries instead of restoring them"
       - name: Restore packaged worker libraries
         id: cache
+        if: ${{ !inputs.fresh_natives }}
         uses: actions/cache/restore@v6
         with:
           path: common/src/main/resources/assets/mclink/native
@@ -126,6 +158,31 @@ jobs:
           MCLINK_PARALLEL_TARGETS: 2
           MCLINK_BUILD_JOBS: 2
           GOMAXPROCS: 4
+      - name: Check the macOS deployment target
+        run: |
+          set -euo pipefail
+          failed=0
+          for lib in helper/bin/darwin-amd64/libmeerkat.dylib helper/bin/darwin-arm64/libmeerkat.dylib; do
+            [[ -f $lib ]] || { echo "::error::$lib was not built"; failed=1; continue; }
+            info=$(vtool -show-build "$lib")
+            echo "$lib:"
+            echo "$info"
+            minos=$(awk '$1 == "minos" { print $2; exit }' <<<"$info")
+            platform=$(awk '$1 == "platform" { print $2; exit }' <<<"$info")
+            if [[ -z $minos ]]; then
+              echo "::error::$lib has no LC_BUILD_VERSION minos"; failed=1; continue
+            fi
+            if [[ $platform != MACOS ]]; then
+              echo "::error::$lib is built for platform '$platform', not MACOS"; failed=1
+            fi
+            # macOS sort may lack -V; compare the dotted versions numerically in Python.
+            if ! python3 -c 'import sys; v = [tuple(map(int, x.split("."))) for x in sys.argv[1:]]; sys.exit(v[0] > v[1])' "$minos" "$MAX_MACOS_MINOS"; then
+              echo "::error::$lib requires macOS $minos, newer than $MAX_MACOS_MINOS"; failed=1
+            else
+              echo "$lib: minos $minos <= $MAX_MACOS_MINOS"
+            fi
+          done
+          exit "$failed"
       - uses: actions/upload-artifact@v7
         with:
           name: macos-libraries
@@ -158,11 +215,11 @@ jobs:
           path: |
             ~/.cache/mclink-zig
             ~/.cache/zig
-          key: zig-0.14.1-v2-${{ runner.os }}-${{ runner.arch }}
+          key: zig-${{ env.ZIG_VERSION }}-v2-${{ runner.os }}-${{ runner.arch }}
 
       - name: Install the C cross-compiler
         if: steps.zig-cache.outputs.cache-hit != 'true'
-        run: python3 -m pip install --target ~/.cache/mclink-zig ziglang==0.14.1
+        run: python3 -m pip install --target ~/.cache/mclink-zig "ziglang==$ZIG_VERSION"
 
       - name: Add Zig to PATH
         run: echo "$HOME/.cache/mclink-zig/ziglang" >> "$GITHUB_PATH"
@@ -173,6 +230,28 @@ jobs:
           MCLINK_PARALLEL_TARGETS: 2
           MCLINK_BUILD_JOBS: 2
           GOMAXPROCS: 4
+
+      # The Linux libraries must load on glibc 2.28 (Debian 10, RHEL 8). A symbol from a newer
+      # glibc would make dlopen fail on those systems at runtime.
+      - name: Check the Linux libraries' glibc requirement
+        run: |
+          set -euo pipefail
+          failed=0
+          for lib in helper/bin/linux-amd64/libmeerkat.so helper/bin/linux-arm64/libmeerkat.so; do
+            [[ -f $lib ]] || { echo "::error::$lib was not built"; failed=1; continue; }
+            versions=$(readelf --wide --version-info "$lib" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBC_//' | sort -uV || true)
+            if [[ -z $versions ]]; then
+              echo "::error::$lib references no GLIBC_ symbol versions; is it dynamically linked against glibc?"; failed=1; continue
+            fi
+            newest=$(tail -n1 <<<"$versions")
+            if [[ $(printf '%s\n%s\n' "$newest" "$MAX_GLIBC" | sort -V | tail -n1) != "$MAX_GLIBC" ]]; then
+              echo "::error::$lib needs GLIBC_$newest, newer than GLIBC_$MAX_GLIBC (it references: $(tr '\n' ' ' <<<"$versions"))"
+              failed=1
+            else
+              echo "$lib: newest glibc symbol version GLIBC_$newest <= GLIBC_$MAX_GLIBC"
+            fi
+          done
+          exit "$failed"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -402,7 +481,7 @@ jobs:
           path: versions/${{ matrix.mc }}/*/build/reports/tests/
 
   worker:
-    name: Worker JVM (${{ matrix.os }})
+    name: Worker JVM (${{ matrix.os }}, Java ${{ matrix.java }})
     needs: [helpers-cache, natives]
     if: ${{ !cancelled() && needs.helpers-cache.result == 'success' && (needs.helpers-cache.outputs.hit == 'true' || needs.natives.result == 'success') }}
     runs-on: ${{ matrix.os }}
@@ -410,8 +489,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Linux x64 is covered by core-test and the game runs.
+        # Linux x64 on Java 25 is covered by core-test and the game runs.
         os: [windows-latest, windows-11-arm, macos-latest, macos-15-intel, ubuntu-24.04-arm]
+        java: ['25']
+        include:
+          # The JDKs setup-java installs; the last is the one Gradle runs on.
+          - java: '25'
+            java_versions: '25'
+          # :core targets Java 17 and Minecraft 1.20.1 runs on it: run every :core test on a
+          # Java 17 JVM. Gradle itself still runs on 25; an init script points the tests at
+          # the Java 17 toolchain. One more parallel job, so pull requests take no longer.
+          - os: ubuntu-latest
+            java: '17'
+            java_versions: |
+              17
+              25
     steps:
       - uses: actions/checkout@v7
         with:
@@ -424,7 +516,8 @@ jobs:
         with:
           # Temurin has no native Windows ARM64 build.
           distribution: ${{ matrix.os == 'windows-11-arm' && 'microsoft' || 'temurin' }}
-          java-version: 25
+          # The last JDK listed is the one Gradle runs on.
+          java-version: ${{ matrix.java_versions }}
           architecture: ${{ runner.arch == 'ARM64' && 'aarch64' || 'x64' }}
       - name: Pin Gradle home to cached path
         shell: bash
@@ -447,12 +540,48 @@ jobs:
         with:
           cache-disabled: true
       - name: Exercise native loading, stdin, EOF and world identity resets
-        shell: bash
+        if: matrix.java == '25'
         run: |
+          set -euo pipefail
           if [[ "$RUNNER_ARCH" == ARM64 ]]; then
             java -XshowSettings:properties -version 2>&1 | grep -E 'os.arch = (aarch64|arm64)'
           fi
           ./gradlew --no-daemon -PmcVersion=none :core:test --tests '*PackagedHelperTest' --tests '*WorldIdentityTest'
+      - name: Run every :core test on Java ${{ matrix.java }}
+        if: matrix.java != '25'
+        env:
+          TEST_JAVA: ${{ matrix.java }}
+        run: |
+          set -euo pipefail
+          home="JAVA_HOME_${TEST_JAVA}_X64"
+          [[ -x "${!home}/bin/java" ]] || { echo "::error::setup-java did not export $home"; exit 1; }
+          init="$RUNNER_TEMP/test-java.init.gradle"
+          cat > "$init" <<'GRADLE'
+          // Runs the :core tests on the Java toolchain named by -PtestJava (found through
+          // org.gradle.java.installations.fromEnv), while Gradle itself stays on JDK 25.
+          allprojects {
+              if (path == ':core') {
+                  plugins.withId('java') {
+                      def version = Integer.parseInt(rootProject.property('testJava').toString())
+                      tasks.withType(Test).configureEach {
+                          javaLauncher = javaToolchains.launcherFor {
+                              languageVersion = JavaLanguageVersion.of(version)
+                          }
+                          doFirst {
+                              logger.lifecycle("Running ${path} on ${javaLauncher.get().metadata.installationPath} (Java ${javaLauncher.get().metadata.languageVersion})")
+                          }
+                      }
+                  }
+              }
+          }
+          GRADLE
+          ./gradlew --no-daemon -PmcVersion=none --init-script "$init" -PtestJava="$TEST_JAVA" :core:test
+      - name: Upload test reports
+        if: failure() && matrix.java != '25'
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-core-java${{ matrix.java }}
+          path: core/build/reports/tests/
 
   smoke:
     name: Smoke ${{ matrix.mc }} (${{ matrix.label }})

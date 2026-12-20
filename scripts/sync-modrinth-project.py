@@ -5,7 +5,7 @@ The store page uses minimal YAML frontmatter followed by plain Markdown body so 
 drives Modrinth automatically and can be pasted verbatim into CurseForge's Markdown editor.
 
   ---
-  title: Meerkat - Tailcat for Minecraft
+  title: Meerkat
   summary: Short one-sentence summary
   icon: branding/logo.png
   source_url: https://github.com/EDToaster/meerkat
@@ -20,6 +20,10 @@ Environment variables (when flags are omitted):
   MODRINTH_TOKEN       Personal Access Token with PROJECT_WRITE scope
   MODRINTH_PROJECT_ID  8-character Modrinth project ID (preferred; works for drafts) or slug
   GITHUB_REPOSITORY    Used in the User-Agent header (defaults to EDToaster/meerkat)
+
+Before patching, the current project is fetched with GET /v2/project/{id} and only fields
+that differ are sent; an unchanged store page makes no metadata PATCH. --skip-icon skips the
+icon in --validate, --dry-run and sync modes alike.
 
 Run `scripts/sync-modrinth-project.py --self-test` to execute the built-in tests.
 """
@@ -67,12 +71,70 @@ GFM_ALERT_RE = re.compile(r"^>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]", re.
 MARKDOWN_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)")
 
 
+_YAML_SIMPLE_ESCAPES = {
+    "0": "\0",
+    "a": "\a",
+    "b": "\b",
+    "t": "\t",
+    "\t": "\t",
+    "n": "\n",
+    "v": "\v",
+    "f": "\f",
+    "r": "\r",
+    "e": "\x1b",
+    " ": " ",
+    '"': '"',
+    "/": "/",
+    "\\": "\\",
+    "N": "\u0085",
+    "_": "\u00a0",
+    "L": "\u2028",
+    "P": "\u2029",
+}
+_YAML_HEX_ESCAPES = {"x": 2, "u": 4, "U": 8}
+
+
+def _decode_yaml_double_quoted(inner: str) -> str:
+    """Decodes the escapes of a single-line YAML double-quoted scalar.
+
+    Works on str, never on bytes, so non-ASCII text (accents, CJK, emoji) passes through
+    unchanged. bytes.decode("unicode_escape") would read UTF-8 bytes as Latin-1 and garble it.
+    """
+    out: list[str] = []
+    i = 0
+    n = len(inner)
+    while i < n:
+        ch = inner[i]
+        if ch == '"':
+            raise ValueError(f"unescaped '\"' inside double-quoted value: {inner!r}")
+        if ch != "\\":
+            out.append(ch)
+            i += 1
+            continue
+        if i + 1 >= n:
+            raise ValueError(f"dangling backslash at end of double-quoted value: {inner!r}")
+        esc = inner[i + 1]
+        if esc in _YAML_SIMPLE_ESCAPES:
+            out.append(_YAML_SIMPLE_ESCAPES[esc])
+            i += 2
+        elif esc in _YAML_HEX_ESCAPES:
+            width = _YAML_HEX_ESCAPES[esc]
+            digits = inner[i + 2 : i + 2 + width]
+            if len(digits) != width or not re.fullmatch(r"[0-9A-Fa-f]+", digits):
+                raise ValueError(f"invalid \\{esc} escape in double-quoted value: {inner!r}")
+            out.append(chr(int(digits, 16)))
+            i += 2 + width
+        else:
+            raise ValueError(f"unsupported escape '\\{esc}' in double-quoted value: {inner!r}")
+    return "".join(out)
+
+
 def _unquote(value: str) -> str:
     value = value.strip()
     if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
         inner = value[1:-1]
         if value[0] == '"':
-            return bytes(inner, "utf-8").decode("unicode_escape")
+            return _decode_yaml_double_quoted(inner)
         return inner.replace("''", "'")
     return value
 
@@ -178,6 +240,29 @@ def validate_store_page(
     return payload, icon_path
 
 
+def _send_get(url: str, token: str, user_agent: str) -> dict[str, object]:
+    req = urllib.request.Request(
+        url,
+        method="GET",
+        headers={"Authorization": token, "User-Agent": user_agent, "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            if resp.status != 200:
+                raise RuntimeError(f"unexpected HTTP {resp.status} from GET {url}")
+            raw = resp.read()
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"HTTP {exc.code} from GET {url}: {detail}") from exc
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"GET {url} did not return JSON: {exc}") from exc
+    if not isinstance(data, dict) or not data.get("id"):
+        raise RuntimeError(f"GET {url} returned no project object: {str(data)[:200]}")
+    return data
+
+
 def _send_patch(url: str, data: bytes, content_type: str, token: str, user_agent: str) -> int:
     req = urllib.request.Request(
         url,
@@ -200,6 +285,19 @@ def _send_patch(url: str, data: bytes, content_type: str, token: str, user_agent
         raise RuntimeError(f"HTTP {exc.code} from PATCH {url}: {detail}") from exc
 
 
+def _current_value(project: dict[str, object], key: str) -> object:
+    """The value GET /v2/project/{id} reports for a PATCH field."""
+    if key == "license_id":
+        license_obj = project.get("license")
+        return license_obj.get("id") if isinstance(license_obj, dict) else None
+    return project.get(key)
+
+
+def changed_fields(payload: dict[str, str], project: dict[str, object]) -> dict[str, str]:
+    """The subset of payload whose value differs from the live project."""
+    return {key: value for key, value in payload.items() if _current_value(project, key) != value}
+
+
 def sync_to_modrinth(
     *,
     project_id: str,
@@ -211,13 +309,21 @@ def sync_to_modrinth(
 ) -> None:
     encoded_id = urllib.parse.quote(project_id, safe="")
     project_url = f"{api_base.rstrip('/')}/project/{encoded_id}"
-    body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    status = _send_patch(project_url, body_bytes, "application/json", token, user_agent)
-    print(
-        f"Updated Modrinth project '{project_id}' "
-        f"(title={payload['title']!r}, summary={len(payload['description'])} chars, "
-        f"body={len(payload['body'])} chars) -> HTTP {status}"
-    )
+
+    # Compare against the live project first so an unchanged store page does not PATCH (and
+    # does not bump the project's `updated` timestamp or trigger moderation for nothing).
+    current = _send_get(project_url, token, user_agent)
+    changes = changed_fields(payload, current)
+    if not changes:
+        print(f"Modrinth project '{project_id}' metadata is already up to date; not patching")
+    else:
+        body_bytes = json.dumps(changes, ensure_ascii=False).encode("utf-8")
+        status = _send_patch(project_url, body_bytes, "application/json", token, user_agent)
+        print(
+            f"Updated Modrinth project '{project_id}' fields {', '.join(sorted(changes))} "
+            f"(title={payload['title']!r}, summary={len(payload['description'])} chars, "
+            f"body={len(payload['body'])} chars) -> HTTP {status}"
+        )
 
     if icon_path is not None:
         ext = icon_path.suffix.lstrip(".").lower()
@@ -241,7 +347,7 @@ def run_self_test() -> None:
         page = root / "store-page.md"
         page.write_text(
             "---\n"
-            "title: Meerkat - Tailcat for Minecraft\n"
+            "title: Meerkat\n"
             "summary: Share worlds over encrypted peer-to-peer WireGuard.\n"
             "icon: branding/logo.png\n"
             "source_url: https://github.com/EDToaster/meerkat\n"
@@ -253,12 +359,57 @@ def run_self_test() -> None:
         )
         meta, body = parse_store_page(page)
         payload, icon_path = validate_store_page(meta, body, root)
-        assert payload["title"] == "Meerkat - Tailcat for Minecraft"
+        assert payload["title"] == "Meerkat"
         assert payload["description"] == "Share worlds over encrypted peer-to-peer WireGuard."
         assert payload["body"] == "See [GitHub](https://github.com/EDToaster/meerkat) for details."
         assert payload["source_url"] == "https://github.com/EDToaster/meerkat"
         assert payload["license_id"] == "BSD-3-Clause"
         assert icon_path == (root / "branding" / "logo.png").resolve()
+
+        # Double-quoted frontmatter keeps non-ASCII text intact and decodes YAML escapes.
+        utf8_page = root / "utf8-page.md"
+        utf8_page.write_text(
+            "---\n"
+            'title: "Meerkat – Tailcät für Minecraft 日本語 🦦"\n'
+            'summary: "Café \\"quoted\\" \\u00e9\\x41\\ttab, naïve \\U0001F600"\n'
+            "license_id: 'It''s fine – ok'\n"
+            "---\n\n"
+            "Body with ünïcödé.\n",
+            encoding="utf-8",
+        )
+        utf8_meta, utf8_body = parse_store_page(utf8_page)
+        assert utf8_meta["title"] == "Meerkat – Tailcät für Minecraft 日本語 🦦", utf8_meta["title"]
+        assert utf8_meta["summary"] == 'Café "quoted" éA\ttab, naïve 😀', utf8_meta["summary"]
+        assert utf8_meta["license_id"] == "It's fine – ok", utf8_meta["license_id"]
+        assert utf8_body == "Body with ünïcödé."
+        for bad in ('"bad \\q escape"', '"short \\u12"', '"dangling \\"'):
+            try:
+                _unquote(bad)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f"expected ValueError for {bad}")
+
+        # --skip-icon skips icon validation entirely, even when the icon file is missing.
+        missing_icon = {**meta, "icon": "branding/missing.png"}
+        try:
+            validate_store_page(missing_icon, body, root)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("expected ValueError for missing icon")
+        skipped_payload, skipped_icon = validate_store_page(missing_icon, body, root, skip_icon=True)
+        assert skipped_icon is None and skipped_payload == payload
+        missing_page = root / "missing-icon-page.md"
+        missing_page.write_text(page.read_text(encoding="utf-8").replace("branding/logo.png", "branding/missing.png"), encoding="utf-8")
+        assert main(["--validate", "--skip-icon", "--repo-root", str(root), "--store-page", str(missing_page)]) == 0
+        assert main(["--validate", "--skip-icon", "--repo-root", str(root), str(missing_page)]) == 0
+        try:
+            main(["--validate", "--repo-root", str(root), "--store-page", str(missing_page)])
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("expected --validate without --skip-icon to reject a missing icon")
 
         # Verify validation rejects GFM alerts, relative links, overlong summaries, and oversized icons.
         for bad_label, fn in [
@@ -282,15 +433,34 @@ def run_self_test() -> None:
         else:
             raise AssertionError("expected ValueError for oversized icon")
 
-        # Exercise actual HTTP PATCH requests against a local mock server.
+        # Exercise actual HTTP GET and PATCH requests against a local mock server.
         recorded: list[dict[str, object]] = []
+        live_project: dict[str, object] = {
+            "id": "AbCdEfGh",
+            "title": "Old title",
+            "description": payload["description"],
+            "body": payload["body"],
+            "source_url": payload["source_url"],
+            "issues_url": payload["issues_url"],
+            "license": {"id": "MIT", "name": "MIT License", "url": None},
+        }
 
         class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                recorded.append({"method": "GET", "path": self.path, "auth": self.headers.get("Authorization")})
+                raw = json.dumps(live_project).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
             def do_PATCH(self) -> None:  # noqa: N802
                 length = int(self.headers.get("Content-Length", "0"))
                 raw = self.rfile.read(length)
                 recorded.append(
                     {
+                        "method": "PATCH",
                         "path": self.path,
                         "auth": self.headers.get("Authorization"),
                         "content_type": self.headers.get("Content-Type"),
@@ -308,53 +478,95 @@ def run_self_test() -> None:
         port = server.server_address[1]
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
+        api_base = f"http://127.0.0.1:{port}/v2"
         try:
+            # 1. Title and license differ: only those fields are patched, then the icon.
             sync_to_modrinth(
                 project_id="AbCdEfGh",
                 token="mrp_test_token",
                 payload=payload,
                 icon_path=icon_path,
-                api_base=f"http://127.0.0.1:{port}/v2",
+                api_base=api_base,
                 user_agent="test-agent",
             )
+            assert [r["method"] for r in recorded] == ["GET", "PATCH", "PATCH"], recorded
+            assert recorded[0]["path"] == "/v2/project/AbCdEfGh"
+            assert recorded[0]["auth"] == "mrp_test_token"
+            assert recorded[1]["path"] == "/v2/project/AbCdEfGh"
+            assert recorded[1]["auth"] == "mrp_test_token"
+            assert recorded[1]["content_type"] == "application/json"
+            assert recorded[1]["user_agent"] == "test-agent"
+            assert json.loads(recorded[1]["body"].decode("utf-8")) == {
+                "title": "Meerkat",
+                "license_id": "BSD-3-Clause",
+            }
+            assert recorded[2]["path"] == "/v2/project/AbCdEfGh/icon?ext=png"
+            assert recorded[2]["auth"] == "mrp_test_token"
+            assert recorded[2]["content_type"] == "image/png"
+            assert recorded[2]["body"] == png_bytes
+
+            # 2. Live project already matches and the icon is skipped: GET only, no PATCH.
+            recorded.clear()
+            live_project["title"] = payload["title"]
+            live_project["license"] = {"id": payload["license_id"], "name": "BSD", "url": None}
+            sync_to_modrinth(
+                project_id="AbCdEfGh",
+                token="mrp_test_token",
+                payload=payload,
+                icon_path=None,
+                api_base=api_base,
+                user_agent="test-agent",
+            )
+            assert [r["method"] for r in recorded] == ["GET"], recorded
+
+            # 3. Non-ASCII values round-trip through the JSON PATCH body unchanged.
+            recorded.clear()
+            utf8_payload = {**payload, "title": utf8_meta["title"]}
+            sync_to_modrinth(
+                project_id="AbCdEfGh",
+                token="mrp_test_token",
+                payload=utf8_payload,
+                icon_path=None,
+                api_base=api_base,
+                user_agent="test-agent",
+            )
+            assert [r["method"] for r in recorded] == ["GET", "PATCH"], recorded
+            assert json.loads(recorded[1]["body"].decode("utf-8")) == {"title": utf8_meta["title"]}
         finally:
             server.shutdown()
             server.server_close()
 
-        assert len(recorded) == 2, f"expected 2 PATCH calls, got {len(recorded)}"
-        assert recorded[0]["path"] == "/v2/project/AbCdEfGh"
-        assert recorded[0]["auth"] == "mrp_test_token"
-        assert recorded[0]["content_type"] == "application/json"
-        assert recorded[0]["user_agent"] == "test-agent"
-        assert json.loads(recorded[0]["body"].decode("utf-8")) == payload
-
-        assert recorded[1]["path"] == "/v2/project/AbCdEfGh/icon?ext=png"
-        assert recorded[1]["auth"] == "mrp_test_token"
-        assert recorded[1]["content_type"] == "image/png"
-        assert recorded[1]["body"] == png_bytes
-
     print("sync-modrinth-project self-test passed")
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--store-page", default=DEFAULT_STORE_PAGE, help="Path to store page Markdown")
+    parser.add_argument(
+        "store_page_arg",
+        nargs="?",
+        metavar="STORE_PAGE",
+        help=f"Path to store page Markdown (same as --store-page; default {DEFAULT_STORE_PAGE})",
+    )
+    parser.add_argument("--store-page", default=None, help="Path to store page Markdown")
     parser.add_argument("--repo-root", default=".", help="Repository root for resolving relative icon paths")
     parser.add_argument("--project-id", default=os.environ.get("MODRINTH_PROJECT_ID", ""), help="Modrinth project ID or slug")
     parser.add_argument("--token", default=os.environ.get("MODRINTH_TOKEN", ""), help="Modrinth PAT with PROJECT_WRITE")
     parser.add_argument("--api-base", default=DEFAULT_API_BASE, help="Modrinth API v2 base URL")
-    parser.add_argument("--skip-icon", action="store_true", help="Do not upload the project icon")
+    parser.add_argument("--skip-icon", action="store_true", help="Do not validate or upload the project icon")
     parser.add_argument("--validate", action="store_true", help="Validate the store page and exit without calling Modrinth")
     parser.add_argument("--dry-run", action="store_true", help="Print the PATCH payload and exit without calling Modrinth")
     parser.add_argument("--self-test", action="store_true", help="Run built-in unit tests and exit")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.self_test:
         run_self_test()
         return 0
 
+    if args.store_page_arg and args.store_page and args.store_page_arg != args.store_page:
+        parser.error("pass the store page either positionally or with --store-page, not both")
+
     repo_root = Path(args.repo_root).resolve()
-    store_page = Path(args.store_page)
+    store_page = Path(args.store_page or args.store_page_arg or DEFAULT_STORE_PAGE)
     if not store_page.is_absolute():
         store_page = repo_root / store_page
 
@@ -362,10 +574,18 @@ def main() -> int:
     payload, icon_path = validate_store_page(meta, body, repo_root, skip_icon=args.skip_icon)
 
     if args.validate:
+        try:
+            shown = store_page.relative_to(repo_root)
+        except ValueError:
+            shown = store_page
+        if args.skip_icon:
+            icon_desc = "skipped"
+        else:
+            icon_desc = icon_path.name if icon_path else "none"
         print(
-            f"Validated {store_page.relative_to(repo_root)}: "
+            f"Validated {shown}: "
             f"title={payload['title']!r}, summary={len(payload['description'])} chars, "
-            f"body={len(payload['body'])} chars, icon={icon_path.name if icon_path else 'none'}"
+            f"body={len(payload['body'])} chars, icon={icon_desc}"
         )
         return 0
 
