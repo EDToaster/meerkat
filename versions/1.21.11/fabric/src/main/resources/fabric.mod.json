@@ -4,10 +4,14 @@
   "version": "${version}",
   "name": "Meerkat",
   "icon": "assets/mclink/icon.png",
-  "description": "Share Minecraft worlds through Tailcat's userspace WireGuard transport.",
+  "description": "Share a single-player world with friends over an encrypted peer-to-peer connection, with no port forwarding and no server to run.",
   "authors": ["EDToaster"],
   "contributors": ["Murad Akhundov (Tailscale), author of the original tailcat-for-minecraft"],
-  "contact": { "sources": "https://github.com/EDToaster/meerkat" },
+  "contact": {
+    "homepage": "https://github.com/EDToaster/meerkat",
+    "sources": "https://github.com/EDToaster/meerkat",
+    "issues": "https://github.com/EDToaster/meerkat/issues"
+  },
   "license": "BSD-3-Clause",
   "environment": "client",
   "entrypoints": { "client": ["com.tailscale.mclink.fabric.McLinkFabric"] },
@@ -16,6 +20,9 @@
     "fabricloader": ">=${fabric_loader_version}",
     "minecraft": "${minecraft_fabric_range}",
     "java": ">=${java_version}",
-    "fabric-api": "*"
+    "fabric-api": ">=${fabric_api_version}"
+  },
+  "breaks": {
+    "tailcat-for-minecraft": "*"
   }
 }

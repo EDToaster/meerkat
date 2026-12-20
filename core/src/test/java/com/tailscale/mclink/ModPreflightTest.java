@@ -354,7 +354,7 @@ class ModPreflightTest {
 
     @Test void aLoaderThatSaysNothingAboutItsModsStillHasAnInventory(@TempDir Path directory) {
         ModInventory inventory = ModInventory.of(FakeLoader.production(directory));
-        assertEquals(new ModInventory("1.21.1", "unknown", "9.9.9", List.of()), inventory);
+        assertEquals(new ModInventory("", "unknown", "9.9.9", List.of()), inventory);
         assertEquals(inventory, ModInventory.hosted(FakeLoader.production(directory)));
     }
 

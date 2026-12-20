@@ -1,6 +1,9 @@
 package com.tailscale.mclink;
 
+import com.tailscale.mclink.compat.McCompat;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
 
@@ -45,7 +48,11 @@ final class AutoShare {
     /** Call once per client tick, on the render thread. */
     void tick(Minecraft client, ScreenState state) {
         IntegratedServer server = client.getSingleplayerServer();
-        boolean inWorld = server != null && server.isRunning() && client.level != null && client.player != null;
+        // The player and level can exist while a loading screen is still up (26.4 does this), so
+        // the host is in the world only once that screen is gone.
+        Screen screen = McCompat.currentScreen(client);
+        boolean inWorld = server != null && server.isRunning() && client.level != null && client.player != null
+                && !(screen instanceof LevelLoadingScreen) && !McCompat.isReceivingLevelScreen(screen);
         if (!loads.firstReady(server, inWorld)) {
             return;
         }

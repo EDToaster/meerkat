@@ -12,6 +12,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.metadata.ModEnvironment;
 import net.fabricmc.loader.api.metadata.ModMetadata;
+import net.minecraft.client.gui.screens.PauseScreen;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -26,8 +27,12 @@ public final class McLinkFabric implements ClientModInitializer, LoaderPlatform 
     @Override
     public void onInitializeClient() {
         McLinkClient.init(this);
-        ScreenEvents.AFTER_INIT.register((client, screen, width, height) ->
-                McLinkClient.afterScreenInit(client, screen, button -> Screens.getButtons(screen).add(button)));
+        // JoinMultiplayerScreenMixin handles the server list on every layout pass.
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof PauseScreen) {
+                McLinkClient.afterScreenInit(client, screen, button -> Screens.getButtons(screen).add(button));
+            }
+        });
         ClientTickEvents.END_CLIENT_TICK.register(McLinkClient::endClientTick);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> McLinkClient.clientStopping());
     }

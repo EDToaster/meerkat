@@ -32,6 +32,8 @@ public abstract class IntegratedServerMixin implements LanGameMode {
     @Inject(method = "getForcedGameType", at = @At("HEAD"), cancellable = true)
     private void mclink$guestGameType(CallbackInfoReturnable<GameType> result) {
         IntegratedServer server = (IntegratedServer) (Object) this;
+        // Hardcore keeps vanilla's choice, so a guest who died stays a spectator.
+        if (server.isHardcore()) return;
         if (server.isPublished() && (mclink$openedLan || HostAccess.isHosting(server))) {
             GameType mode = mclink$guestMode;
             if (mode != null || mclink$openedLan) {

@@ -107,6 +107,32 @@ final class FieldGuideSmoke {
             PermanentCodeSmoke.forgetAll();
             return true;
         });
+        // 1.21.11 and later lay out a Multiplayer screen they return to without rebuilding it,
+        // which once left a stale second Connect button behind, or none that worked.
+        test.step("Connect still opens after a child screen returns to Multiplayer", () -> {
+            Screen multiplayer = McCompat.currentScreen(client);
+            check(multiplayer instanceof JoinMultiplayerScreen, "on Multiplayer");
+            click(multiplayer, I18n.get("selectServer.direct"));
+            check(McCompat.currentScreen(client) != multiplayer, "Direct Connection opens");
+            click(McCompat.currentScreen(client), I18n.get("gui.cancel"));
+            check(McCompat.currentScreen(client) == multiplayer, "Cancel returns to the same Multiplayer screen");
+            checkOneConnect(multiplayer);
+            click(multiplayer, I18n.get("mclink.join"));
+            check(McCompat.currentScreen(client) instanceof JoinRemoteScreen, "Connect still opens");
+            click(McCompat.currentScreen(client), I18n.get("mclink.join.back"));
+            check(McCompat.currentScreen(client) == multiplayer, "Back returns to the same Multiplayer screen");
+            checkOneConnect(multiplayer);
+            return true;
+        });
+    }
+
+    /** One visible Connect button, laid out with the rest of the screen. */
+    private static void checkOneConnect(Screen screen) {
+        long connects = screen.children().stream().filter(child -> child instanceof Button b
+                && b.getMessage().getString().equals(I18n.get("mclink.join"))).count();
+        check(connects == 1, "there is exactly one Connect button, found " + connects);
+        check(McCompat.isVisible(button(screen, I18n.get("mclink.join"))), "Connect is visible");
+        checkLayout(screen);
     }
 
     private static String allWorlds() {

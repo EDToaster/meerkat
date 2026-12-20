@@ -19,7 +19,7 @@ public interface LoaderPlatform {
     /** The loader's name as a host reports it to its guests. */
     default String loaderName() { return "unknown"; }
 
-    default String minecraftVersion() { return "1.21.1"; }
+    default String minecraftVersion() { return ""; }
 
     /** The mods a player installed, without the game, the loader and what the loader brings along. */
     default List<ModInfo> installedMods() { return List.of(); }
