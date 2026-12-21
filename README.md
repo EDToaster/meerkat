@@ -301,9 +301,22 @@ Modrinth and CurseForge.
 
 ## Use
 
-The host pauses a single-player game and clicks **Share with Meerkat**, then
-**Copy Invitation**; the button confirms the copy. The other player copies the
-invitation from wherever the host sent it, opens Multiplayer, clicks
+Frame a view in your single-player world, pause and click **Share with Meerkat**.
+**Copy Postcard** puts a world invitation on the clipboard as an image. To change
+the photo, look somewhere else and reopen Share. The landscape crop, stamp and
+caption are previewed before you copy. The five designs follow the biome or
+dimension automatically. If capture fails, an illustration can stand in for the photo.
+
+Send the image privately. It includes the world and player names and carries the
+same permanent invitation as **Copy Code** in its border. Only the copied image
+has a working border. To join, copy the entire image, open **Multiplayer** →
+**Meerkat: Join with Code**, click **Paste Postcard** and then **Connect**.
+Pasting an image into the invitation field also works. Image decoding is local.
+Keep all four edges intact; if a thumbnail or a crop doesn't work, copy the
+original image or ask for the text code instead.
+
+For a text invitation, choose **Copy Code**. The other player copies the
+code from wherever the host sent it, opens Multiplayer, clicks
 **Meerkat: Join with Code** and then **Paste and Connect**, which reads the
 clipboard and connects in one click. If the invitation is already on the
 clipboard when that screen opens, the field is filled in and **Connect** is

@@ -20,6 +20,8 @@ public final class ShareScreen extends McScreen {
     /** Sharing failed or ended and nothing is being started, so the screen offers to try again. */
     private boolean idle;
     private Button copy;
+    private Button copyPostcard;
+    private AirmailPreview postcard;
     private GuestListWidget guests;
     private SharePage page;
     private final CopyFeedback copied = new CopyFeedback();
@@ -59,15 +61,27 @@ public final class ShareScreen extends McScreen {
     @Override
     protected void init() {
         page = SharePage.centered(width, height);
+        if (postcard == null) postcard = new AirmailPreview(minecraft);
+        int actionX = page.right() - page.actionWidth() - 6;
+        copyPostcard = addRenderableWidget(FieldGuide.button(postcard.label(), b -> {
+            copied.clear();
+            postcard.copy(invite);
+            copy.active = false;
+            b.active = false;
+        },
+                actionX, page.cardY() + 5, page.actionWidth(), 20, FieldGuide.Tone.PRIMARY));
+        copyPostcard.setTooltip(Tooltip.create(Component.translatable("mclink.airmail.hint")));
+        copyPostcard.active = invite != null && postcard.ready();
         Component copyLabel = invite == null ? Component.translatable("mclink.copy") : copied.buttonLabel();
         copy = addRenderableWidget(FieldGuide.button(copyLabel, b -> {
-            if (invite != null) {
+            if (invite != null && !postcard.copying()) {
                 minecraft.keyboardHandler.setClipboard(invite);
+                postcard.clearFeedback();
                 copied.copied();
                 b.setMessage(copied.buttonLabel());
             }
-        }, page.right() - 116, page.cardY() + 13, 108, 21, FieldGuide.Tone.PRIMARY));
-        copy.active = invite != null;
+        }, actionX, page.cardY() + 29, page.actionWidth(), 20, FieldGuide.Tone.SECONDARY));
+        copy.active = invite != null && !postcard.copying();
         guests = addRenderableWidget(new GuestListWidget(font, McLinkClient.state().connections()::view,
                 page.x(), page.guestY(), page.width(), page.guestHeight()));
         McCompat.setVisible(guests, invite != null);
@@ -77,7 +91,7 @@ public final class ShareScreen extends McScreen {
         }, page.right() - 98, page.footerY(), 98, 20, FieldGuide.Tone.SECONDARY));
         addRenderableWidget(FieldGuide.button(Component.translatable("mclink.reset_code"),
                 b -> openScreen(ResetCode.confirm(minecraft, this, parent)),
-                page.x(), page.footerY(), 76, 20, FieldGuide.Tone.LINK));
+                page.left(), page.footerY(), 76, 20, FieldGuide.Tone.LINK));
         if (unreadable) {
             // In place of Settings, which there are none to show of. 84 wide still clears Reset Code.
             Button reset = addRenderableWidget(FieldGuide.button(Component.translatable("mclink.host.reset_settings"),
@@ -168,6 +182,9 @@ public final class ShareScreen extends McScreen {
 
     @Override
     public void tick() {
+        copyPostcard.active = invite != null && postcard.ready();
+        copyPostcard.setMessage(postcard.label());
+        copy.active = invite != null && !postcard.copying();
         if (invite != null && !McLinkClient.state().isRunning()) {
             invite = null;
             idle = true;
@@ -186,7 +203,14 @@ public final class ShareScreen extends McScreen {
     }
 
     @Override
+    public void removed() {
+        if (postcard != null) postcard.close();
+        postcard = null;
+        super.removed();
+    }
+
+    @Override
     protected void drawBackground(McCanvas graphics, int mouseX, int mouseY, float delta) {
-        page.draw(graphics, font, title, SharePage.worldName(minecraft), status, preview(), copied, guests);
+        page.draw(graphics, font, title, SharePage.worldName(minecraft), status, preview(), copied, guests, postcard);
     }
 }

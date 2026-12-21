@@ -175,6 +175,7 @@ public final class SmokeTest {
             case "uihost" -> {
                 disableFirstRunHints(client);
                 planShare(client);
+                InviteSmoke.planPostcard(this, client);
                 planHostSessionUi(client);
             }
             case "uiscreens" -> {
@@ -414,8 +415,8 @@ public final class SmokeTest {
             ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             check(invite.equals(screen.invite()), "the reopened screen shows the same invitation at once");
             checkMessage(screen.status(), "mclink.sharing", "World is shared remotely");
-            check(button(screen, "Copy Invitation").active, "the invitation can be copied");
-            check(screen.children().stream().filter(Button.class::isInstance).count() == 4, "the reopened screen has its four buttons once");
+            check(button(screen, "Copy Code").active, "the invitation can be copied");
+            check(screen.children().stream().filter(Button.class::isInstance).count() == 5, "the reopened screen has its five buttons once");
             return true;
         });
         pause(5);
@@ -434,7 +435,7 @@ public final class SmokeTest {
             ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             if (screen.invite() != null || Notices.lastToast() == null) return false;
             checkMessage(screen.status(), "mclink.stopped", "This world is no longer shared.");
-            check(!button(screen, "Copy Invitation").active, "the dead invitation cannot be copied");
+            check(!button(screen, "Copy Code").active, "the dead invitation cannot be copied");
             checkMessage(Notices.lastToast(), "mclink.error.unexpected_exit", "Meerkat stopped unexpectedly. Try again.");
             checkToastIsQueued(client);
             check(!McLinkClient.state().isRunning(), "the session has ended");
@@ -476,7 +477,7 @@ public final class SmokeTest {
             if (invite == null) return false;
             check(invite.equals(previous[0]), "the world keeps its invitation from one session to the next");
             check(helperPid() == helper[0], "the helper that was starting is the one sharing");
-            check(button(screen, "Copy Invitation").active, "the invitation can be copied");
+            check(button(screen, "Copy Code").active, "the invitation can be copied");
             return true;
         });
         voice.planLineAboveTheGuests(client, () -> invite);
@@ -617,7 +618,7 @@ public final class SmokeTest {
             check(server.isPublished(), "world is published");
             int port = ((IntegratedServerAccessor) server).mclink$getLanPort();
             check(port > 0 && port == server.getPort(), "mixin accessor reads the published port (" + port + ")");
-            check(button(McCompat.currentScreen(client), "Copy Invitation").active, "Copy Invitation is enabled");
+            check(button(McCompat.currentScreen(client), "Copy Code").active, "Copy Code is enabled");
             checkAuthentication(client, true);
             HelperChildren.checkPackagedHost(McLinkClient.platform());
             return true;
@@ -625,7 +626,7 @@ public final class SmokeTest {
         voice.planShareScreen(client);
         screenshot(client, "share-screen");
         step("share screen shows only the start of the invitation", () -> InviteSmoke.sharesOnlyThePreview(client, invite));
-        step("Copy Invitation fills the clipboard and says so", () -> InviteSmoke.copyIsConfirmed(client, invite));
+        step("Copy Code fills the clipboard and says so", () -> InviteSmoke.copyIsConfirmed(client, invite));
         screenshot(client, "share-copied");
         step("copy confirmation goes away", () -> InviteSmoke.copyConfirmationEnds(client));
     }
@@ -650,7 +651,7 @@ public final class SmokeTest {
             ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             checkMessage(screen.status(), "mclink.error.start_failed", "Meerkat could not start its helper program. "
                     + "Check that antivirus or security software is not blocking it, then try again.");
-            check(screen.invite() == null && !button(screen, "Copy Invitation").active, "there is no invitation to copy");
+            check(screen.invite() == null && !button(screen, "Copy Code").active, "there is no invitation to copy");
             check(failures.since(logged[0]).equals(List.of("start_failed")),
                     "the failure is in the log once, with its cause: " + failures.since(logged[0]));
             check(Notices.lastToast() == toast[0], "a failure shown on the share screen is not repeated as a toast");

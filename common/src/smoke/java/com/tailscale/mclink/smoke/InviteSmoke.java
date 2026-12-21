@@ -49,6 +49,37 @@ final class InviteSmoke {
 
     private InviteSmoke() {}
 
+    /** Real desktop clipboard, without ever writing an addressed image into the test artifacts. */
+    static void planPostcard(SmokeTest smoke, Minecraft client) {
+        ShareScreen[] host = new ShareScreen[1];
+        smoke.step("the current view can be copied as a postcard", () -> {
+            host[0] = (ShareScreen) McCompat.currentScreen(client);
+            Button copy = button(host[0], I18n.get("mclink.airmail.copy"));
+            if (!copy.active) return false;
+            McCompat.pressButton(copy);
+            return true;
+        });
+        smoke.step("Copy Postcard confirms the image, not the code", () -> {
+            if (host[0].children().stream().noneMatch(child -> child instanceof Button b
+                    && b.getMessage().getString().equals(I18n.get("mclink.copied")))) return false;
+            check(!showsHiddenPart(drawnText(client), host[0].invite()), "the copied border is never drawn");
+            McCompat.setScreen(client, new JoinRemoteScreen(host[0]));
+            click(joinScreen(client), I18n.get("mclink.airmail.paste"));
+            return true;
+        });
+        smoke.step("Paste Postcard recovers the same code without connecting", () -> {
+            JoinRemoteScreen join = joinScreen(client);
+            if (!button(join, I18n.get("mclink.connect")).active) return false;
+            String code = host[0].invite();
+            check(code.equals(field(join).getValue()), "the image carries the original invitation");
+            check(!showsHiddenPart(drawnText(client), code) && !holdsPartOf(narration(client), code),
+                    "the pasted invitation is still private");
+            setClipboard(client, NOT_AN_INVITATION);
+            McCompat.setScreen(client, host[0]);
+            return true;
+        });
+    }
+
     static String base64(byte[] bytes) {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
@@ -306,7 +337,7 @@ final class InviteSmoke {
         return drawn.toString();
     }
 
-    /** Copy Invitation puts the code on the clipboard and the button says so. */
+    /** Copy Code puts the code on the clipboard and the button says so. */
     static boolean copyIsConfirmed(Minecraft client, String invite) {
         setClipboard(client, NOT_AN_INVITATION);
         Button copy = button(McCompat.currentScreen(client), I18n.get("mclink.copy"));

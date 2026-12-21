@@ -762,7 +762,7 @@ final class HostControlsSmoke {
             check(InviteSmoke.containsWrapped(InviteSmoke.drawnText(client), screen.status().getString()), "and draws all of it");
             check(screen.offersReset() && button(screen, "Reset Settings").active, "Reset Settings is offered");
             check(!hasButton(screen, "Settings"), "there are no settings to open");
-            check(!button(screen, "Copy Invitation").active, "there is nothing to copy");
+            check(!button(screen, "Copy Code").active, "there is nothing to copy");
             check(!McLinkClient.state().isRunning() && helpers().isEmpty(), "no helper was started");
             check(!server.isPublished() && !HostAccess.isHosting(server), "the world is not open to anybody");
             check(Notices.lastToast() == toast[0], "the screen reports it, so no second toast does");
