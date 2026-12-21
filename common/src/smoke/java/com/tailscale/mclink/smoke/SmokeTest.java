@@ -416,7 +416,12 @@ public final class SmokeTest {
             check(invite.equals(screen.invite()), "the reopened screen shows the same invitation at once");
             checkMessage(screen.status(), "mclink.sharing", "World is shared remotely");
             check(button(screen, "Copy Code").active, "the invitation can be copied");
-            check(screen.children().stream().filter(Button.class::isInstance).count() == 5, "the reopened screen has its five buttons once");
+            List<String> actions = List.of("Copy Postcard Invite", "Copy Code", "Reset Code",
+                    "Auto-share: Off", "Settings", "Stop Sharing");
+            List<String> labels = screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                    .map(button -> button.getMessage().getString()).toList();
+            check(labels.size() == actions.size() && labels.containsAll(actions),
+                    "the reopened screen has each action once, got " + labels);
             return true;
         });
         pause(5);
