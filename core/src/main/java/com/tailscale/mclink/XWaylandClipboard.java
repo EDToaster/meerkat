@@ -14,6 +14,8 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Clipboard child only. AWT sends large images in a sequence of X11 INCR properties.
@@ -38,10 +40,17 @@ final class XWaylandClipboard {
     private final Atom clipboard, targets, png;
     private final Memory formats = new Memory(2L * NativeLong.SIZE);
     private final Memory image;
+    private final XEvent event = new XEvent();
+    private final XEvent reply = new XEvent();
+    private final CountDownLatch advertised = new CountDownLatch(1);
 
     private XWaylandClipboard(Xlib x, Display display, byte[] bytes) {
         this.x = x;
         this.display = display;
+        event.setType("xselectionrequest");
+        reply.setType("xselection");
+        reply.xselection.type = X11.SelectionNotify;
+        reply.xselection.display = display;
         clipboard = x.XInternAtom(display, "CLIPBOARD", false);
         targets = x.XInternAtom(display, "TARGETS", false);
         png = x.XInternAtom(display, "image/png", false);
@@ -52,7 +61,7 @@ final class XWaylandClipboard {
         image.write(0, bytes, 0, bytes.length);
     }
 
-    static boolean offer(BufferedImage card) {
+    static boolean offer(BufferedImage card) throws InterruptedException {
         try {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             if (!ImageIO.write(card, "png", bytes) || bytes.size() > MAX_AWT_PROPERTY) return false;
@@ -73,6 +82,9 @@ final class XWaylandClipboard {
             }
             x.XSetErrorHandler(REQUEST_ERROR);
             new Thread(owner::serve, "Postcard clipboard").start();
+            // X11 ownership alone doesn't mean Wayland knows about image/png yet.
+            // Allow the bridge to fetch TARGETS, but don't require an eager reader.
+            owner.advertised.await(250, TimeUnit.MILLISECONDS);
             return true;
         } catch (IOException | RuntimeException | LinkageError unavailable) {
             return false;
@@ -81,8 +93,6 @@ final class XWaylandClipboard {
 
     private void serve() {
         try {
-            XEvent event = new XEvent();
-            event.setType("xselectionrequest");
             while (true) {
                 x.XNextEvent(display, event);
                 XSelectionRequestEvent request = event.xselectionrequest;
@@ -103,16 +113,17 @@ final class XWaylandClipboard {
         } else {
             property = null; // SelectionNotify with None means the requested format isn't available.
         }
-        XEvent reply = new XEvent();
-        reply.setType("xselection");
-        reply.xselection.type = X11.SelectionNotify;
-        reply.xselection.display = display;
         reply.xselection.requestor = request.requestor;
         reply.xselection.selection = request.selection;
         reply.xselection.target = request.target;
         reply.xselection.property = property;
         reply.xselection.time = request.time;
         x.XSendEvent(display, request.requestor, 0, new NativeLong(0), reply);
-        x.XFlush(display);
+        if (targets.equals(request.target)) {
+            x.XSync(display, false);
+            advertised.countDown();
+        } else {
+            x.XFlush(display);
+        }
     }
 }
