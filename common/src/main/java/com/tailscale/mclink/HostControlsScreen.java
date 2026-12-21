@@ -34,6 +34,19 @@ public final class HostControlsScreen extends McScreen {
     /** One line under the allowlist: a listed player, or a connected guest who could be listed. */
     private record Entry(String name, boolean listed) {}
 
+    /** Settings uses the whole panel, not the guest column beside the postcard. */
+    private record Panel(int x, int y, int width, int height) {
+        static Panel centered(int screenWidth, int screenHeight) {
+            int w = Math.min(348, screenWidth - 16) - 2 * PAD;
+            int h = Math.min(280, screenHeight - 12) - 2 * PAD;
+            return new Panel((screenWidth - w) / 2, (screenHeight - h) / 2, w, h);
+        }
+
+        int right() { return x + width; }
+        int controlsY() { return y + 37; }
+        int footerY() { return y + height - 20; }
+    }
+
     private final Screen parent;
     private final GuestNames players = new GuestNames();
     private Supplier<List<String>> connected = players::names;
@@ -43,7 +56,7 @@ public final class HostControlsScreen extends McScreen {
     /** Whether the world is a hardcore one, where the guests' game mode cannot be chosen. */
     private final boolean hardcore;
     private Settings draft;
-    private SharePage area;
+    private Panel area;
     private int leftWidth;
     private int rightX;
     private int rightWidth;
@@ -95,9 +108,9 @@ public final class HostControlsScreen extends McScreen {
     @Override
     protected void init() {
         String typed = name == null ? "" : name.getValue();
-        area = SharePage.centered(width, height);
+        area = Panel.centered(width, height);
         int x = area.x();
-        int top = area.cardY();
+        int top = area.controlsY();
         leftWidth = (area.width() - COLUMN_GAP) / 2;
         rightX = x + leftWidth + COLUMN_GAP;
         rightWidth = area.right() - rightX;
@@ -302,7 +315,7 @@ public final class HostControlsScreen extends McScreen {
     protected void drawBackground(McCanvas graphics, int mouseX, int mouseY, float delta) {
         int x = area.x();
         int y = area.y();
-        int top = area.cardY();
+        int top = area.controlsY();
         FieldGuide.panel(graphics, x - PAD, y - PAD, area.width() + 2 * PAD, area.height() + 2 * PAD);
         FieldGuide.heading(graphics, font, title, SharePage.worldName(minecraft), x, y, area.width());
         FieldGuide.rule(graphics, x, y + 30, area.width());
