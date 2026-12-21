@@ -304,7 +304,7 @@ Modrinth and CurseForge.
 The host pauses a single-player game and clicks **Share with Meerkat**, then
 **Copy Invitation**; the button confirms the copy. The other player copies the
 invitation from wherever the host sent it, opens Multiplayer, clicks
-**Connect with Meerkat** and then **Paste and Connect**, which reads the
+**Meerkat: Join with Code** and then **Paste and Connect**, which reads the
 clipboard and connects in one click. If the invitation is already on the
 clipboard when that screen opens, the field is filled in and **Connect** is
 enough. The screen says what is wrong with a code that is incomplete, mistyped
@@ -647,26 +647,37 @@ The old keys stay in `meerkat/identities` under the old ID.
 
 ### Saved worlds
 
-A guest does not have to keep the code around. After joining, the pause menu
-has **Add to Saved Worlds**, which stores the world under a name of the guest's
-choosing. From **Multiplayer → Connect with Meerkat**, click one of the two
-most recently visited saved worlds to rejoin it. This uses its saved code,
-not the contents of the invitation field.
+Leave **Save to list** on to save a new invitation after Minecraft enters the
+world. Give it a name or leave the field blank for a suggested name based on
+the host when available. Turn saving off to visit once. You can still choose
+**Add to Saved Worlds** in the pause menu. Rejoining a saved world keeps its
+name and updates its last visit.
+
+In **Multiplayer**, double-click a world under **Meerkat Worlds** or select it
+and press **Join Server**. The section sits between regular servers and LAN
+discovery. **Edit** lets you rename a world or update its code. **Delete**
+asks before forgetting the local bookmark and snapshot. Neither the invitation
+nor a temporary tunnel address is added to Minecraft's server list.
+
+Click the section heading to collapse it and stop its checks until expanded
+again. This choice lasts for the current game session. The **Meerkat: Join
+with Code** screen also offers two recent worlds and **All saved worlds**.
 
 **All saved worlds** opens the full collection, three postcards per page.
 Use the arrows, scroll wheel or Page Up and Page Down to browse. Click **Join**
 on a card to connect, or select its picture or **…** for **Update Code**,
 **Rename** and **Forget**.
 
-- **Online/offline status:** Opening **Connect with Meerkat** (for the two
-  recent worlds) or **Saved Worlds** (for the visible page, up to 6 worlds per
-  batch) checks each world over its DERP relay and displays **Online** (with
+- **Online/offline status:** **Multiplayer** (visible, expanded worlds),
+  **Meerkat: Join with Code** (the two recent worlds) and **Saved Worlds**
+  (the visible page) check each world over its DERP relay in batches of up to
+  six and display **Online** (with
   relay round-trip time in milliseconds), **Offline**, **Checking…** or
   **Unknown** when the relay cannot be reached or the code cannot be checked.
   Results are cached for 60 seconds and **Refresh** rechecks the visible page.
   Status checks send a bare `MEOW`/`MEOWED` exchange over DERP without starting
   a WireGuard tunnel, logging into Minecraft or advertising local network
-  endpoints; opening either screen does contact those hosts' relays and helpers.
+  endpoints; these checks do contact those hosts' relays and helpers.
 - **World snapshots:** After you join a saved world and return to play, Meerkat
   captures one local 240×136 PNG thumbnail of the live world and stores it under
   `meerkat/snapshots/<id>.png` in the game directory so its postcard shows the
@@ -677,7 +688,7 @@ on a card to connect, or select its picture or **…** for **Update Code**,
 - **Update Code:** When a host resets a world's code, you do not have to forget
   and re-save it. Select the world on **Saved Worlds** and click **Update
   Code**, or follow the **Update Code** button offered inline after a failed
-  join on **Connect with Meerkat** or **Saved Worlds**. Paste the host's new
+  join from **Multiplayer**, **Meerkat: Join with Code** or **Saved Worlds**. Paste the host's new
   code and choose **Save Code** or **Save and Join**; the world keeps its name,
   visit date and snapshot, while codes already assigned to another saved world
   are refused.

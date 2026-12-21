@@ -97,6 +97,28 @@ class SavedWorldsTest {
         assertEquals(List.of(again), open().list());
     }
 
+    @Test void onlyOptedInVisitsCreateBookmarksAndRepeatsKeepThePlayersName() throws Exception {
+        SavedWorlds worlds = open();
+        assertTrue(worlds.recordVisit("one-off", 1, null).isEmpty());
+        assertTrue(open().list().isEmpty());
+        SavedWorlds.Entry first = worlds.recordVisit("a", 2, "Sky Island").orElseThrow();
+        SavedWorlds.Entry other = worlds.recordVisit("b", 3, "Sky Island").orElseThrow();
+        assertEquals("Sky Island (2)", other.name());
+        SavedWorlds.Entry again = open().recordVisit("a", 4, "Another name").orElseThrow();
+        assertEquals(new SavedWorlds.Entry(first.id(), "Sky Island", "a", 4), again);
+        assertEquals(List.of(again, other), worlds.list());
+    }
+
+    @Test void aCanonicalLoginReusesAnOlderWrappedBookmarkEvenInAnotherGame() throws Exception {
+        String code = InviteVectors.codes().get(0);
+        SavedWorlds.Entry old = open().save("Castle", InviteVectors.wrapped(code), 1);
+        SavedWorlds.Entry visit = open().recordVisit(code, 2, "New").orElseThrow();
+        assertEquals(old.id(), visit.id());
+        assertEquals("Castle", visit.name());
+        assertEquals(List.of(visit), open().list());
+        assertEquals(visit, open().find(code).orElseThrow());
+    }
+
     @Test void duplicateNamesGetANumber() throws Exception {
         SavedWorlds worlds = open();
         worlds.save("Castle", "code-aaa", 3000);

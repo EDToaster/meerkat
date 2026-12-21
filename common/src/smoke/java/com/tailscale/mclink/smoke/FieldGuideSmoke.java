@@ -8,7 +8,6 @@ import com.tailscale.mclink.compat.McCompat;
 import com.tailscale.mclink.compat.McKeys;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.resources.language.I18n;
@@ -21,7 +20,6 @@ import static com.tailscale.mclink.smoke.SmokeTest.button;
 import static com.tailscale.mclink.smoke.SmokeTest.check;
 import static com.tailscale.mclink.smoke.SmokeTest.checkLayout;
 import static com.tailscale.mclink.smoke.SmokeTest.click;
-import static com.tailscale.mclink.smoke.SmokeTest.only;
 
 /** Navigates from the two most recent worlds to the complete library and back. */
 final class FieldGuideSmoke {
@@ -83,7 +81,7 @@ final class FieldGuideSmoke {
         test.step("a recent row joins its own world, not the invitation in the field", () -> {
             click(McCompat.currentScreen(client), I18n.get("mclink.saved.back"));
             check(McCompat.currentScreen(client) instanceof JoinRemoteScreen, "Back returns to Connect");
-            check(only(McCompat.currentScreen(client), EditBox.class).getValue().equals(InviteSmoke.SAMPLE), "Back kept the draft");
+            check(InviteSmoke.field(McCompat.currentScreen(client)).getValue().equals(InviteSmoke.SAMPLE), "Back kept the draft");
             click(McCompat.currentScreen(client), WORLDS.get(1));
             check(InviteSmoke.REFUSED_BY_HELPER.equals(McLinkClient.state().joinedInvite()), "the helper got the second world's code");
             check(button(McCompat.currentScreen(client), I18n.get("gui.cancel")).active, "Cancel replaces Back while joining");
@@ -99,7 +97,7 @@ final class FieldGuideSmoke {
                     || screen.status().getString().equals(I18n.get("mclink.saved.joining", WORLDS.get(1)))) return false;
             check(screen.status().getString().equals(I18n.get("mclink.saved.invalid_invite", WORLDS.get(1))), "the refusal names the world");
             InviteSmoke.checkJoinStatus(client, screen.status());
-            check(only(screen, EditBox.class).getValue().equals(InviteSmoke.SAMPLE)
+            check(InviteSmoke.field(screen).getValue().equals(InviteSmoke.SAMPLE)
                     && button(screen, I18n.get("mclink.connect")).active, "the typed invitation is still usable");
             check(button(screen, WORLDS.get(1)).active && button(screen, allWorlds()).active, "recent and saved worlds are available again");
             click(screen, I18n.get("mclink.join.back"));

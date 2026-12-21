@@ -21,6 +21,7 @@ public final class SavedWorldNameScreen extends McScreen {
     private final String id;
     private final String invite;
     private final String initialName;
+    private SavedWorlds.Entry editable;
     private GuideEditBox name;
     private Button save;
     private int left;
@@ -50,6 +51,13 @@ public final class SavedWorldNameScreen extends McScreen {
                 entry.id(), null, entry.name());
     }
 
+    static SavedWorldNameScreen edit(Screen parent, SavedWorlds.Entry entry) {
+        SavedWorldNameScreen screen = new SavedWorldNameScreen(Component.translatable("mclink.browser.edit"),
+                parent, entry.id(), null, entry.name());
+        screen.editable = entry;
+        return screen;
+    }
+
     @Override
     protected void init() {
         String typed = name == null ? initialName : name.getValue();
@@ -60,6 +68,11 @@ public final class SavedWorldNameScreen extends McScreen {
         name.setMaxLength(SavedWorlds.MAX_NAME_LENGTH);
         name.setValue(typed);
         addRenderableWidget(name);
+        if (editable != null) {
+            addRenderableWidget(FieldGuide.button(Component.translatable("mclink.update_code"),
+                    b -> openScreen(new UpdateCodeScreen(this, editable, updated -> editable = updated)),
+                    left + contentWidth - 80, top + 34, 80, 19, FieldGuide.Tone.LINK));
+        }
         int buttonWidth = (contentWidth - 6) / 2;
         int row = top + CONTENT_HEIGHT - 21;
         save = addRenderableWidget(FieldGuide.button(Component.translatable("mclink.saved.save"),

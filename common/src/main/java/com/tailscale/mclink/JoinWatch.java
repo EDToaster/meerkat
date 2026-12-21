@@ -126,6 +126,7 @@ final class JoinWatch {
         }
         // The player has left the screens of this join without Minecraft entering a world.
         return !(McCompat.currentScreen(client) instanceof JoinRemoteScreen || McCompat.currentScreen(client) instanceof SavedWorldsScreen
+                || McCompat.currentScreen(client) instanceof WorldJoinScreen
                 || (connecting != null && McCompat.currentScreen(client) == connecting));
     }
 

@@ -9,7 +9,7 @@ import com.tailscale.mclink.ConnectionStatus.Link;
 import com.tailscale.mclink.ConnectionStatus.Path;
 import com.tailscale.mclink.ConnectionStatus.Peer;
 import com.tailscale.mclink.GuestListWidget;
-import com.tailscale.mclink.JoinRemoteScreen;
+import com.tailscale.mclink.WorldRow;
 import com.tailscale.mclink.McLinkClient;
 import com.tailscale.mclink.Notices;
 import com.tailscale.mclink.ShareScreen;
@@ -24,6 +24,7 @@ import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.gui.screens.multiplayer.ServerSelectionList;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
@@ -301,10 +302,17 @@ final class QualitySmoke {
      */
     void planGuestIsToldWhenTheHostStops(Minecraft client, Supplier<String> invite, java.nio.file.Path directory) {
         CountDownLatch[] held = {null};
-        step.accept("the guest joins again with the same invitation", () -> {
-            McCompat.setScreen(client, new JoinRemoteScreen(new JoinMultiplayerScreen(new TitleScreen())));
-            InviteSmoke.setClipboard(client, invite.get());
-            return InviteSmoke.pasteAndConnect(client, invite.get());
+        step.accept("the guest rejoins from Multiplayer without the clipboard", () -> {
+            InviteSmoke.setClipboard(client, InviteSmoke.NOT_AN_INVITATION);
+            JoinMultiplayerScreen screen = new JoinMultiplayerScreen(new TitleScreen());
+            McCompat.setScreen(client, screen);
+            ServerSelectionList list = SmokeTest.only(screen, ServerSelectionList.class);
+            WorldRow latest = list.children().stream().filter(WorldRow.class::isInstance).map(WorldRow.class::cast)
+                    .filter(row -> !row.header()).findFirst().orElseThrow();
+            list.setSelected(latest);
+            SmokeTest.click(screen, Component.translatable("selectServer.select").getString());
+            check(invite.get().equals(McLinkClient.state().joinedInvite()), "Join Server uses the saved code");
+            return true;
         });
         step.accept("the guest is in the host's world again", () -> {
             check(!(McCompat.currentScreen(client) instanceof DisconnectedScreen), "connection is not refused or dropped");

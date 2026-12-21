@@ -23,7 +23,7 @@ final class PresenceBadge {
         return describe(McLinkClient.presence().state(id));
     }
 
-    private static Component describe(WorldPresence.State state) {
+    static Component describe(WorldPresence.State state) {
         return switch (state.status()) {
             case UNKNOWN -> Component.translatable("mclink.presence.unknown");
             case CHECKING -> Component.translatable("mclink.presence.checking");

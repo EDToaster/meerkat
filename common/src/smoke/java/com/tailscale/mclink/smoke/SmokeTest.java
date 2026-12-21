@@ -10,7 +10,6 @@ import com.tailscale.mclink.mixin.IntegratedServerAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -54,7 +53,7 @@ import java.util.stream.Stream;
  *   <li>{@code host}: share a world, publish the invitation to {@code $MCLINK_SMOKE_DIR/invite.txt},
  *       wait for a second player and then kick them.</li>
  *   <li>{@code join}: read that invitation, put it on the clipboard, join with Paste and Connect
- *       on the Connect with Meerkat screen, and check that the host's kick is shown as Minecraft
+ *       on the Meerkat: Join with Code screen, and check that the host's kick is shown as Minecraft
  *       reports it.</li>
  *   <li>{@code serve}: share a world, publish the invitation the same way and keep the world up
  *       for real clients until {@code $MCLINK_SMOKE_DIR/stop} appears.</li>
@@ -172,6 +171,7 @@ public final class SmokeTest {
                 planJoinFailures(client);
                 permanent.planSavedWorlds();
             }
+            case "uibrowser" -> BrowserSmoke.plan(this, client);
             case "uihost" -> {
                 disableFirstRunHints(client);
                 planShare(client);
@@ -294,6 +294,7 @@ public final class SmokeTest {
                 PreflightSmoke.planGuestWasTold(this, client);
                 voice.planGuestIsTold(client);
                 step("connection is remote and stays up", () -> {
+                    check(McLinkClient.savedWorlds().find(invite).isPresent(), "successful login saved the invitation");
                     check(client.getSingleplayerServer() == null, "no integrated server on the joining client");
                     check(client.level != null && client.player != null, "still in the world");
                     check(client.getCurrentServer() != null && client.getCurrentServer().ip.startsWith("127.0.0.1:"),
@@ -369,8 +370,10 @@ public final class SmokeTest {
             if (shows(screen.status(), "mclink.starting")) return false;
             checkMessage(screen.status(), "mclink.error.invalid_invite",
                     "This invitation is not valid. Ask the host for a new one.");
+            check(McLinkClient.savedWorlds().find(InviteSmoke.REFUSED_BY_HELPER).isEmpty(),
+                    "a rejected code was not bookmarked");
             check(button(screen, "Connect").active && button(screen, "Paste and Connect").active, "Connect can be pressed again");
-            check(only(screen, EditBox.class).getValue().equals(InviteSmoke.REFUSED_BY_HELPER), "the invitation is still in the field");
+            check(InviteSmoke.field(screen).getValue().equals(InviteSmoke.REFUSED_BY_HELPER), "the invitation is still in the field");
             check(screen.feedback().message().getString().isEmpty(), "the line under the field no longer calls the invitation right");
             return true;
         });
@@ -386,7 +389,7 @@ public final class SmokeTest {
         disableFirstRunHints(client);
         step("join screen is prefilled from an invitation on the clipboard", () -> {
             InviteSmoke.setClipboard(client, InviteSmoke.asPastedFromChat(InviteSmoke.SAMPLE));
-            McCompat.pressButton(button(McCompat.currentScreen(client), "Connect with Meerkat"));
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Meerkat: Join with Code"));
             return InviteSmoke.isPrefilledWith(client, InviteSmoke.SAMPLE);
         });
         screenshot(client, "join-prefilled");
@@ -397,6 +400,7 @@ public final class SmokeTest {
         });
         step("an oversized clipboard is refused", () -> InviteSmoke.refusesAnOversizedClipboard(client));
         FieldGuideSmoke.plan(this, client);
+        BrowserSmoke.plan(this, client);
         UpdateCodeSmoke.plan(this, client);
         SnapshotSmoke.plan(this, client);
         PresenceSmoke.plan(this, client);
@@ -525,8 +529,8 @@ public final class SmokeTest {
         step("the invitation of a world that is no longer shared is submitted", () -> {
             McCompat.setScreen(client, new JoinMultiplayerScreen(new TitleScreen()));
             serverList[0] = McCompat.currentScreen(client);
-            McCompat.pressButton(button(McCompat.currentScreen(client), "Connect with Meerkat"));
-            only(McCompat.currentScreen(client), EditBox.class).setValue(invite);
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Meerkat: Join with Code"));
+            InviteSmoke.field(McCompat.currentScreen(client)).setValue(invite);
             McCompat.pressButton(button(McCompat.currentScreen(client), "Connect"));
             return true;
         });
@@ -554,16 +558,16 @@ public final class SmokeTest {
     }
 
     void planMultiplayerButton(Minecraft client) {
-        step("server list shows Connect with Meerkat", () -> {
+        step("server list shows Meerkat: Join with Code", () -> {
             McCompat.setScreen(client, new JoinMultiplayerScreen(new TitleScreen()));
-            button(McCompat.currentScreen(client), "Connect with Meerkat");
+            button(McCompat.currentScreen(client), "Meerkat: Join with Code");
             button(McCompat.currentScreen(client), "Direct Connection");
             checkLayout(McCompat.currentScreen(client));
             return true;
         });
         screenshot(client, "server-list");
-        step("Connect with Meerkat opens the join screen", () -> {
-            McCompat.pressButton(button(McCompat.currentScreen(client), "Connect with Meerkat"));
+        step("Meerkat: Join with Code opens the join screen", () -> {
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Meerkat: Join with Code"));
             check(McCompat.currentScreen(client) instanceof JoinRemoteScreen, "join screen is open");
             return true;
         });
@@ -797,7 +801,7 @@ public final class SmokeTest {
                     + FakeHelpers.untilStopped());
             int skipped = failures.skippedLines();
             InviteSmoke.setClipboard(client, InviteSmoke.asPastedFromChat(InviteSmoke.SAMPLE));
-            McCompat.pressButton(button(McCompat.currentScreen(client), "Connect with Meerkat"));
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Meerkat: Join with Code"));
             InviteSmoke.pasteAndConnect(client, InviteSmoke.SAMPLE);
             checkMessage(((JoinRemoteScreen) McCompat.currentScreen(client)).status(), "mclink.starting", "Starting secure tunnel\u2026");
             check(helperPids().size() == 1, "the helper was started");
@@ -833,7 +837,7 @@ public final class SmokeTest {
         step("an invitation is submitted to a host whose server refuses the login (" + name + ")", () -> {
             refuse.run();
             useFake("refused-" + name, "#!/bin/sh\n" + readyToJoin() + FakeHelpers.waitFor(cue) + ending);
-            McCompat.pressButton(button(McCompat.currentScreen(client), "Connect with Meerkat"));
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Meerkat: Join with Code"));
             InviteSmoke.submit(client, InviteSmoke.SAMPLE);
             return true;
         });

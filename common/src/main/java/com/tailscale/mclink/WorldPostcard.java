@@ -92,7 +92,7 @@ final class WorldPostcard extends McButton {
         options.setTooltip(Tooltip.create(Component.translatable("mclink.saved.options", fullName())));
     }
 
-    private static Component shortDate(Date when) {
+    static Component shortDate(Date when) {
         LocalDate day = when.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
         LocalDate today = LocalDate.now();
         if (day.equals(today)) {

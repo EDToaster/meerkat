@@ -5,6 +5,7 @@ import com.tailscale.mclink.compat.McCompat;
 import com.tailscale.mclink.compat.McTextureId;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -53,6 +54,19 @@ import java.util.Map;
  */
 final class SmokeCompat {
     private SmokeCompat() {}
+
+    static ServerData localServer() {
+        ServerData server = new ServerData("Survival SMP", "127.0.0.1", ServerData.Type.OTHER);
+        server.setState(ServerData.State.SUCCESSFUL);
+        server.motd = Component.literal("Welcome back!");
+        server.status = Component.literal("3/20");
+        server.ping = 32;
+        return server;
+    }
+
+    static void secondClick(Screen screen, int x, int y) {
+        screen.mouseClicked(new MouseButtonEvent(x, y, new MouseButtonInfo(0, 0)), true);
+    }
 
     // ---- Toasts --------------------------------------------------------------------------
 

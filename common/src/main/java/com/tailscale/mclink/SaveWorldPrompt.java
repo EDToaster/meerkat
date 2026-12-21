@@ -13,11 +13,10 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
- * Offers a guest the chance to keep the world they joined: a button in the pause menu, and
- * one reminder that the button exists when they enter a world they have not saved.
+ * Records successful visits and lets a guest save or rename a world from the pause menu.
  */
 final class SaveWorldPrompt {
-    private static String remindedInvite;
+    private static String recordedInvite;
 
     private SaveWorldPrompt() {}
 
@@ -50,28 +49,20 @@ final class SaveWorldPrompt {
         addButton.accept(button.bounds(disconnect.getX(), y, disconnect.getWidth(), disconnect.getHeight()).build());
     }
 
-    /**
-     * Call every client tick. Once per joined world, when the player is in it: records the
-     * visit if the world is saved, and shows the reminder if it is not.
-     */
+    /** The helper reaching the host is not a login. Wait until Minecraft has a player. */
     static void tick(Minecraft client) {
         String invite = McLinkClient.state().joinedInvite();
         if (invite == null) {
-            remindedInvite = null;
-        } else if (!invite.equals(remindedInvite) && client.level != null && client.player != null) {
-            remindedInvite = invite;
-            Optional<SavedWorlds.Entry> saved = McLinkClient.savedWorlds().find(invite);
-            if (saved.isEmpty()) {
-                McCompat.showPeriodicToast(client, Component.translatable("mclink.saved.reminder.title"),
-                        Component.translatable("mclink.saved.reminder.message"));
-            } else {
-                SnapshotCapture.schedule(saved.get());
-                // Only now has the player joined: the helper reaching the host is not yet that.
-                try {
-                    McLinkClient.savedWorlds().markJoined(invite, McCompat.epochMillis());
-                } catch (IOException e) {
-                    // The order of the list is a convenience; playing goes ahead without it.
-                }
+            recordedInvite = null;
+        } else if (!invite.equals(recordedInvite) && isGuest(client) && client.player != null) {
+            recordedInvite = invite;
+            String name = McLinkClient.state().saveOnJoin();
+            if (name != null && !SavedWorlds.isUsableName(name)) name = suggestedName(client);
+            try {
+                McLinkClient.savedWorlds().recordVisit(invite, McCompat.epochMillis(), name)
+                        .ifPresent(SnapshotCapture::schedule);
+            } catch (IOException e) {
+                if (name != null) Notices.toast(client, SavedWorldsScreen.describe(e));
             }
         }
     }
