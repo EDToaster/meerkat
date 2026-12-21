@@ -4,6 +4,6 @@
   "package": "com.tailscale.mclink.mixin",
   "compatibilityLevel": "${mixin_compat_level}",
   "refmap": "mclink.refmap.json",
-  "client": ["IntegratedServerAccessor", "JoinMultiplayerScreenMixin", "PlayerListMixin"],
+  "client": ["IntegratedServerAccessor", "JoinMultiplayerScreenMixin", "ServerSelectionListMixin", "PlayerListMixin"],
   "injectors": { "defaultRequire": 1 }
 }

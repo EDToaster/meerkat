@@ -10,6 +10,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
@@ -21,7 +22,6 @@ import java.util.List;
 import static com.tailscale.mclink.smoke.SmokeTest.button;
 import static com.tailscale.mclink.smoke.SmokeTest.check;
 import static com.tailscale.mclink.smoke.SmokeTest.click;
-import static com.tailscale.mclink.smoke.SmokeTest.only;
 
 /**
  * The smoke test's checks of invitation codes: what the join screen says about the text in
@@ -333,8 +333,10 @@ final class InviteSmoke {
         return (JoinRemoteScreen) McCompat.currentScreen(client);
     }
 
-    private static EditBox field(JoinRemoteScreen screen) {
-        return only(screen, EditBox.class);
+    static EditBox field(Screen screen) {
+        return screen.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast)
+                .filter(box -> box.getMessage().getString().equals(I18n.get("mclink.invite")))
+                .findFirst().orElseThrow();
     }
 
     /** Types text into the field and checks the feedback and the Connect button; problem is null for a usable code. */

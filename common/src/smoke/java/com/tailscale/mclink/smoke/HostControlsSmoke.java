@@ -1069,7 +1069,7 @@ final class HostControlsSmoke {
         test.step("the host lists the visitor", SmokeTest.PEER_TIMEOUT, () -> holdsInvite(ALLOWED));
         test.step("the same invitation is submitted again", () -> {
             McCompat.setScreen(client, new JoinMultiplayerScreen(new TitleScreen()));
-            McCompat.pressButton(button(McCompat.currentScreen(client), "Connect with Meerkat"));
+            McCompat.pressButton(button(McCompat.currentScreen(client), "Meerkat: Join with Code"));
             InviteSmoke.submit(client, test.invite);
             return true;
         });

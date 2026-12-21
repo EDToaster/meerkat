@@ -14,24 +14,24 @@ import java.util.List;
 
 /** The two columns inside the page. Only names, never saved invitations, reach the renderer. */
 record JoinPage(int x, int y, int width, int height) {
-    private static final int PAD = 12;
+    private static final int PAD = 10;
     private static final int CHECK_SPACE = 12;
 
     static JoinPage centered(int screenWidth, int screenHeight) {
         int w = Math.min(392, screenWidth - 12);
-        // Narrow screens need one more line for connection failures.
-        int h = w < 356 ? 220 : 210;
+        int h = Math.min(250, screenHeight - 10);
         return new JoinPage((screenWidth - w) / 2 + PAD, (screenHeight - h) / 2 + PAD,
                 w - 2 * PAD, h - 2 * PAD);
     }
 
     int right() { return x + width; }
-    int top() { return y + 43; }
+    int top() { return y + 39; }
     int railWidth() { return Math.max(120, width * 3 / 8); }
     int formX() { return x + railWidth() + (width < 332 ? 16 : 22); }
     int formWidth() { return right() - formX(); }
     int fieldY() { return top() + 16; }
-    int connectY() { return footerY() - 34; }
+    int connectY() { return saveY() - 27; }
+    int saveY() { return footerY() - 32; }
     int footerY() { return y + height - 21; }
 
     int feedbackWidth(InviteFeedback feedback) {
@@ -60,6 +60,7 @@ record JoinPage(int x, int y, int width, int height) {
         FieldGuide.text(g, font, Component.translatable("mclink.join.code"),
                 formX() + 13, top() + 1, formWidth() - 13, FieldGuide.INK);
         g.outline(formX(), fieldY() - 1, formWidth(), 24, FieldGuide.LINE);
+        g.outline(formX(), saveY() - 1, formWidth(), 22, FieldGuide.LINE);
     }
 
     /** Returns true when a long name or translation needs a tooltip for the rest of the message. */

@@ -33,6 +33,7 @@ public final class ScreenState implements AutoCloseable {
     private Hosting hosting;
     private JoinWatch joining;
     private String joinInvite;
+    private String saveOnJoin;
 
     public ScreenState(LoaderPlatform platform) {
         this.platform = platform;
@@ -142,6 +143,11 @@ public final class ScreenState implements AutoCloseable {
      * does not get that far, and is cancelled when the attempt is stopped first.
      */
     public CompletableFuture<Void> join(Minecraft client, Screen parent, String invitation) {
+        return join(client, parent, invitation, null);
+    }
+
+    /** Null means join only, a blank name asks for the host-based default after login. */
+    CompletableFuture<Void> join(Minecraft client, Screen parent, String invitation, String requestedName) {
         endJoin(client);
         HelperSessions.Attempt attempt;
         try {
@@ -151,6 +157,7 @@ public final class ScreenState implements AutoCloseable {
             return CompletableFuture.failedFuture(e);
         }
         joinInvite = invitation.trim();
+        saveOnJoin = requestedName;
         CompletableFuture<Void> connecting = new CompletableFuture<>();
         JoinWatch watch = new JoinWatch(attempt, parent, connecting);
         joining = watch;
@@ -212,6 +219,8 @@ public final class ScreenState implements AutoCloseable {
         return joinInvite;
     }
 
+    String saveOnJoin() { return saveOnJoin; }
+
     /**
      * What the host of this client's join said its game runs, or null when the host has not
      * said or there is no such join.
@@ -248,6 +257,7 @@ public final class ScreenState implements AutoCloseable {
         deliverFailures(client);
         joining = null;
         joinInvite = null;
+        saveOnJoin = null;
         ended.settle(client);
     }
 

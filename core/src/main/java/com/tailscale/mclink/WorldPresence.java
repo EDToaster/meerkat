@@ -25,7 +25,7 @@ import java.util.function.LongSupplier;
 
 /** The visible page owns one batch, independent of the game session. Only ids survive a batch. */
 public final class WorldPresence implements AutoCloseable {
-    private static final int LIMIT = 6;
+    static final int LIMIT = 6;
     private static final long TTL = Duration.ofSeconds(60).toNanos();
     /** How long a join's helper waits for a check that was just stopped. A stalled child is killed well within it. */
     static final Duration HANDOFF = Duration.ofMillis(1500);
@@ -101,6 +101,13 @@ public final class WorldPresence implements AutoCloseable {
         Cached result = cache.get(id);
         if (result != null) return result.state;
         return current != null && visible.containsKey(id) ? State.CHECKING : State.UNKNOWN;
+    }
+
+    synchronized boolean busy() { return current != null; }
+
+    public synchronized void invalidate() {
+        cancel();
+        cache.clear();
     }
 
     public synchronized void refresh(List<SavedWorlds.Entry> entries) {

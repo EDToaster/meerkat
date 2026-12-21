@@ -13,7 +13,7 @@ Meerkat is a client mod for Fabric, NeoForge, and Forge that lets you open a sin
 
 ## How it works
 
-Pause your single-player world, open "Share with Meerkat", and copy the invitation code. Your friend opens Multiplayer, clicks "Connect with Meerkat", and pastes the code to join. Both sides need Meerkat installed (and [Fabric API](https://modrinth.com/mod/fabric-api) on Fabric).
+Pause your single-player world, open "Share with Meerkat", and copy the invitation code. Your friend opens Multiplayer, clicks "Meerkat: Join with Code", and pastes the code to join. Both sides need Meerkat installed (and [Fabric API](https://modrinth.com/mod/fabric-api) on Fabric).
 
 Connections start over a public [Tailcat DERP relay](https://tailcat.dev/derpmap.json) and switch to direct UDP when both networks allow it. WireGuard encrypts the traffic either way. The invitation code contains the host's public key and a session secret. Both sides use that secret to derive the WireGuard pre-shared key.
 
@@ -22,7 +22,7 @@ Connections start over a public [Tailcat DERP relay](https://tailcat.dev/derpmap
 Meerkat supports Fabric on all the versions below, Forge on 1.20.1, and NeoForge on 1.21.1, 1.21.11, 26.4, and 26.4.1. Friends on different loaders can play together. The new Field Guide screens for sharing and joining hide the full invitation code so it stays out of screenshots and streams.
 
 - Each world keeps the same invitation code across restarts. Reset Code disconnects everyone and invalidates the old code.
-- Guests can bookmark worlds in Saved Worlds, check whether a host is online, and replace a code without losing the saved entry. Before joining, they can review mismatched mods.
+- After a successful join, guests can double-click the world in Multiplayer to rejoin. Turn "Save to list" off for a one-time visit. Guests can update a code without losing the bookmark and review mismatched mods before connecting.
 - Hosts can set the game mode and player limit, enable commands and auto-share, keep an allowlist, and kick individual players.
 - If the host runs [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat), Meerkat forwards its UDP voice port through the tunnel automatically. Extra UDP ports for other voice mods can be listed in `config/meerkat-voice.properties`.
 
@@ -43,6 +43,6 @@ Each JAR includes the networking libraries for 64-bit Windows 10 or 11, macOS 13
 
 Meerkat keeps world keys and saved invitation codes outside the `saves/<world>` folder in your game directory. You can give someone a world backup without handing over its code.
 
-Meerkat fetches the list of relays from [tailcat.dev](https://tailcat.dev/derpmap.json) and uses a built-in copy if the download fails. Opening the join or Saved Worlds screen checks online status through the relays.
+Meerkat fetches the list of relays from [tailcat.dev](https://tailcat.dev/derpmap.json) and uses a built-in copy if the download fails. Multiplayer checks visible saved worlds through the relays. Collapse Meerkat Worlds to stop those checks. The code and Saved Worlds screens also check their visible worlds.
 
 Source code, full documentation, and the issue tracker are on [GitHub](https://github.com/EDToaster/meerkat) under the [BSD-3-Clause license](https://github.com/EDToaster/meerkat/blob/main/LICENSE).

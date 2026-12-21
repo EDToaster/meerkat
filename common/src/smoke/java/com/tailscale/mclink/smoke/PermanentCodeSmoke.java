@@ -722,6 +722,11 @@ final class PermanentCodeSmoke {
             return true;
         });
         test.planMultiplayerButton(client);
+        test.step("the guest chooses a one-off join", () -> {
+            click(McCompat.currentScreen(client), text("mclink.join.save_on"));
+            button(McCompat.currentScreen(client), text("mclink.join.save_off"));
+            return true;
+        });
         planSubmitCode(() -> firstCode);
         planEnterRemoteWorld("the guest joins with the code");
         test.step("the pause menu offers to save the world", () -> {
@@ -870,7 +875,7 @@ final class PermanentCodeSmoke {
 
     private void planSubmitCode(java.util.function.Supplier<String> code) {
         test.step("the code is submitted", () -> {
-            only(McCompat.currentScreen(client), EditBox.class).setValue(code.get());
+            InviteSmoke.field(McCompat.currentScreen(client)).setValue(code.get());
             Button connect = button(McCompat.currentScreen(client), text("mclink.connect"));
             check(connect.active, "Connect is enabled for the host's code");
             String savedWorlds = Component.translatable("mclink.saved.open", McLinkClient.savedWorlds().list().size()).getString();

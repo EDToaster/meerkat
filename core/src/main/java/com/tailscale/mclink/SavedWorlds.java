@@ -150,8 +150,8 @@ public final class SavedWorlds {
     }
 
     public synchronized Optional<Entry> find(String invite) {
-        String key = key(invite);
-        return current().stream().filter(entry -> entry.invite().equals(key)).findFirst();
+        String wanted = canonical(invite);
+        return current().stream().filter(entry -> canonical(entry.invite()).equals(wanted)).findFirst();
     }
 
     /** The saved world with this ID, whatever its name and invitation are by now. */
@@ -312,13 +312,32 @@ public final class SavedWorlds {
 
     /** Records that a saved world was joined at {@code now}, which moves it to the top of the list. */
     public synchronized void markJoined(String invite, long now) throws IOException {
-        String key = key(invite);
-        update(worlds -> {
-            Entry previous = remove(worlds, key);
-            if (previous != null) {
-                worlds.add(new Entry(previous.id(), previous.name(), previous.invite(), now));
+        recordVisit(invite, now, null);
+    }
+
+    /**
+     * Record a successful login. A null name only updates an existing bookmark. Check for
+     * an existing code under the same lock as insertion: pasting a saved code, even from
+     * another game, must never rename the bookmark or replace its snapshot.
+     */
+    public synchronized Optional<Entry> recordVisit(String invite, long now, String newName) throws IOException {
+        String code = canonical(invite);
+        if (code.isEmpty()) throw new IllegalArgumentException("an invitation is required");
+        return update(worlds -> {
+            for (int i = 0; i < worlds.size(); i++) {
+                Entry previous = worlds.get(i);
+                if (canonical(previous.invite()).equals(code)) {
+                    Entry visited = new Entry(previous.id(), previous.name(), previous.invite(), now);
+                    worlds.set(i, visited);
+                    return Optional.of(visited);
+                }
             }
-            return null;
+            if (newName == null) return Optional.empty();
+            if (code.length() > MAX_INVITE_LENGTH) throw new RefusedException(Refusal.INVITE_TOO_LONG);
+            if (worlds.size() >= MAX_WORLDS) throw new RefusedException(Refusal.LIST_FULL);
+            Entry added = new Entry(newId(), new Names(worlds).distinct(cleanName(newName)), code, now);
+            worlds.add(added);
+            return Optional.of(added);
         });
     }
 

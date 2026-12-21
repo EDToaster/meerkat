@@ -465,6 +465,7 @@ final class UpdateCodeSmoke {
     }
 
     private static EditBox field(Screen screen) {
+        if (screen instanceof JoinRemoteScreen) return InviteSmoke.field(screen);
         return only(screen, EditBox.class);
     }
 

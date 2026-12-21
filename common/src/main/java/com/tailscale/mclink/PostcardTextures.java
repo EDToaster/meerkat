@@ -49,6 +49,10 @@ final class PostcardTextures implements AutoCloseable {
         }
     }
 
+    void release(McTextureId texture) {
+        if (texture != null && loaded.remove(texture)) McCompat.releaseTexture(manager, texture);
+    }
+
     @Override
     public void close() {
         loaded.forEach(texture -> McCompat.releaseTexture(manager, texture));

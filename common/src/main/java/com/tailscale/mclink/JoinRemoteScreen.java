@@ -30,6 +30,9 @@ public final class JoinRemoteScreen extends McScreen {
     private final List<Button> recent = new ArrayList<>();
     private JoinPage page;
     private GuideEditBox invite;
+    private GuideEditBox worldName;
+    private Button save;
+    private boolean remember = true;
     private Button connect;
     private Button update;
     private Button paste;
@@ -68,6 +71,19 @@ public final class JoinRemoteScreen extends McScreen {
         invite.setTextFormatter(MASK);
         invite.setResponder(this::entered);
         addRenderableWidget(invite);
+        String draft = worldName == null ? "" : worldName.getValue();
+        Component nameLabel = Component.translatable("mclink.join.name");
+        worldName = addRenderableWidget(new GuideEditBox(font, page.formX() + 1, page.saveY(),
+                page.formWidth() - 2, 20, nameLabel));
+        worldName.setMaxLength(SavedWorlds.MAX_NAME_LENGTH);
+        worldName.setHint(nameLabel);
+        worldName.setValue(draft);
+        save = addRenderableWidget(button(saveLabel(), b -> {
+            remember = !remember;
+            b.setMessage(saveLabel());
+            worldName.setEditable(remember);
+        }, page.x(), page.saveY(), page.railWidth(), 20, Tone.SECONDARY));
+        save.setTooltip(Tooltip.create(Component.translatable("mclink.join.save_hint")));
         update = addRenderableWidget(button(Component.translatable("mclink.update_code"), b -> updateFailed(),
                 page.formX(), page.connectY(), 72, 20, Tone.PRIMARY));
         connect = addRenderableWidget(button(Component.translatable("mclink.connect"), b -> begin(),
@@ -204,12 +220,18 @@ public final class JoinRemoteScreen extends McScreen {
     private void setConnecting(boolean value) {
         connecting = value;
         invite.setEditable(!value);
+        worldName.setEditable(remember && !value);
+        save.active = !value;
         paste.active = !value;
         saved.active = !value;
         for (Button row : recent) row.active = !value;
         back.setMessage(value ? CommonComponents.GUI_CANCEL : Component.translatable("mclink.join.back"));
         connect.active = checked.valid() && !value;
         offerUpdate();
+    }
+
+    private Component saveLabel() {
+        return Component.translatable(remember ? "mclink.join.save_on" : "mclink.join.save_off");
     }
 
     private void begin() {
@@ -225,7 +247,8 @@ public final class JoinRemoteScreen extends McScreen {
         feedback = InviteFeedback.none();
         status = world == null ? Component.translatable("mclink.starting")
                 : Component.translatable("mclink.saved.joining", world.name());
-        McLinkClient.state().join(minecraft, parent, invitation).whenComplete((ignored, error) -> {
+        String requestedName = world == null && remember ? worldName.getValue() : null;
+        McLinkClient.state().join(minecraft, parent, invitation, requestedName).whenComplete((ignored, error) -> {
             if (error != null) {
                 minecraft.execute(() -> {
                     status = world == null ? Notices.failure(error).orElse(Component.empty())
