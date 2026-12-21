@@ -29,6 +29,7 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.level.ServerPlayer;
@@ -158,8 +159,17 @@ final class HostControlsSmoke {
             Drawn kick = one(drawn, "Kick");
             Drawn name = drawn.stream().filter(text -> text.y() == quality.y() && text.x() < quality.x()).findFirst()
                     .orElseThrow(() -> new AssertionError("the guest's name is drawn on the line of its connection"));
-            check(name.text().startsWith("Notch_The"), "the name is drawn, shortened if it must be: " + name.text());
-            check(name.right() <= quality.x(), "the name ends before the connection text");
+            // Measure the actual columns: the postcard leaves less room for a long guest name.
+            int gap = 8;
+            int room = quality.x() - gap - name.x();
+            check(room >= 44, "the guest name keeps at least 44 pixels");
+            String expected = contents.rows().get(0).name();
+            if (client.font.width(expected) > room) {
+                String dots = CommonComponents.ELLIPSIS.getString();
+                expected = client.font.plainSubstrByWidth(expected, room - client.font.width(dots)) + dots;
+            }
+            check(name.text().equals(expected), "expected " + expected + " in " + room + " pixels, got " + name.text());
+            check(name.right() + gap <= quality.x(), "the name ends before the connection text");
             check(quality.right() + 4 <= area.x(), "the connection text ends before Kick (" + quality.right() + " and " + area.x() + ")");
             check(kick.x() >= area.x() && kick.right() <= area.x() + area.width() && kick.y() >= area.y()
                     && kick.y() + client.font.lineHeight <= area.y() + area.height() + 1, "the Kick label is inside its action");
