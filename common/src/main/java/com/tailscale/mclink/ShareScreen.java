@@ -49,27 +49,20 @@ public final class ShareScreen extends McScreen {
         return title.copy().append(" ").append(status);
     }
 
-    /**
-     * What the screen draws of the invitation: only its start, which says nothing about the
-     * session secret. The whole code leaves this screen through the clipboard alone.
-     */
-    public String preview() { return invite == null ? "" : InviteCode.preview(invite); }
-
-    /** The line about voice and UDP follows the invitation and precedes the guest list. */
+    /** Voice and UDP status appears above the guest list, beside the postcard. */
     public int udpLineY() { return page.udpLineY(); }
 
     @Override
     protected void init() {
         page = SharePage.centered(width, height);
         if (postcard == null) postcard = new AirmailPreview(minecraft);
-        int actionX = page.right() - page.actionWidth() - 6;
         copyPostcard = addRenderableWidget(FieldGuide.button(postcard.label(), b -> {
             copied.clear();
             postcard.copy(invite);
             copy.active = false;
             b.active = false;
         },
-                actionX, page.cardY() + 5, page.actionWidth(), 20, FieldGuide.Tone.PRIMARY));
+                page.left(), page.actionY(), page.postcardWidth(), 20, FieldGuide.Tone.PRIMARY));
         copyPostcard.setTooltip(Tooltip.create(Component.translatable("mclink.airmail.hint")));
         copyPostcard.active = invite != null && postcard.ready();
         Component copyLabel = invite == null ? Component.translatable("mclink.copy") : copied.buttonLabel();
@@ -80,7 +73,7 @@ public final class ShareScreen extends McScreen {
                 copied.copied();
                 b.setMessage(copied.buttonLabel());
             }
-        }, actionX, page.cardY() + 29, page.actionWidth(), 20, FieldGuide.Tone.SECONDARY));
+        }, page.codeX(), page.codeY(), page.codeWidth(), 20, FieldGuide.Tone.SECONDARY));
         copy.active = invite != null && !postcard.copying();
         guests = addRenderableWidget(new GuestListWidget(font, McLinkClient.state().connections()::view,
                 page.x(), page.guestY(), page.width(), page.guestHeight()));
@@ -211,6 +204,6 @@ public final class ShareScreen extends McScreen {
 
     @Override
     protected void drawBackground(McCanvas graphics, int mouseX, int mouseY, float delta) {
-        page.draw(graphics, font, title, SharePage.worldName(minecraft), status, preview(), copied, guests, postcard);
+        page.draw(graphics, font, title, SharePage.worldName(minecraft), status, invite != null, copied, guests, postcard);
     }
 }

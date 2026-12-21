@@ -84,10 +84,10 @@ final class VoiceSmoke {
 
     /**
      * With the share screen open on the session that {@link #planExtraPorts} prepared: the line
-     * about the ports, with the copy confirmation above it and the guest list below.
+     * about the ports, beside the postcard and above the guest list.
      */
     void planLineAboveTheGuests(Minecraft client, Supplier<String> invite) {
-        step.accept("share screen lists the extra UDP ports between the copy buttons and the guests", () -> {
+        step.accept("share screen lists the extra UDP ports above the guests, clear of the copy buttons", () -> {
             if (!shareScreenIsSettled(client, uiExtraPorts())) return false;
             ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             int top = screen.udpLineY();
@@ -97,14 +97,11 @@ final class VoiceSmoke {
             // The guest list moves when drawing a frame with a new or wrapped voice line.
             check(InviteSmoke.containsWrapped(InviteSmoke.drawnText(client, top, bottom), line.getString()),
                     "the whole UDP line is drawn");
-            Button postcard = SmokeTest.button(screen, Component.translatable("mclink.airmail.copy").getString());
-            Button code = SmokeTest.button(screen, Component.translatable("mclink.copy").getString());
-            check(McCompat.bottom(postcard) <= top, "the line starts below Copy Postcard");
-            check(McCompat.bottom(code) <= top, "the line starts below Copy Code");
             check(bottom <= guests.getY(), "the line ends above the guest list");
             for (var child : screen.children()) {
-                if (child instanceof Button button && McCompat.isVisible(button) && button != postcard && button != code) {
-                    check(bottom <= button.getY(), "the line ends above \"" + button.getMessage().getString() + "\"");
+                if (child instanceof Button button && McCompat.isVisible(button)) {
+                    check(McCompat.right(button) <= guests.getX() || bottom <= button.getY(),
+                            "the UDP line clears \"" + button.getMessage().getString() + "\"");
                 }
             }
             return true;

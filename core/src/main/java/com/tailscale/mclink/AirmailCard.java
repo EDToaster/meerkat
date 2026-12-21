@@ -10,7 +10,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
-import java.util.Random;
+import java.util.Arrays;
 
 import static com.tailscale.mclink.AirmailBorder.HEIGHT;
 import static com.tailscale.mclink.AirmailBorder.WIDTH;
@@ -87,8 +87,9 @@ final class AirmailCard {
         } finally {
             g.dispose();
         }
+        // Every preview uses the same two-tone chevron. Only addressed() encodes a message.
         byte[] ornaments = new byte[AirmailParity.SIZE];
-        new Random(42).nextBytes(ornaments);
+        Arrays.fill(ornaments, (byte) 0b01_11_01_11);
         AirmailBorder.draw(preview, theme.palette, ornaments);
     }
 

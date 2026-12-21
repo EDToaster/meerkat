@@ -7,17 +7,23 @@ import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
-/** The area inside the host's page. Only the safe preview reaches the drawing code. */
-record SharePage(int x, int y, int width, int height, int rail) {
+/** The guest column and the postcard to its left. No invitation text reaches the renderer. */
+record SharePage(int x, int y, int width, int height, int photoWidth) {
     private static final int PAD = 14;
+    private static final int GAP = 10;
+    private static final int ROW_MIN = 196;
 
     static SharePage centered(int screenWidth, int screenHeight) {
-        int h = Math.min(312, screenHeight - 12);
-        int rail = Math.min(Math.min(282, screenWidth - 342), (h - 119) * 45 / 29 + 14);
-        if (rail < 154) rail = 0;
-        int w = Math.min(348 + rail, screenWidth - 16);
-        return new SharePage((screenWidth - w) / 2 + PAD + rail, (screenHeight - h) / 2 + PAD,
-                w - 2 * PAD - rail, h - 2 * PAD, rail);
+        int available = screenWidth - 28;
+        int body = screenHeight - 12 - 2 * PAD - 37 - 30;
+        // Leave the guest list wide enough for names, connection quality and Kick.
+        int limit = Math.min(278, Math.max(116, available - GAP - 276));
+        int photo = Math.min(limit, (body - 15 - 27) * 45 / 29);
+        // Stack the actions on small screens and move the caption into the header.
+        if (photo < ROW_MIN) photo = Math.min(limit, (body - 51) * 45 / 29);
+        int w = Math.min(276, available - GAP - photo);
+        int h = 37 + photo * 29 / 45 + (photo < ROW_MIN ? 51 : 42) + 30;
+        return new SharePage((screenWidth - w + photo + GAP) / 2, (screenHeight - h) / 2, w, h, photo);
     }
 
     static Component worldName(Minecraft client) {
@@ -27,40 +33,33 @@ record SharePage(int x, int y, int width, int height, int rail) {
     }
 
     int right() { return x + width; }
-    int left() { return x - rail; }
-    int photoWidth() { return rail == 0 ? 62 : rail - 14; }
-    int actionWidth() { return rail == 0 ? 94 : 108; }
-    int cardY() { return y + 37; }
-    int udpLineY() { return cardY() + 60; }
+    int left() { return x - GAP - photoWidth; }
+    boolean stacked() { return photoWidth < ROW_MIN; }
+    int cardY() { return y + 37 + (stacked() ? 0 : 15); }
+    int actionY() { return cardY() + photoWidth * 29 / 45 + 7; }
+    int codeWidth() { return stacked() ? photoWidth : photoWidth / 3; }
+    int postcardWidth() { return stacked() ? photoWidth : photoWidth - codeWidth() - 6; }
+    int codeX() { return left() + photoWidth - codeWidth(); }
+    int codeY() { return actionY() + (stacked() ? 24 : 0); }
+    int udpLineY() { return y + 37; }
     int guestY() { return udpLineY() + 3; }
     int guestHeight() { return footerY() - 10 - guestY(); }
     int footerY() { return y + height - 20; }
 
     void draw(McCanvas graphics, Font font, Component title, Component world, Component status,
-              String preview, CopyFeedback copied, GuestListWidget guests, AirmailPreview postcard) {
-        FieldGuide.panel(graphics, left() - PAD, y - PAD, width + rail + 2 * PAD, height + 2 * PAD);
-        FieldGuide.heading(graphics, font, rail == 0 ? postcard.hint() : title, world, left(), y,
-                width + rail - (preview.isEmpty() ? 0 : 77));
-        FieldGuide.rule(graphics, left(), y + 30, width + rail);
-        FieldGuide.rule(graphics, left(), footerY() - 7, width + rail);
-        int top = cardY();
-        graphics.fill(x, top, right(), top + 54, FieldGuide.INSET);
-        graphics.outline(x, top, width, 54, FieldGuide.LINE);
-        int details = rail > 0 ? x + 9 : x + 73;
-        int room = right() - actionWidth() - 12 - details;
-        FieldGuide.lock(graphics, details, top + 7, FieldGuide.MUTED);
-        FieldGuide.text(graphics, font, Component.translatable("mclink.share.private"),
-                details + 12, top + 7, room - 12, FieldGuide.INK);
-        if (rail > 0) {
-            int photoHeight = photoWidth() * 29 / 45;
-            postcard.draw(graphics, left(), top, photoWidth());
-            FieldGuide.text(graphics, font, postcard.hint(), left(), top + photoHeight + 8,
-                    photoWidth(), FieldGuide.MUTED);
-        } else {
-            postcard.draw(graphics, x + 5, top + 6, photoWidth());
+              boolean sharing, CopyFeedback copied, GuestListWidget guests, AirmailPreview postcard) {
+        int span = right() - left();
+        int inset = stacked() ? 10 : PAD;
+        FieldGuide.panel(graphics, left() - inset, y - PAD, span + 2 * inset, height + 2 * PAD);
+        Component hint = copied.showing() ? copied.hint() : postcard.hint();
+        FieldGuide.heading(graphics, font, stacked() ? hint : title, world, left(), y, span - (sharing ? 77 : 0));
+        FieldGuide.rule(graphics, left(), y + 30, span);
+        FieldGuide.rule(graphics, left(), footerY() - 7, span);
+        if (!stacked()) {
+            FieldGuide.text(graphics, font, hint, left(), y + 39, photoWidth, FieldGuide.MUTED);
         }
-        if (preview.isEmpty()) {
-            // The full page below the disabled Copy button is available for a wrapped error.
+        postcard.draw(graphics, left(), cardY(), photoWidth);
+        if (!sharing) {
             drawLines(graphics, font, status, udpLineY(), FieldGuide.INK);
             return;
         }
@@ -69,10 +68,6 @@ record SharePage(int x, int y, int width, int height, int rail) {
         graphics.fill(right() - 57, y + 12, right() - 53, y + 16, FieldGuide.GREEN);
         FieldGuide.text(graphics, font, Component.translatable("mclink.share.active"),
                 right() - 48, y + 11, 45, FieldGuide.GREEN);
-        FieldGuide.text(graphics, font, Component.literal(preview), details, top + 22, room, FieldGuide.INK);
-        boolean confirmed = copied.showing();
-        FieldGuide.text(graphics, font, confirmed ? copied.hint() : Component.translatable("mclink.permanent_code"),
-                details, top + 38, room, confirmed ? FieldGuide.GREEN : FieldGuide.MUTED);
 
         // Voice can come online after sharing starts. Give unused lines back to the guest list.
         UdpForwarding udp = McLinkClient.state().udp();

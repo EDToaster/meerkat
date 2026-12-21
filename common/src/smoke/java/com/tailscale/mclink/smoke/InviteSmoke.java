@@ -59,10 +59,11 @@ final class InviteSmoke {
             McCompat.pressButton(copy);
             return true;
         });
-        smoke.step("Copy Postcard confirms the image, not the code", () -> {
+        smoke.step("Copy Postcard Invite confirms the image without showing any code", () -> {
             if (host[0].children().stream().noneMatch(child -> child instanceof Button b
                     && b.getMessage().getString().equals(I18n.get("mclink.copied")))) return false;
-            check(!showsHiddenPart(drawnText(client), host[0].invite()), "the copied border is never drawn");
+            check(!holdsPartOf(drawnText(client), host[0].invite()) && !holdsPartOf(narration(client), host[0].invite()),
+                    "copying the postcard does not reveal any part of the invitation");
             McCompat.setScreen(client, new JoinRemoteScreen(host[0]));
             click(joinScreen(client), I18n.get("mclink.airmail.paste"));
             return true;
@@ -256,23 +257,14 @@ final class InviteSmoke {
         return true;
     }
 
-    /**
-     * The share screen draws the start of the code and nothing of its end, where the session
-     * secret is: a screenshot or a stream of this screen must not be enough to join.
-     */
-    static boolean sharesOnlyThePreview(Minecraft client, String invite) {
+    /** Neither the world view nor the copy actions need a text preview of the invitation. */
+    static boolean shareHidesCode(Minecraft client, String invite) {
         check(McCompat.currentScreen(client) instanceof ShareScreen, "the share screen is open");
-        String preview = ((ShareScreen) McCompat.currentScreen(client)).preview();
-        // A failure here must not put the code into the log, so the messages give lengths only.
-        check(preview.equals(InviteCode.preview(invite)) && preview.length() < 16,
-                "the screen shows a short preview, not " + preview.length() + " characters");
         String drawn = drawnText(client);
-        check(drawn.contains(preview) && drawn.contains(I18n.get("mclink.copy")),
-                "the recorded frame of " + drawn.length() + " characters holds the preview and the button labels");
-        for (String key : List.of("mclink.share.private", "mclink.share.active", "mclink.permanent_code")) {
+        for (String key : List.of("mclink.airmail.copy", "mclink.copy", "mclink.share.active")) {
             check(drawn.contains(I18n.get(key)), "the host sees " + key);
         }
-        check(!showsHiddenPart(drawn, invite), "nothing drawn on the share screen comes from the end of the invitation");
+        check(!holdsPartOf(drawn, invite), "the share screen hides even the start of the invitation");
         check(!holdsPartOf(narration(client), invite), "nothing narrated on the share screen comes from the invitation");
         return true;
     }
@@ -348,7 +340,7 @@ final class InviteSmoke {
                 "the confirmation has its own text");
         String drawn = drawnText(client);
         check(drawn.contains(I18n.get("mclink.copied")), "the screen shows the copy confirmation");
-        check(!showsHiddenPart(drawn, invite) && !holdsPartOf(narration(client), invite),
+        check(!holdsPartOf(drawn, invite) && !holdsPartOf(narration(client), invite),
                 "copying does not expose the invitation on screen or to the narrator");
         return true;
     }

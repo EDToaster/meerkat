@@ -625,7 +625,7 @@ public final class SmokeTest {
         });
         voice.planShareScreen(client);
         screenshot(client, "share-screen");
-        step("share screen shows only the start of the invitation", () -> InviteSmoke.sharesOnlyThePreview(client, invite));
+        step("share screen never shows the invitation code", () -> InviteSmoke.shareHidesCode(client, invite));
         step("Copy Code fills the clipboard and says so", () -> InviteSmoke.copyIsConfirmed(client, invite));
         screenshot(client, "share-copied");
         step("copy confirmation goes away", () -> InviteSmoke.copyConfirmationEnds(client));

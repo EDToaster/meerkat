@@ -52,8 +52,12 @@ class AirmailTest {
     @EnumSource(AirmailCard.Theme.class)
     void scaledJpegIsAnInvitationButNeitherPreviewNorIllustrationIs(AirmailCard.Theme theme) throws Exception {
         AirmailCard card = new AirmailCard(theme, CAPTION, null);
+        BufferedImage preview = card.preview();
+        assertTrue(AirmailBorder.read(preview).isEmpty(), "the preview is not an invitation");
+        int[] before = preview.getRGB(0, 0, preview.getWidth(), preview.getHeight(), null, 0, preview.getWidth());
         BufferedImage addressed = card.addressed(invitation);
-        assertTrue(AirmailBorder.read(card.preview()).isEmpty(), "copy must not mutate the on-screen texture");
+        assertArrayEquals(before, card.preview().getRGB(0, 0, preview.getWidth(), preview.getHeight(), null, 0, preview.getWidth()),
+                "copying must not change any pixel of the on-screen preview");
         for (int width : new int[]{480, 320}) {
             BufferedImage small = resize(addressed, width);
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
