@@ -78,28 +78,34 @@ public final class ShareScreen extends McScreen {
         guests = addRenderableWidget(new GuestListWidget(font, McLinkClient.state().connections()::view,
                 page.x(), page.guestY(), page.width(), page.guestHeight()));
         McCompat.setVisible(guests, invite != null);
+        SharePage.Footer footer = page.footer();
+        int stopX = page.right() - footer.stopWidth();
         addRenderableWidget(FieldGuide.button(Component.translatable("mclink.stop"), b -> {
             McLinkClient.state().stop();
             onClose();
-        }, page.right() - 98, page.footerY(), 98, 20, FieldGuide.Tone.SECONDARY));
+        }, stopX, page.footerY(), footer.stopWidth(), 20, FieldGuide.Tone.SECONDARY));
         addRenderableWidget(FieldGuide.button(Component.translatable("mclink.reset_code"),
                 b -> openScreen(ResetCode.confirm(minecraft, this, parent)),
-                page.left(), page.footerY(), 76, 20, FieldGuide.Tone.LINK));
+                page.left(), page.footerY(), footer.resetWidth(), 20, FieldGuide.Tone.LINK));
+        HostSettings.Settings current = settings(minecraft.getSingleplayerServer());
         if (unreadable) {
-            // In place of Settings, which there are none to show of. 84 wide still clears Reset Code.
             Button reset = addRenderableWidget(FieldGuide.button(Component.translatable("mclink.host.reset_settings"),
-                    b -> resetSettings(), page.right() - 98 - 6 - 84, page.footerY(), 84, 20, FieldGuide.Tone.SECONDARY));
+                    b -> resetSettings(), stopX - footer.gap() - 84, page.footerY(), 84, 20, FieldGuide.Tone.SECONDARY));
             reset.setTooltip(Tooltip.create(Component.translatable("mclink.host.reset_settings.hint")));
-        } else {
-            // Between the two: 64 wide leaves 76 clear of Reset Code on the narrowest page Minecraft draws.
+        } else if (current != null) {
+            int settingsX = stopX - footer.gap() - footer.settingsWidth();
+            Button auto = addRenderableWidget(FieldGuide.button(HostControlsScreen.autoShareLabel(current.autoShare()),
+                    this::toggleAutoShare, settingsX - footer.gap() - footer.autoWidth(), page.footerY(),
+                    footer.autoWidth(), 20, FieldGuide.Tone.SECONDARY));
+            auto.setTooltip(Tooltip.create(Component.translatable("mclink.host.auto_share.hint")));
             addRenderableWidget(FieldGuide.button(Component.translatable("mclink.host.settings"),
-                    b -> openSettings(), page.right() - 98 - 6 - 64, page.footerY(), 64, 20, FieldGuide.Tone.SECONDARY));
+                    b -> openSettings(), settingsX, page.footerY(), footer.settingsWidth(), 20, FieldGuide.Tone.SECONDARY));
         }
         if (offersRetry()) {
             // Above the rule, over Stop Sharing, where the guest list is while the world is shared.
             // A failure's text ends above it: three lines are 33 high, and the list's place is taller.
             addRenderableWidget(FieldGuide.button(Component.translatable("mclink.retry"), b -> retry(),
-                    page.right() - 98, page.footerY() - 34, 98, 20, FieldGuide.Tone.PRIMARY));
+                    stopX, page.footerY() - 34, footer.stopWidth(), 20, FieldGuide.Tone.PRIMARY));
         }
         if (!started) {
             started = true;
@@ -127,13 +133,10 @@ public final class ShareScreen extends McScreen {
         }
     }
 
-    private void openSettings() {
-        IntegratedServer server = minecraft.getSingleplayerServer();
-        if (server == null) {
-            return;
-        }
+    private HostSettings.Settings settings(IntegratedServer server) {
+        if (server == null || unreadable) return null;
         try {
-            openScreen(new HostControlsScreen(this, server, HostControls.current(server)));
+            return HostControls.current(server);
         } catch (IOException e) {
             // There is nothing to show, and nothing to change that would not hide what the file holds.
             unreadable = true;
@@ -141,8 +144,29 @@ public final class ShareScreen extends McScreen {
                 status = Component.translatable(
                         ErrorMessages.forCode(ErrorMessages.HOST_SETTINGS_UNREADABLE).key());
             }
-            rebuildWidgets();
+            return null;
         }
+    }
+
+    private void openSettings() {
+        IntegratedServer server = minecraft.getSingleplayerServer();
+        HostSettings.Settings current = settings(server);
+        if (current == null) rebuildWidgets();
+        else openScreen(new HostControlsScreen(this, server, current));
+    }
+
+    private void toggleAutoShare(Button button) {
+        IntegratedServer server = minecraft.getSingleplayerServer();
+        HostSettings.Settings current = settings(server);
+        if (current == null) {
+            rebuildWidgets();
+            return;
+        }
+        HostSettings.Settings changed = current.withAutoShare(!current.autoShare());
+        if (!HostControls.change(server, changed)) {
+            Notices.toast(minecraft, Component.translatable("mclink.host.save_failed"));
+        }
+        button.setMessage(HostControlsScreen.autoShareLabel(changed.autoShare()));
     }
 
     /**

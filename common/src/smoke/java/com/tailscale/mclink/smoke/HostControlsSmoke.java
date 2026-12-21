@@ -413,6 +413,25 @@ final class HostControlsSmoke {
                     "the player is told why in plain words");
             return true;
         });
+        test.step("Auto-share beside Settings changes only that choice and keeps the session", () -> {
+            ShareScreen share = (ShareScreen) McCompat.currentScreen(client);
+            int width = share.width, height = share.height;
+            SmokeCompat.resize(client, share, 320, 240);
+            checkFooter(share);
+            click(share, "Auto-share: Off");
+            check(stored().equals(Optional.of(kept.withAutoShare(true))), "the other settings and allowlist are unchanged");
+            SmokeCompat.resize(client, share, width, height);
+            check(button(share, "Auto-share: On").active, "the choice survives a resize");
+            click(share, "Settings");
+            check(settingsScreen().settings().equals(kept.withAutoShare(true)), "Settings shows the same choice");
+            click(settingsScreen(), "Auto-share: On");
+            click(settingsScreen(), "Done");
+            check(McCompat.currentScreen(client) == share && test.invite.equals(share.invite()),
+                    "the same share and invitation remain active");
+            checkFooter(share);
+            check(stored().equals(Optional.of(kept)), "turning it off in Settings restores the original choice");
+            return true;
+        });
         test.step("the settings screen opens again on what was kept", () -> {
             click(McCompat.currentScreen(client), "Settings");
             HostControlsScreen screen = settingsScreen();
@@ -611,17 +630,16 @@ final class HostControlsSmoke {
         Component[] toast = {null};
         Component[] notice = {null};
         long[] helper = {0};
-        test.step("the host's settings are opened from the share screen", () -> {
+        test.step("the share screen is opened", () -> {
             check(McCompat.currentScreen(client) instanceof PauseScreen && !McLinkClient.state().isRunning(), "the pause menu is open and nothing is shared");
             McCompat.pressButton(button(McCompat.currentScreen(client), "Share with Meerkat"));
-            click(McCompat.currentScreen(client), "Settings");
             return true;
         });
-        test.step("Auto-share is turned on", () -> {
-            HostControlsScreen screen = settingsScreen();
+        test.step("Auto-share is turned on directly on the share screen", () -> {
+            ShareScreen screen = (ShareScreen) McCompat.currentScreen(client);
             click(screen, "Auto-share: Off");
-            click(screen, "Done");
-            check(McCompat.currentScreen(client) instanceof ShareScreen, "back on the share screen");
+            check(McCompat.currentScreen(client) == screen && button(screen, "Auto-share: On").active,
+                    "the toggle updates in place");
             check(stored().equals(Optional.of(Settings.DEFAULTS.withAutoShare(true))),
                     "the choice was kept");
             return true;
@@ -697,9 +715,8 @@ final class HostControlsSmoke {
         });
         test.step("Auto-share is turned off again", () -> {
             McCompat.pressButton(button(McCompat.currentScreen(client), "Share with Meerkat"));
-            click(McCompat.currentScreen(client), "Settings");
             click(McCompat.currentScreen(client), "Auto-share: On");
-            click(McCompat.currentScreen(client), "Done");
+            check(McLinkClient.state().isRunning(), "turning off Auto-share leaves the current session running");
             McCompat.pressButton(button(McCompat.currentScreen(client), "Stop Sharing"));
             check(McCompat.currentScreen(client) instanceof PauseScreen && !McLinkClient.state().isRunning(), "nothing is shared");
             check(stored().isEmpty(), "nothing is chosen for the world any more");
@@ -914,6 +931,8 @@ final class HostControlsSmoke {
 
     /** Reset Code, Reset Settings and Stop Sharing share the footer from left to right. */
     private static void checkResetFooter(Screen screen) {
+        check(!hasButton(screen, "Auto-share: On") && !hasButton(screen, "Auto-share: Off"),
+                "unreadable settings cannot be overwritten with the shortcut");
         Button code = button(screen, "Reset Code");
         Button reset = button(screen, "Reset Settings");
         Button stop = button(screen, "Stop Sharing");
@@ -1208,14 +1227,16 @@ final class HostControlsSmoke {
         return only(McCompat.currentScreen(client), GuestListWidget.class);
     }
 
-    /** Reset Code, Settings and Stop Sharing share the footer from left to right. */
+    /** The Auto-share shortcut is immediately beside Settings, with room for each label. */
     private static void checkFooter(Screen screen) {
         Button reset = button(screen, "Reset Code");
+        Button auto = button(screen, "Auto-share: Off");
         Button settings = button(screen, "Settings");
         Button stop = button(screen, "Stop Sharing");
-        check(reset.getY() == settings.getY() && settings.getY() == stop.getY(), "the three are on one line");
-        check(McCompat.right(reset) + 4 <= settings.getX() && McCompat.right(settings) + 4 <= stop.getX(),
-                "Settings sits between Reset Code and Stop Sharing with room on both sides");
+        check(reset.getY() == auto.getY() && auto.getY() == settings.getY() && settings.getY() == stop.getY(),
+                "the four actions are on one line");
+        check(McCompat.right(reset) + 4 <= auto.getX() && McCompat.right(auto) + 4 <= settings.getX()
+                && McCompat.right(settings) + 4 <= stop.getX(), "each footer action has room on both sides");
         checkLayout(screen);
     }
 

@@ -46,6 +46,13 @@ record SharePage(int x, int y, int width, int height, int photoWidth) {
     int guestHeight() { return footerY() - 10 - guestY(); }
     int footerY() { return y + height - 20; }
 
+    /** Keep all four labels on one line, even in the 292 pixels available at 320 wide. */
+    record Footer(int resetWidth, int autoWidth, int settingsWidth, int stopWidth, int gap) {}
+
+    Footer footer() {
+        return right() - left() < 356 ? new Footer(64, 88, 52, 76, 4) : new Footer(76, 100, 64, 98, 6);
+    }
+
     void draw(McCanvas graphics, Font font, Component title, Component world, Component status,
               boolean sharing, CopyFeedback copied, GuestListWidget guests, AirmailPreview postcard) {
         int span = right() - left();
