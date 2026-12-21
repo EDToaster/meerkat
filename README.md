@@ -425,8 +425,10 @@ without leaving Meerkat:
   Adventure or Spectator), toggle **Allow commands**, and set **Max players**
   (from 2 to 20). Changes apply to the shared world and are remembered per
   world.
-- **Auto-share:** when turned on, Meerkat starts sharing the world automatically
-  as soon as you open it and shows a short toast confirming it is live.
+- **Auto-share:** toggle it directly beside **Settings** on the share screen or
+  inside Settings. When on, Meerkat starts sharing this world the next time you
+  open it and shows a short toast confirming it is live. Turning it off does
+  not stop the current session.
 - **Allowlist:** turn **Allowlist** on to restrict logins to listed Minecraft
   player names (up to 100 names per world, matched case-insensitively). Anyone
   not on the list is turned away at login with a message asking the host to add

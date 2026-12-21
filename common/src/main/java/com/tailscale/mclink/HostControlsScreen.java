@@ -237,7 +237,7 @@ public final class HostControlsScreen extends McScreen {
         gameMode.active = !hardcore;
         gameMode.setTooltip(hardcore ? Tooltip.create(Component.translatable("mclink.host.game_mode.hardcore")) : null);
         commands.setMessage(Component.translatable("mclink.host.commands", onOff(draft.allowCommands())));
-        autoShare.setMessage(Component.translatable("mclink.host.auto_share", onOff(draft.autoShare())));
+        autoShare.setMessage(autoShareLabel(draft.autoShare()));
         allowlist.setMessage(Component.translatable("mclink.host.allowlist", onOff(draft.allowlistEnabled())));
         fewer.active = draft.maxPlayers() > HostSettings.MIN_PLAYERS;
         more.active = draft.maxPlayers() < HostSettings.MAX_PLAYERS;
@@ -273,6 +273,10 @@ public final class HostControlsScreen extends McScreen {
         McCompat.setVisible(next, lastPage() > 0);
         previous.active = page > 0;
         next.active = page < lastPage();
+    }
+
+    static Component autoShareLabel(boolean enabled) {
+        return Component.translatable("mclink.host.auto_share", onOff(enabled));
     }
 
     private static Component onOff(boolean on) {
