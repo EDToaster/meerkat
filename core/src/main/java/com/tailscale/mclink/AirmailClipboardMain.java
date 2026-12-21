@@ -21,8 +21,7 @@ public final class AirmailClipboardMain {
     public static void main(String[] args) {
         try {
             ImageIO.setUseCache(false);
-            Clipboard clipboard = Toolkit.getDefaultToolkit().getSystemClipboard();
-            if ("copy".equals(args[0])) {
+            if ("copy".equals(args[0]) || "copy-xwayland".equals(args[0])) {
                 DataInputStream in = new DataInputStream(new BufferedInputStream(System.in));
                 BufferedImage card = new BufferedImage(AirmailBorder.WIDTH, AirmailBorder.HEIGHT, BufferedImage.TYPE_INT_RGB);
                 byte[] row = new byte[card.getWidth() * 3];
@@ -32,13 +31,16 @@ public final class AirmailClipboardMain {
                         card.setRGB(x, y, (row[3 * x] & 255) << 16 | (row[3 * x + 1] & 255) << 8 | row[3 * x + 2] & 255);
                     }
                 }
-                clipboard.setContents(new Picture(card), (ignored, old) -> System.exit(0));
-                Toolkit.getDefaultToolkit().sync();
+                if (!"copy-xwayland".equals(args[0]) || !XWaylandClipboard.offer(card)) {
+                    Clipboard clipboard = Toolkit.getDefaultToolkit().getSystemClipboard();
+                    clipboard.setContents(new Picture(card), (ignored, old) -> System.exit(0));
+                    Toolkit.getDefaultToolkit().sync();
+                }
                 System.out.write(1);
                 System.out.flush();
                 in.read(); // EOF when the game goes away.
             } else {
-                read(clipboard);
+                read(Toolkit.getDefaultToolkit().getSystemClipboard());
             }
             System.exit(0);
         } catch (Exception | LinkageError | java.awt.AWTError e) {

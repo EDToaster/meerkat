@@ -1,5 +1,8 @@
 package com.tailscale.mclink;
 
+import com.sun.jna.Native;
+import com.sun.jna.platform.unix.X11;
+
 import java.awt.image.BufferedImage;
 import java.io.BufferedOutputStream;
 import java.io.File;
@@ -18,10 +21,26 @@ final class AirmailClipboard {
     private static Process launch(String action) throws IOException {
         Path bin = Path.of(System.getProperty("java.home"), "bin").toRealPath();
         Path java = bin.resolve(File.separatorChar == '\\' ? "javaw.exe" : "java");
+        String classPath = WorkerLaunch.entry(AirmailClipboard.class);
+        if ("copy".equals(action) && onXWayland()) {
+            try {
+                classPath = String.join(File.pathSeparator, classPath,
+                        WorkerLaunch.entry(Native.class), WorkerLaunch.entry(X11.class));
+                action = "copy-xwayland";
+            } catch (IOException | LinkageError unavailable) {
+                // Custom launchers may not expose JNA as local jars. Keep the AWT path.
+            }
+        }
         return new ProcessBuilder(java.toString(), "-Xmx192m", "-Djava.awt.headless=false",
-                "-Dapple.awt.UIElement=true", "-cp", WorkerLaunch.entry(AirmailClipboard.class),
-                AirmailClipboardMain.class.getName(), action)
+                "-Dapple.awt.UIElement=true", "-Djna.nosys=true", "--enable-native-access=ALL-UNNAMED",
+                "-cp", classPath, AirmailClipboardMain.class.getName(), action)
                 .directory(bin.toFile()).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+    }
+
+    private static boolean onXWayland() {
+        return "Linux".equals(System.getProperty("os.name")) && System.getenv("DISPLAY") != null
+                && (System.getenv("WAYLAND_DISPLAY") != null
+                || "wayland".equalsIgnoreCase(System.getenv("XDG_SESSION_TYPE")));
     }
 
     /** Also bound native clipboard calls that never return, including a blocked pipe. */
