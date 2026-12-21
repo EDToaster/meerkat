@@ -38,7 +38,7 @@ final class WorkerLaunch {
     }
 
     // java.class.path need not contain mods, and can include unrelated mods and launch agents.
-    private static String entry(Class<?> type) throws IOException {
+    static String entry(Class<?> type) throws IOException {
         var source = type.getProtectionDomain().getCodeSource();
         if (source == null || source.getLocation() == null) {
             throw new IOException("Missing code source for " + type.getName());

@@ -14,6 +14,8 @@ public final class CopyFeedback {
         shownUntil = McCompat.nowMillis() + SHOWN_FOR_MILLIS;
     }
 
+    void clear() { shownUntil = Long.MIN_VALUE; }
+
     /** Whether the confirmation is still on screen. */
     public boolean showing() {
         return McCompat.nowMillis() < shownUntil;

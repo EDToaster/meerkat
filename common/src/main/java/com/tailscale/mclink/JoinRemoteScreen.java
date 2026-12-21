@@ -13,6 +13,8 @@ import net.minecraft.util.FormattedCharSequence;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
 
 import static com.tailscale.mclink.FieldGuide.Tone;
@@ -36,6 +38,9 @@ public final class JoinRemoteScreen extends McScreen {
     private Button connect;
     private Button update;
     private Button paste;
+    private Button postcard;
+    private int readGeneration;
+    private boolean reading;
     private Button saved;
     private Button back;
     private String entered = "";
@@ -90,8 +95,10 @@ public final class JoinRemoteScreen extends McScreen {
                 page.formX(), page.connectY(), page.formWidth(), 20, Tone.PRIMARY));
         paste = addRenderableWidget(button(Component.translatable("mclink.paste_connect"), b -> pasteAndConnect(),
                 page.right() - 116, page.footerY(), 116, 20, Tone.SECONDARY));
+        postcard = addRenderableWidget(button(Component.translatable("mclink.airmail.paste"), b -> pastePostcard(),
+                page.right() - 214, page.footerY(), 94, 20, Tone.SECONDARY));
         back = addRenderableWidget(button(Component.translatable("mclink.join.back"), b -> onClose(),
-                page.x(), page.footerY(), page.railWidth(), 20, Tone.LINK));
+                page.x(), page.footerY(), Math.min(page.railWidth(), page.width() - 218), 20, Tone.LINK));
         List<SavedWorlds.Entry> worlds = McLinkClient.savedWorlds().list();
         // The failure was about the name and the code the world had. On the saved worlds screen
         // it may have been given others meanwhile, or forgotten, and then there is nothing to say.
@@ -143,6 +150,7 @@ public final class JoinRemoteScreen extends McScreen {
         // What the last attempt reported was about other text. A resize sets the same text
         // again and keeps the report.
         if (changed && !connecting) {
+            cancelRead();
             clearStatus();
         }
     }
@@ -180,7 +188,7 @@ public final class JoinRemoteScreen extends McScreen {
     private void validate() {
         checked = InviteCode.check(invite.getValue());
         feedback = InviteFeedback.typed(checked);
-        connect.active = checked.valid() && !connecting;
+        connect.active = checked.valid() && !connecting && !reading;
     }
 
     /** Saves the player a paste when the invitation is already on the clipboard. */
@@ -206,6 +214,7 @@ public final class JoinRemoteScreen extends McScreen {
     }
 
     private void pasteAndConnect() {
+        cancelRead();
         clearStatus();
         InviteCode.Check found = InviteCode.check(minecraft.keyboardHandler.getClipboard());
         if (!found.valid()) {
@@ -217,16 +226,57 @@ public final class JoinRemoteScreen extends McScreen {
         }
     }
 
+    @Override
+    protected boolean onPaste() {
+        if (connecting || !invite.isFocused() || !minecraft.keyboardHandler.getClipboard().isEmpty()) return false;
+        pastePostcard();
+        return true;
+    }
+
+    /** Only an explicit image paste reads pixels. Even a valid postcard never starts a connection. */
+    private void pastePostcard() {
+        if (reading || connecting) return;
+        clearStatus();
+        int request = ++readGeneration;
+        reading = true;
+        postcard.active = false;
+        connect.active = false;
+        feedback = new InviteFeedback(Component.translatable("mclink.airmail.reading"), FieldGuide.MUTED);
+        CompletableFuture.supplyAsync(() -> {
+            try {
+                return AirmailClipboard.read();
+            } catch (java.io.IOException e) {
+                return Optional.<String>empty();
+            }
+        }, McCompat.ioExecutor()).whenComplete((code, error) -> minecraft.execute(() -> {
+            if (request != readGeneration || McCompat.currentScreen(minecraft) != this) return;
+            cancelRead();
+            if (error == null && code.isPresent() && fill(InviteCode.check(code.get()))) {
+                feedback = new InviteFeedback(Component.translatable("mclink.airmail.ready"), FieldGuide.GREEN);
+            } else {
+                feedback = new InviteFeedback(Component.translatable("mclink.airmail.unreadable"), FieldGuide.RED);
+            }
+        }));
+    }
+
+    private void cancelRead() {
+        readGeneration++;
+        reading = false;
+        postcard.active = !connecting;
+        connect.active = checked.valid() && !connecting;
+    }
+
     private void setConnecting(boolean value) {
         connecting = value;
         invite.setEditable(!value);
         worldName.setEditable(remember && !value);
         save.active = !value;
         paste.active = !value;
+        postcard.active = !value && !reading;
         saved.active = !value;
         for (Button row : recent) row.active = !value;
         back.setMessage(value ? CommonComponents.GUI_CANCEL : Component.translatable("mclink.join.back"));
-        connect.active = checked.valid() && !value;
+        connect.active = checked.valid() && !value && !reading;
         offerUpdate();
     }
 
@@ -235,12 +285,13 @@ public final class JoinRemoteScreen extends McScreen {
     }
 
     private void begin() {
-        if (checked.valid()) join(checked.canonical(), null);
+        if (!reading && checked.valid()) join(checked.canonical(), null);
     }
 
     /** A recent world uses its own code without putting that code into the editable field. */
     private void join(String invitation, SavedWorlds.Entry world) {
         if (connecting) return;
+        cancelRead();
         failed = null;
         McLinkClient.presence().stop();
         setConnecting(true);
@@ -263,6 +314,10 @@ public final class JoinRemoteScreen extends McScreen {
 
     @Override
     public void removed() {
+        if (reading) {
+            cancelRead();
+            validate();
+        }
         McLinkClient.presence().stop();
         super.removed();
     }

@@ -134,7 +134,9 @@ final class QualitySmoke {
             peers.add(new Peer("p2", new Link(Path.RELAYED, "New York City", 112), List.of(50002)));
             peers.add(new Peer("p3", Link.UNKNOWN, List.of(50003)));
             peers.add(new Peer("p4", new Link(Path.RELAYED, null, 64), List.of(50004)));
-            for (int i = 5; i <= 12; i++) {
+            // Even a full-height guest column beside the postcard must overflow.
+            int total = 20;
+            for (int i = 5; i <= total; i++) {
                 peers.add(new Peer("p" + i, new Link(Path.DIRECT, null, i), List.of(50000 + i)));
             }
             showGuests(peers.toArray(Peer[]::new));
@@ -142,9 +144,9 @@ final class QualitySmoke {
             while (list.scrollBy(-1)) { }
             GuestListWidget.Contents contents = list.contents();
             int shown = contents.rows().size();
-            check(contents.heading().getString().equals("Connected guests: 12"), "heading counts every guest");
-            check(shown >= 1 && shown < 12, "only some of the guests fit (" + shown + ")");
-            check(contents.more() != null && contents.more().getString().equals("+" + (12 - shown) + " more"),
+            check(contents.heading().getString().equals("Connected guests: " + total), "heading counts every guest");
+            check(shown >= 1 && shown < total, "only some of the guests fit (" + shown + ")");
+            check(contents.more() != null && contents.more().getString().equals("+" + (total - shown) + " more"),
                     "the hidden guests are counted");
             check(contents.rows().get(0).name().equals("Alex"), "list starts at the first guest");
             if (shown >= 3) {
@@ -163,8 +165,8 @@ final class QualitySmoke {
             check(list.scrollBy(1), "the list scrolls down");
             int moves = 1;
             while (list.scrollBy(1)) moves++;
-            check(moves == 12 - shown, "scrolling stops at the last guest");
-            check(list.contents().rows().get(shown - 1).quality().getString().equals("Direct, 12 ms"),
+            check(moves == total - shown, "scrolling stops at the last guest");
+            check(list.contents().rows().get(shown - 1).quality().getString().equals("Direct, " + total + " ms"),
                     "the last guest is reachable");
             while (list.scrollBy(-1)) { }
             return true;

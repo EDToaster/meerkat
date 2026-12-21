@@ -301,9 +301,22 @@ Modrinth and CurseForge.
 
 ## Use
 
-The host pauses a single-player game and clicks **Share with Meerkat**, then
-**Copy Invitation**; the button confirms the copy. The other player copies the
-invitation from wherever the host sent it, opens Multiplayer, clicks
+Frame a view in your single-player world, pause and click **Share with Meerkat**.
+Below the preview, **Copy Postcard Invite** puts an invitation on the clipboard as an image. To change
+the photo, look somewhere else and reopen Share. The landscape crop, stamp and
+caption are previewed before you copy. The five designs follow the biome or
+dimension automatically. If capture fails, an illustration can stand in for the photo.
+
+Send the image privately. It includes the world and player names and carries the
+same permanent invitation as **Copy Code** in its border. Only the copied image
+has a working border. To join, copy the entire image, open **Multiplayer** →
+**Meerkat: Join with Code**, click **Paste Postcard** and then **Connect**.
+Pasting an image into the invitation field also works. Image decoding is local.
+Keep all four edges intact; if a thumbnail or a crop doesn't work, copy the
+original image or ask for the text code instead.
+
+For a text invitation, choose **Copy Code**. The other player copies the
+code from wherever the host sent it, opens Multiplayer, clicks
 **Meerkat: Join with Code** and then **Paste and Connect**, which reads the
 clipboard and connects in one click. If the invitation is already on the
 clipboard when that screen opens, the field is filled in and **Connect** is
@@ -313,18 +326,18 @@ publishes the integrated server using Minecraft's normal LAN behavior if it is
 not already published.
 
 The world stays shared after the share screen is closed. Clicking **Share with
-Meerkat** again shows the same invitation and leaves connected players alone.
+Meerkat** again refreshes the photo and leaves connected players alone.
 Sharing again uses the same invitation unless you chose **Reset Code**.
 Sharing ends with **Stop Sharing** or when the world is closed. Guests leave
 at once and are told that the host stopped sharing. If the host's game or
 computer goes away without stopping, guests see a frozen world until Minecraft
 times the connection out, about 30 seconds later.
 
-Neither screen draws a whole invitation. The share screen shows only its first
-12 characters, and the join screen shows those and masks the rest with `*`, so a
-screenshot or a stream of either screen is not enough to join. The narrator is
-told how many characters the field holds, not what they are. The clipboard
-still holds the whole code.
+The share screen never shows any part of the code. Its preview stays decorative
+even after copying. Only the clipboard receives the invitation, either as an
+encoded postcard or as text. The join screen shows the first 12 characters and
+masks the rest with `*`. The narrator is told how many characters the field
+holds, not what they are.
 
 Anyone with the invitation can reach the tunnel while the world is shared,
 until the host resets the code. The [host controls](#host-controls) still apply
@@ -530,7 +543,7 @@ the helper by hand and for its own tests; the mod does not use it.
 ### Permanent codes
 
 A world keeps one code. Share it today, stop, quit the game, share it again
-next week: the share screen shows the same code, so the host sends it out once.
+next week: both copy buttons still use the same code, so the host sends it out once.
 
 The code comes from keys that Meerkat keeps in the game directory, not in the
 world. The two halves are:

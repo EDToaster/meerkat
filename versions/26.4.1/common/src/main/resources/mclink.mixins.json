@@ -4,6 +4,7 @@
   "package": "com.tailscale.mclink.mixin",
   "compatibilityLevel": "${mixin_compat_level}",
   "client": [
+    "LevelRendererMixin",
     "IntegratedServerAccessor",
     "IntegratedServerMixin",
     "JoinMultiplayerScreenMixin",

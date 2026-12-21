@@ -35,6 +35,9 @@ public abstract class McScreen extends Screen {
     /** A key went down. */
     protected boolean onKeyPressed(int keyCode, int scanCode, int modifiers) { return false; }
 
+    /** The platform paste shortcut, including Command-V on macOS. */
+    protected boolean onPaste() { return false; }
+
     /** A key came up. */
     protected boolean onKeyReleased(int keyCode, int scanCode, int modifiers) { return false; }
 
@@ -74,6 +77,7 @@ public abstract class McScreen extends Screen {
 
     @Override
     public final boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (Screen.isPaste(keyCode) && onPaste()) return true;
         return onKeyPressed(keyCode, scanCode, modifiers) || super.keyPressed(keyCode, scanCode, modifiers);
     }
 

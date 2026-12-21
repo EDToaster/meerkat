@@ -104,10 +104,7 @@ public final class InviteCode {
         if (code.length() > LENGTH) {
             return rejected(Problem.TOO_LONG, code.length(), LENGTH);
         }
-        BigInteger number = BigInteger.ZERO;
-        for (int i = 1; i < code.length(); i++) {
-            number = number.multiply(FIFTY_EIGHT).add(BigInteger.valueOf(ALPHABET.indexOf(code.charAt(i))));
-        }
+        BigInteger number = number(code);
         if (number.bitLength() > 8 * (BODY_SIZE + CHECK_SIZE)) {
             return rejected(Problem.BAD_CHECKSUM);
         }
@@ -122,6 +119,34 @@ public final class InviteCode {
             return rejected(Problem.MALFORMED);
         }
         return new Check(null, 2, code, List.of());
+    }
+
+    private static BigInteger number(String code) {
+        BigInteger number = BigInteger.ZERO;
+        for (int i = 1; i < code.length(); i++) {
+            number = number.multiply(FIFTY_EIGHT).add(BigInteger.valueOf(ALPHABET.indexOf(code.charAt(i))));
+        }
+        return number;
+    }
+
+    /** Airmail carries the original v2 body and checksum, not another kind of invitation. */
+    static byte[] postcardPayload(String code) {
+        Check checked = check(code);
+        if (checked.version() != 2) throw new IllegalArgumentException("Expected a v2 invitation");
+        return fixedWidth(number(checked.canonical()), BODY_SIZE + CHECK_SIZE);
+    }
+
+    static Check checkPostcard(byte[] payload) {
+        if (payload.length != BODY_SIZE + CHECK_SIZE) return rejected(Problem.MALFORMED);
+        BigInteger number = new BigInteger(1, payload);
+        char[] code = new char[LENGTH];
+        code[0] = VERSION_MARK;
+        for (int i = LENGTH - 1; i > 0; i--) {
+            BigInteger[] part = number.divideAndRemainder(FIFTY_EIGHT);
+            code[i] = ALPHABET.charAt(part[1].intValue());
+            number = part[0];
+        }
+        return check(new String(code));
     }
 
     /**
