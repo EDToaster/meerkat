@@ -251,10 +251,10 @@ final class HostControlsSmoke {
             check(!button(screen, "Add").active, "there is no name to add yet");
             check(screen.shownNames().isEmpty(), "nobody is listed");
             String drawn = InviteSmoke.drawnText(client);
-            for (String text : List.of("Host settings", SmokeTest.WORLD, "Max players: 8", "No players listed yet",
-                    "When on, this world is shared as soon as you open it.")) {
+            for (String text : List.of("Host settings", SmokeTest.WORLD, "Max players: 8", "No players listed yet")) {
                 check(InviteSmoke.containsWrapped(drawn, text), "the screen shows \"" + text + "\"");
             }
+            checkSettingsPanel(screen, drawn);
             checkLayout(screen);
             return true;
         });
@@ -299,6 +299,7 @@ final class HostControlsSmoke {
             size[0] = screen.width;
             size[1] = screen.height;
             SmokeCompat.resize(client, screen, 320, 240);
+            checkSettingsPanel(screen, InviteSmoke.drawnText(client));
             check(screen.settings().allowlistEnabled() && screen.settings().allowlist().isEmpty(), "the choices survive a resize");
             check(client.font.width("Only you can join until you add a player.") > screen.footerWidth(),
                     "the warning does not fit one line here, which is what this step is for");
@@ -1216,6 +1217,14 @@ final class HostControlsSmoke {
         check(McCompat.right(reset) + 4 <= settings.getX() && McCompat.right(settings) + 4 <= stop.getX(),
                 "Settings sits between Reset Code and Stop Sharing with room on both sides");
         checkLayout(screen);
+    }
+
+    private static void checkSettingsPanel(HostControlsScreen screen, String drawn) {
+        int left = button(screen, "-").getX();
+        int right = screen.width - McCompat.right(button(screen, "Done"));
+        check(Math.abs(left - right) <= 1, "the host settings panel is centered");
+        check(InviteSmoke.containsWrapped(drawn, "When on, this world is shared as soon as you open it."),
+                "the whole Auto-share hint fits above the footer");
     }
 
     /** What the settings screen says beside Done is drawn whole, on one line or two, in the room it has. */
